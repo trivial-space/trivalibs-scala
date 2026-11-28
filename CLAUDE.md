@@ -48,6 +48,38 @@ Downstream consumers exclude this file
 (`//> using exclude trivalibs/project.scala`) so their own `project.scala` is
 the only config Metals sees when the consumer repo is the workspace root.
 
+## Navigating Scala code: Metals first
+
+**The Metals MCP (`mcp__metals__*`) is the default tool for every question about
+Scala code** — in this library and in any repo consuming it. Its tools are
+deferred: load them first, e.g. ToolSearch
+`select:mcp__metals__glob-search,mcp__metals__inspect,mcp__metals__get-source,mcp__metals__get-docs,mcp__metals__get-usages,mcp__metals__compile-file`.
+Metals resolves what a call site actually binds to — extension methods, inline
+DSL overloads, givens, opaque types, named-tuple fields. Text search only finds
+names, and in a library built on extensions and overloads the name is routinely
+the wrong one.
+
+| Question                            | Metals                                             | Not                                     |
+| ----------------------------------- | -------------------------------------------------- | --------------------------------------- |
+| where is `X` defined                | `glob-search` / `typed-glob-search` → `get-source` | `grep`, `rg`, `find`                    |
+| signature, members, scaladoc of `X` | `inspect`, `get-docs`                              | reading the defining file top to bottom |
+| who uses `X`                        | `get-usages`                                       | grepping for the name                   |
+| does this compile                   | `compile-file` (`compile-module`, `compile-full`)  | sandboxed scala-cli (~20 s cold bloop)  |
+| which dependency provides `X`       | `find-dep`                                         | guessing from imports                   |
+| run tests                           | `test`                                             |                                         |
+
+- Grep / Read stay right for non-Scala text (docs, plans, HTML, TS scripts), for
+  strings and comments, and for reading a file once Metals has located the
+  symbol.
+- **Empty or missing results workspace-wide mean a compile error, not a missing
+  symbol.** The workspace is one scala-cli build target — here `src` + `test` +
+  `examples`, in a consumer repo everything it compiles, `trivalibs/src`
+  included — so one broken file anywhere empties the index for all. Run
+  `compile-full`, fix the error, then search again — do not fall back to grep
+  and carry on.
+- After changing `using` directives in `project.scala`, call `import-build`.
+- If Metals is unreachable, say so; do not switch to grep silently.
+
 ## Tests
 
 Tests live in `test/`, picked up automatically by the `.test.scala` suffix. No

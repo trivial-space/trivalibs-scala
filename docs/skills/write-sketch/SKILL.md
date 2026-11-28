@@ -124,3 +124,9 @@ Sketch code may use Scala conveniences (for-comprehensions, string
 interpolation) — readability wins; the bundle-size discipline applies to library
 code, not sketches. Mirror the package to the path. When new shader code is
 needed, prefer the DSL over raw WGSL.
+
+Cut a sketch into files for the edit loop: scalac recompiles only the edited
+file, and painter wiring (`p.shade`, `p.layerShade`, `.bind`) is the expensive
+code to recompile (inline expansion, up to ~150 ms per `shade`). Keep tunables
+(plain `val`s, not `inline`/`final val`) and shader bodies in their own files,
+apart from the wiring, so a tweak recompiles in well under a second.
