@@ -191,25 +191,35 @@ type FieldAccess[T] = T match
 // Shared Primitive Setter - ZERO COST: inline helper for setting primitives
 // =============================================================================
 
+/** DataView setters that take any JS value. The native API narrows on write
+  * (every JS number is a 64-bit float), so the boxed tuple element goes in
+  * as-is: no Scala-side cast, which the dev linker would check (`$uF` throws
+  * for any value that is not exactly a Float32) and `full` erases anyway.
+  */
+@js.native
+private trait NarrowingDataView extends js.Object:
+  def setFloat32(byteOffset: Int, value: Any, littleEndian: Boolean): Unit =
+    js.native
+  def setFloat64(byteOffset: Int, value: Any, littleEndian: Boolean): Unit =
+    js.native
+  def setUint8(byteOffset: Int, value: Any): Unit = js.native
+  def setUint16(byteOffset: Int, value: Any, littleEndian: Boolean): Unit =
+    js.native
+  def setUint32(byteOffset: Int, value: Any, littleEndian: Boolean): Unit =
+    js.native
+  def setInt8(byteOffset: Int, value: Any): Unit = js.native
+  def setInt16(byteOffset: Int, value: Any, littleEndian: Boolean): Unit =
+    js.native
+  def setInt32(byteOffset: Int, value: Any, littleEndian: Boolean): Unit =
+    js.native
+
 /** Shared helper: Set a primitive value at an offset (used by both PrimitiveRef
   * and StructRef).
   *
-  * These setters sit on hot rendering paths, so we hand the boxed `Any`
-  * straight to the native DataView API and rely on JS-side coercion. Every
-  * JS number is internally a 64-bit float, so `setFloat32` / `setUint16` /
-  * etc. silently narrow on write — no Scala-side conversion needed in
-  * `jsMode full` (the default), where `asInstanceOf` is erased.
-  *
-  * Caveat — `jsMode fast`: under strict checks, casting a `Double` from a
-  * tuple destructure to `Float` calls `$uF`, which verifies
-  * `Math.fround(x) === x` and throws `ClassCastException` for values that
-  * aren't already lossless-Float32. Same applies to the integer narrowings
-  * (`$uB`/`$uS`/`$uI`) when a value originates as a wider numeric. We accept
-  * this trade-off: `full` mode is the deployment target, and `fast` mode is
-  * only used for build-size diagnostics. For performance-critical code on
-  * either mode, prefer field-by-field assignment via the typed view classes
-  * (`F32View.set`, `U16View.set`, …) which generate direct DataView calls
-  * with no boxing.
+  * These setters sit on hot rendering paths, so the boxed `Any` goes straight
+  * to the native DataView API, which narrows on write (`NarrowingDataView`).
+  * Works under both linkers: no cast to check in `dev`, the same direct call
+  * in `full`.
   */
 private inline def getPrimitiveValue[T](
     view: DataView,
@@ -230,21 +240,16 @@ private inline def setPrimitiveValue[T](
     offset: Int,
     value: Any,
 ): Unit =
+  val raw = view.asInstanceOf[NarrowingDataView]
   inline erasedValue[T] match
-    case _: F32 =>
-      view.setFloat32(offset, value.asInstanceOf[Float], littleEndian = true)
-    case _: F64 =>
-      view.setFloat64(offset, value.asInstanceOf[Double], littleEndian = true)
-    case _: U8  => view.setUint8(offset, value.asInstanceOf[Short])
-    case _: U16 =>
-      view.setUint16(offset, value.asInstanceOf[Int], littleEndian = true)
-    case _: U32 =>
-      view.setUint32(offset, value.asInstanceOf[Double], littleEndian = true)
-    case _: I8  => view.setInt8(offset, value.asInstanceOf[Byte])
-    case _: I16 =>
-      view.setInt16(offset, value.asInstanceOf[Short], littleEndian = true)
-    case _: I32 =>
-      view.setInt32(offset, value.asInstanceOf[Int], littleEndian = true)
+    case _: F32 => raw.setFloat32(offset, value, littleEndian = true)
+    case _: F64 => raw.setFloat64(offset, value, littleEndian = true)
+    case _: U8  => raw.setUint8(offset, value)
+    case _: U16 => raw.setUint16(offset, value, littleEndian = true)
+    case _: U32 => raw.setUint32(offset, value, littleEndian = true)
+    case _: I8  => raw.setInt8(offset, value)
+    case _: I16 => raw.setInt16(offset, value, littleEndian = true)
+    case _: I32 => raw.setInt32(offset, value, littleEndian = true)
 
 // =============================================================================
 // Typed StructArray - ZERO COST: just (DataView, count), layout is phantom type

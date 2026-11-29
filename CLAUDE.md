@@ -334,8 +334,10 @@ exactly which classes (and which stdlib subtrees) are pulled in. Compare a
 Note: `jsMode fast` enables strict runtime type checks (`$uF`, `$isFloat`, etc.)
 that `full` mode erases. Code that casts a `Double` to `Float` (or any narrowing
 `asInstanceOf`) compiles fine under `full` but throws `ClassCastException` under
-`fast`. `full` is the deployment target; treat `fast` as a diagnostics-only
-mode.
+`fast`. `full` is the deployment target, but the consuming repo's dev lane
+(`sketch:watch`) links in `dev`, so library code must not rely on that erasure.
+Narrowing a JS number for a native API: pass the value through untyped instead
+of casting it, like `NarrowingDataView` in `utils/bufferdata.scala`.
 
 ## Conventions
 
