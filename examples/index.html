@@ -1,170 +1,196 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Scala WebGPU Examples</title>
+		<style>
+			* {
+				margin: 0;
+				padding: 0;
+				box-sizing: border-box;
+			}
 
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Scala WebGPU Examples</title>
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
+			body {
+				background: #1a1a2e;
+				min-height: 100vh;
+				font-family: system-ui, sans-serif;
+				padding: 2rem;
+			}
 
-    body {
-      background: #1a1a2e;
-      min-height: 100vh;
-      font-family: system-ui, sans-serif;
-      padding: 2rem;
-    }
+			h1 {
+				color: #eeeeff;
+				margin-bottom: 2rem;
+				text-align: center;
+				font-size: 1.5rem;
+			}
 
-    h1 {
-      color: #eeeeff;
-      margin-bottom: 2rem;
-      text-align: center;
-      font-size: 1.5rem;
-    }
+			.examples {
+				max-width: 600px;
+				margin: 0 auto;
+			}
 
-    .examples {
-      max-width: 600px;
-      margin: 0 auto;
-    }
+			.example-link {
+				display: flex;
+				align-items: baseline;
+				gap: 0.75rem;
+				padding: 0.4rem 0.5rem;
+				color: #aaaacc;
+				text-decoration: none;
+				border-radius: 4px;
+				transition:
+					background 0.15s,
+					color 0.15s;
+			}
 
-    .example-link {
-      display: flex;
-      align-items: baseline;
-      gap: 0.75rem;
-      padding: 0.4rem 0.5rem;
-      color: #aaaacc;
-      text-decoration: none;
-      border-radius: 4px;
-      transition: background 0.15s, color 0.15s;
-    }
+			.example-link:hover {
+				background: #2a2a4e;
+				color: #ccccee;
+			}
 
-    .example-link:hover {
-      background: #2a2a4e;
-      color: #ccccee;
-    }
+			.example-link h2 {
+				color: #eeeeff;
+				font-size: 0.95rem;
+				font-weight: 500;
+				flex: none;
+			}
 
-    .example-link h2 {
-      color: #eeeeff;
-      font-size: 0.95rem;
-      font-weight: 500;
-      flex: none;
-    }
+			.example-link p {
+				font-size: 0.8rem;
+				color: #7a7a9a;
+			}
+		</style>
+	</head>
 
-    .example-link p {
-      font-size: 0.8rem;
-      color: #7a7a9a;
-    }
-  </style>
-</head>
-
-<body>
-  <h1>Scala WebGPU Examples</h1>
-  <div class="examples">
-    <a href="/simple_triangle/" class="example-link">
-      <h2>simple_triangle</h2>
-      <p>Raw WebGPU · vertices hardcoded in the shader</p>
-    </a>
-    <a href="/buffer_triangle/" class="example-link">
-      <h2>buffer_triangle</h2>
-      <p>Vertex data from GPU buffers · buffer layouts</p>
-    </a>
-    <a href="/painter_triangle/" class="example-link">
-      <h2>painter_triangle</h2>
-      <p>Painter basics · Shade, Form, Shape, draw()</p>
-    </a>
-    <a href="/painter_typed_bindings/" class="example-link">
-      <h2>painter_typed_bindings</h2>
-      <p>Type-safe named uniform bindings</p>
-    </a>
-    <a href="/painter_dsl/" class="example-link">
-      <h2>painter_dsl</h2>
-      <p>Shaders written in the Scala DSL · WgslFn helpers</p>
-    </a>
-    <a href="/panel_triangle/" class="example-link">
-      <h2>panel_triangle</h2>
-      <p>Render to a Panel, then paint() and show()</p>
-    </a>
-    <a href="/panel_layer/" class="example-link">
-      <h2>panel_layer</h2>
-      <p>Fullscreen plasma Layer · time + resolution uniforms</p>
-    </a>
-    <a href="/panel_tex/" class="example-link">
-      <h2>panel_tex</h2>
-      <p>Panels as textures · nearest and linear samplers</p>
-    </a>
-    <a href="/blur/" class="example-link">
-      <h2>blur</h2>
-      <p>Multi-pass Gaussian blur · ping-pong layer chain</p>
-    </a>
-    <a href="/instances/" class="example-link">
-      <h2>instances</h2>
-      <p>100 rotating triangles · per-instance bindings</p>
-    </a>
-    <a href="/deferred/" class="example-link">
-      <h2>deferred</h2>
-      <p>Deferred lighting · MRT G-buffer panel</p>
-    </a>
-    <a href="/mipmaps/" class="example-link">
-      <h2>mipmaps</h2>
-      <p>Automatic mipmap generation · 4 mip levels</p>
-    </a>
-    <a href="/geometry3d_scene/" class="example-link">
-      <h2>geometry3d_scene</h2>
-      <p>Terrain, boxes, spheres · indexed, depth-tested</p>
-    </a>
-    <a href="/random_lines/" class="example-link">
-      <h2>random_lines</h2>
-      <p>Multi-buffer form · grow-only buffer reuse</p>
-    </a>
-    <a href="/bevel_lines_2d/" class="example-link">
-      <h2>bevel_lines_2d</h2>
-      <p>2D line geometry · mitre joins, smoothing, corner splits</p>
-    </a>
-    <a href="/noise_tests/" class="example-link">
-      <h2>noise_tests</h2>
-      <p>All noise and hash functions · click to cycle</p>
-    </a>
-    <a href="/noise_cpu_gpu/" class="example-link">
-      <h2>noise_cpu_gpu</h2>
-      <p>Same noise call on GPU (left, per pixel) and CPU (right, per cell) · click to cycle</p>
-    </a>
-    <a href="/uniform_array_gradient/" class="example-link">
-      <h2>uniform_array_gradient</h2>
-      <p>UniformArray[Vec4, N] · multi-step gradients, one shade · loop over the live stop count</p>
-    </a>
-    <a href="/sdf_trace/" class="example-link">
-      <h2>sdf_trace</h2>
-      <p>2D sphere tracing · loopIf + break, per-fragment step count, soft shadows</p>
-    </a>
-    <a href="/screenshot/" class="example-link">
-      <h2>screenshot</h2>
-      <p>4K PNG download while the canvas keeps rendering · atSize + showTo</p>
-    </a>
-    <a href="/panel_realloc/" class="example-link">
-      <h2>panel_realloc</h2>
-      <p>MSAA and a pong layer toggled at runtime · reallocation at an unchanged size</p>
-    </a>
-    <a href="/panel_freeze/" class="example-link">
-      <h2>panel_freeze</h2>
-      <p>One-shot MSAA + mips bake, frozen · paint-only textures freed, the mip chain sampled</p>
-    </a>
-    <a href="/texture_source/" class="example-link">
-      <h2>texture_source</h2>
-      <p>Panel sources · a PixelImage and a 2D canvas as textures, re-uploaded by set</p>
-    </a>
-    <a href="/source_composition/" class="example-link">
-      <h2>source_composition</h2>
-      <p>Source under depth-tested shapes, through a layer stack, blended · click to cycle</p>
-    </a>
-    <a href="/headless_triangle/" class="example-link">
-      <h2>headless_triangle</h2>
-      <p>The offscreen-baked PNG loaded back with WebImages.load · sprite texture</p>
-    </a>
-  </div>
-</body>
-
+	<body>
+		<h1>Scala WebGPU Examples</h1>
+		<div class="examples">
+			<a href="/simple_triangle/" class="example-link">
+				<h2>simple_triangle</h2>
+				<p>Raw WebGPU · vertices hardcoded in the shader</p>
+			</a>
+			<a href="/buffer_triangle/" class="example-link">
+				<h2>buffer_triangle</h2>
+				<p>Vertex data from GPU buffers · buffer layouts</p>
+			</a>
+			<a href="/painter_triangle/" class="example-link">
+				<h2>painter_triangle</h2>
+				<p>Painter basics · Shade, Form, Shape, draw()</p>
+			</a>
+			<a href="/painter_typed_bindings/" class="example-link">
+				<h2>painter_typed_bindings</h2>
+				<p>Type-safe named uniform bindings</p>
+			</a>
+			<a href="/painter_dsl/" class="example-link">
+				<h2>painter_dsl</h2>
+				<p>Shaders written in the Scala DSL · WgslFn helpers</p>
+			</a>
+			<a href="/panel_triangle/" class="example-link">
+				<h2>panel_triangle</h2>
+				<p>Render to a Panel, then paint() and show()</p>
+			</a>
+			<a href="/panel_layer/" class="example-link">
+				<h2>panel_layer</h2>
+				<p>Fullscreen plasma Layer · time + resolution uniforms</p>
+			</a>
+			<a href="/panel_tex/" class="example-link">
+				<h2>panel_tex</h2>
+				<p>Panels as textures · nearest and linear samplers</p>
+			</a>
+			<a href="/blur/" class="example-link">
+				<h2>blur</h2>
+				<p>Multi-pass Gaussian blur · ping-pong layer chain</p>
+			</a>
+			<a href="/instances/" class="example-link">
+				<h2>instances</h2>
+				<p>100 rotating triangles · per-instance bindings</p>
+			</a>
+			<a href="/deferred/" class="example-link">
+				<h2>deferred</h2>
+				<p>Deferred lighting · MRT G-buffer panel</p>
+			</a>
+			<a href="/mipmaps/" class="example-link">
+				<h2>mipmaps</h2>
+				<p>Automatic mipmap generation · 4 mip levels</p>
+			</a>
+			<a href="/geometry3d_scene/" class="example-link">
+				<h2>geometry3d_scene</h2>
+				<p>Terrain, boxes, spheres · indexed, depth-tested</p>
+			</a>
+			<a href="/random_lines/" class="example-link">
+				<h2>random_lines</h2>
+				<p>Multi-buffer form · grow-only buffer reuse</p>
+			</a>
+			<a href="/bevel_lines_2d/" class="example-link">
+				<h2>bevel_lines_2d</h2>
+				<p>2D line geometry · mitre joins, smoothing, corner splits</p>
+			</a>
+			<a href="/noise_tests/" class="example-link">
+				<h2>noise_tests</h2>
+				<p>All noise and hash functions · click to cycle</p>
+			</a>
+			<a href="/noise_cpu_gpu/" class="example-link">
+				<h2>noise_cpu_gpu</h2>
+				<p>
+					Same noise call on GPU (left, per pixel) and CPU (right, per cell) ·
+					click to cycle
+				</p>
+			</a>
+			<a href="/uniform_array_gradient/" class="example-link">
+				<h2>uniform_array_gradient</h2>
+				<p>
+					UniformArray[Vec4, N] · multi-step gradients, one shade · loop over
+					the live stop count
+				</p>
+			</a>
+			<a href="/sdf_trace/" class="example-link">
+				<h2>sdf_trace</h2>
+				<p>
+					2D sphere tracing · loopIf + break, per-fragment step count, soft
+					shadows
+				</p>
+			</a>
+			<a href="/screenshot/" class="example-link">
+				<h2>screenshot</h2>
+				<p>
+					4K PNG download while the canvas keeps rendering · atSize + showTo
+				</p>
+			</a>
+			<a href="/panel_realloc/" class="example-link">
+				<h2>panel_realloc</h2>
+				<p>
+					MSAA and a pong layer toggled at runtime · reallocation at an
+					unchanged size
+				</p>
+			</a>
+			<a href="/panel_freeze/" class="example-link">
+				<h2>panel_freeze</h2>
+				<p>
+					One-shot MSAA + mips bake, frozen · paint-only textures freed, the mip
+					chain sampled
+				</p>
+			</a>
+			<a href="/texture_source/" class="example-link">
+				<h2>texture_source</h2>
+				<p>
+					Panel sources · a PixelImage and a 2D canvas as textures, re-uploaded
+					by set
+				</p>
+			</a>
+			<a href="/source_composition/" class="example-link">
+				<h2>source_composition</h2>
+				<p>
+					Source under depth-tested shapes, through a layer stack, blended ·
+					click to cycle
+				</p>
+			</a>
+			<a href="/headless_triangle/" class="example-link">
+				<h2>headless_triangle</h2>
+				<p>
+					The offscreen-baked PNG loaded back with WebImages.load · sprite
+					texture
+				</p>
+			</a>
+		</div>
+	</body>
 </html>

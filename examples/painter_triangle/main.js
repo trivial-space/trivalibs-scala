@@ -1,2 +1,2 @@
-import { main } from "../out/painter_triangle.js";
-main();
+import { main } from '../out/painter_triangle.js'
+main()

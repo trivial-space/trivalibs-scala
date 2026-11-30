@@ -2,8 +2,8 @@
 
 ## Problem
 
-The math library (CPU) and shader DSL (GPU) implement overlapping math operations
-in separate, disconnected locations:
+The math library (CPU) and shader DSL (GPU) implement overlapping math
+operations in separate, disconnected locations:
 
 - **CPU math**: `src/gpu/math/` — traits (`Vec3Base`, `Vec3ImmutableOps`, etc.)
   with given instances for `Vec3`, `Vec3Tuple`, `StructRef[Vec3Buffer]`, etc.
@@ -18,9 +18,9 @@ This separation means:
    different directories and remembering to keep them in sync.
 2. `local_ops.scala` exists solely to override component-wise defaults with
    native WGSL ops — a pattern that should be built into the trait architecture.
-3. The GPU types don't implement the same trait surface as CPU types. For example,
-   `Vec3Expr` has `+`/`-`/`*`/`/` via `local_ops.scala` extensions but no
-   `cross`, `normalized`, `dot`, `length`, etc.
+3. The GPU types don't implement the same trait surface as CPU types. For
+   example, `Vec3Expr` has `+`/`-`/`*`/`/` via `local_ops.scala` extensions but
+   no `cross`, `normalized`, `dot`, `length`, etc.
 4. The top-level `gpu` namespace is misleading — the math library, buffer tools,
    and painter are not GPU-specific concepts.
 
@@ -30,8 +30,8 @@ This separation means:
    and both CPU and GPU types get it (or get a compilation error reminding you).
 2. **Override-friendly traits**: any trait method can be overridden per type.
    GPU types override most methods to emit WGSL strings. CPU types use defaults.
-3. **Eliminate `local_ops.scala`**: its contents become proper given instances of
-   the unified traits.
+3. **Eliminate `local_ops.scala`**: its contents become proper given instances
+   of the unified traits.
 4. **Co-located implementations**: CPU and GPU given instances for each
    type/operation live in the same file or adjacent files in the math module.
 5. **Rename `gpu` → `graphics`**: more accurate top-level namespace.
@@ -80,15 +80,15 @@ webgpu/                            — JS facade traits (unchanged)
 
 ### Package names
 
-| Current                | Proposed                   |
-| ---------------------- | -------------------------- |
-| `gpu.math`             | `graphics.math`            |
-| `gpu.buffers`          | `graphics.buffers`         |
-| `gpu.painter`          | `graphics.painter`         |
-| `gpu.shader`           | `graphics.shader`          |
-| `gpu.shader.dsl`       | `graphics.shader.dsl`      |
-| `gpu.utils.animation`  | `graphics.utils`           |
-| `webgpu`               | `webgpu` (unchanged)       |
+| Current               | Proposed              |
+| --------------------- | --------------------- |
+| `gpu.math`            | `graphics.math`       |
+| `gpu.buffers`         | `graphics.buffers`    |
+| `gpu.painter`         | `graphics.painter`    |
+| `gpu.shader`          | `graphics.shader`     |
+| `gpu.shader.dsl`      | `graphics.shader.dsl` |
+| `gpu.utils.animation` | `graphics.utils`      |
+| `webgpu`              | `webgpu` (unchanged)  |
 
 The key structural change is splitting `graphics.math` into three layers:
 **traits**, **cpu**, and **gpu**.
@@ -120,11 +120,13 @@ inline def +(other: Vec): Vec =
 ```
 
 For GPU types, this would produce:
+
 ```
 vec3<f32>(a.x + b.x, a.y + b.y, a.z + b.z)
 ```
 
 But WGSL supports native vector arithmetic, so we want:
+
 ```
 (a + b)
 ```
@@ -195,8 +197,8 @@ given Vec3Ops[FloatExpr, Vec3Expr]:
 ### Revised trait split
 
 The key insight is to **merge Base + ImmutableOps** into fewer traits, since the
-GPU types need both field access and operations but the split between them creates
-friction:
+GPU types need both field access and operations but the split between them
+creates friction:
 
 ```
 Vec3Base[Num, Vec]             — ABSTRACT: x, y, z (field accessors only)
@@ -228,8 +230,8 @@ cannot be overridden in given instances — they are compile-time expanded.
 2. CPU given instances that want `inline` performance can use `inline` on the
    given instance methods directly. Scala 3 allows `inline` on extension method
    implementations in a given instance even when the trait declares them as
-   regular `def`. The `inline` in the given body is an implementation choice, not
-   a trait constraint.
+   regular `def`. The `inline` in the given body is an implementation choice,
+   not a trait constraint.
 
 ```scala
 // Trait: regular def (overridable)
@@ -252,11 +254,13 @@ paths anyway in a JS runtime via V8/SpiderMonkey).
 ### Matrix-vector multiplication
 
 Currently matrix-vector multiply is in `Mat4ImmutableOps`:
+
 ```scala
 def *[Vec](v: Vec)(using Vec4Base[Num, Vec], Vec4ImmutableOps[Num, Vec]): Vec
 ```
 
 And in `local_ops.scala` as a separate extension:
+
 ```scala
 extension (m: Mat4Expr)
   def *(v: Vec4Expr): Vec4Expr = Vec4Expr(s"(${m.wgsl} * ${v.wgsl})")
@@ -272,15 +276,15 @@ implementation. The GPU given overrides it to emit `(m * v)`.
 These files contain ONLY trait definitions. No implementations, no givens, no
 concrete types.
 
-| File | Contents |
-|------|----------|
-| `vec2.scala` | `Vec2Base`, `Vec2Ops`, `Vec2Mutable`, `Vec2MutableOps` |
-| `vec3.scala` | `Vec3Base`, `Vec3Ops`, `Vec3Mutable`, `Vec3MutableOps` |
-| `vec4.scala` | `Vec4Base`, `Vec4Ops`, `Vec4Mutable`, `Vec4MutableOps` |
-| `mat2.scala` | `Mat2Base`, `Mat2Ops`, `Mat2Mutable`, `Mat2MutableOps` |
-| `mat3.scala` | `Mat3Base`, `Mat3Ops`, `Mat3Mutable`, `Mat3MutableOps` |
-| `mat4.scala` | `Mat4Base`, `Mat4Ops`, `Mat4Mutable`, `Mat4MutableOps` |
-| `package.scala` | Exports of all traits |
+| File            | Contents                                               |
+| --------------- | ------------------------------------------------------ |
+| `vec2.scala`    | `Vec2Base`, `Vec2Ops`, `Vec2Mutable`, `Vec2MutableOps` |
+| `vec3.scala`    | `Vec3Base`, `Vec3Ops`, `Vec3Mutable`, `Vec3MutableOps` |
+| `vec4.scala`    | `Vec4Base`, `Vec4Ops`, `Vec4Mutable`, `Vec4MutableOps` |
+| `mat2.scala`    | `Mat2Base`, `Mat2Ops`, `Mat2Mutable`, `Mat2MutableOps` |
+| `mat3.scala`    | `Mat3Base`, `Mat3Ops`, `Mat3Mutable`, `Mat3MutableOps` |
+| `mat4.scala`    | `Mat4Base`, `Mat4Ops`, `Mat4Mutable`, `Mat4MutableOps` |
+| `package.scala` | Exports of all traits                                  |
 
 Package: `graphics.math`
 
@@ -288,18 +292,18 @@ Traits import `NumOps` and `NumExt` from trivalibs (unchanged).
 
 ### `graphics/math/cpu/` — CPU concrete types + givens
 
-Each file contains the concrete types AND their given instances, exactly as today
-but using the new trait names.
+Each file contains the concrete types AND their given instances, exactly as
+today but using the new trait names.
 
-| File | Contents |
-|------|----------|
-| `vec2.scala` | `Vec2`, `Vec2f`, `Vec2Tuple`, `Vec2fTuple`, `Vec2Buffer`, `Vec2dBuffer` + all givens |
-| `vec3.scala` | `Vec3`, `Vec3f`, `Vec3Tuple`, `Vec3fTuple`, `Vec3Buffer`, `Vec3dBuffer` + all givens |
-| `vec4.scala` | Similar |
-| `mat2.scala` | `Mat2`, `Mat2Tuple`, `Mat2Buffer` + all givens |
-| `mat3.scala` | `Mat3`, `Mat3Tuple`, `Mat3Buffer`, `Mat3PaddedBuffer` + all givens |
-| `mat4.scala` | `Mat4`, `Mat4Tuple`, `Mat4Buffer` + all givens |
-| `package.scala` | `export` all givens (like current `gpu.math/package.scala`) |
+| File            | Contents                                                                             |
+| --------------- | ------------------------------------------------------------------------------------ |
+| `vec2.scala`    | `Vec2`, `Vec2f`, `Vec2Tuple`, `Vec2fTuple`, `Vec2Buffer`, `Vec2dBuffer` + all givens |
+| `vec3.scala`    | `Vec3`, `Vec3f`, `Vec3Tuple`, `Vec3fTuple`, `Vec3Buffer`, `Vec3dBuffer` + all givens |
+| `vec4.scala`    | Similar                                                                              |
+| `mat2.scala`    | `Mat2`, `Mat2Tuple`, `Mat2Buffer` + all givens                                       |
+| `mat3.scala`    | `Mat3`, `Mat3Tuple`, `Mat3Buffer`, `Mat3PaddedBuffer` + all givens                   |
+| `mat4.scala`    | `Mat4`, `Mat4Tuple`, `Mat4Buffer` + all givens                                       |
+| `package.scala` | `export` all givens (like current `gpu.math/package.scala`)                          |
 
 Package: `graphics.math.cpu`
 
@@ -308,18 +312,18 @@ exported so user code can do `import graphics.math.cpu.*` to get everything.
 
 ### `graphics/math/gpu/` — GPU Expr types + givens
 
-| File | Contents |
-|------|----------|
-| `expr.scala` | Opaque types: `FloatExpr`, `Vec2Expr`, ..., `BoolExpr`, `LocalExpr` hierarchy, numeric conversions |
-| `vec2.scala` | `given Vec2Base[FloatExpr, Vec2Expr]`, `given Vec2Ops[FloatExpr, Vec2Expr]` |
-| `vec3.scala` | `given Vec3Base[FloatExpr, Vec3Expr]`, `given Vec3Ops[FloatExpr, Vec3Expr]` |
-| `vec4.scala` | Similar |
-| `mat2.scala` | `given Mat2Base[FloatExpr, Mat2Expr]`, `given Mat2Ops[FloatExpr, Mat2Expr]` |
-| `mat3.scala` | Similar |
-| `mat4.scala` | Similar |
-| `constructors.scala` | `object vec2 { def apply(...) }`, `object vec3`, `object vec4` |
-| `stmt.scala` | `Stmt`, `Block` opaque types (moved from expr.scala) |
-| `package.scala` | Exports |
+| File                 | Contents                                                                                           |
+| -------------------- | -------------------------------------------------------------------------------------------------- |
+| `expr.scala`         | Opaque types: `FloatExpr`, `Vec2Expr`, ..., `BoolExpr`, `LocalExpr` hierarchy, numeric conversions |
+| `vec2.scala`         | `given Vec2Base[FloatExpr, Vec2Expr]`, `given Vec2Ops[FloatExpr, Vec2Expr]`                        |
+| `vec3.scala`         | `given Vec3Base[FloatExpr, Vec3Expr]`, `given Vec3Ops[FloatExpr, Vec3Expr]`                        |
+| `vec4.scala`         | Similar                                                                                            |
+| `mat2.scala`         | `given Mat2Base[FloatExpr, Mat2Expr]`, `given Mat2Ops[FloatExpr, Mat2Expr]`                        |
+| `mat3.scala`         | Similar                                                                                            |
+| `mat4.scala`         | Similar                                                                                            |
+| `constructors.scala` | `object vec2 { def apply(...) }`, `object vec3`, `object vec4`                                     |
+| `stmt.scala`         | `Stmt`, `Block` opaque types (moved from expr.scala)                                               |
+| `package.scala`      | Exports                                                                                            |
 
 Package: `graphics.math.gpu`
 
@@ -330,32 +334,32 @@ these files, overriding the trait defaults.
 
 Current `expr.scala` has several responsibilities that get split:
 
-| Current location in expr.scala | New location |
-|-------------------------------|--------------|
-| `Expr` base class, opaque types | `graphics/math/gpu/expr.scala` |
-| `LocalExpr` hierarchy | `graphics/math/gpu/expr.scala` |
-| `Local*` → `*Expr` conversions | `graphics/math/gpu/expr.scala` |
-| Numeric literal conversions | `graphics/math/gpu/expr.scala` |
-| `NumOps[FloatExpr]` given | `graphics/math/gpu/expr.scala` |
-| `NumExt[FloatExpr]` given | `graphics/math/gpu/expr.scala` |
-| `Vec2Base[FloatExpr, Vec2Expr]` given | `graphics/math/gpu/vec2.scala` |
-| `Vec2ImmutableOps[FloatExpr, Vec2Expr]` given | `graphics/math/gpu/vec2.scala` (now `Vec2Ops`) |
-| `vec2` constructor object | `graphics/math/gpu/constructors.scala` |
-| `Stmt`, `Block` | `graphics/math/gpu/stmt.scala` or `graphics/shader/dsl/stmt.scala` |
+| Current location in expr.scala                | New location                                                       |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| `Expr` base class, opaque types               | `graphics/math/gpu/expr.scala`                                     |
+| `LocalExpr` hierarchy                         | `graphics/math/gpu/expr.scala`                                     |
+| `Local*` → `*Expr` conversions                | `graphics/math/gpu/expr.scala`                                     |
+| Numeric literal conversions                   | `graphics/math/gpu/expr.scala`                                     |
+| `NumOps[FloatExpr]` given                     | `graphics/math/gpu/expr.scala`                                     |
+| `NumExt[FloatExpr]` given                     | `graphics/math/gpu/expr.scala`                                     |
+| `Vec2Base[FloatExpr, Vec2Expr]` given         | `graphics/math/gpu/vec2.scala`                                     |
+| `Vec2ImmutableOps[FloatExpr, Vec2Expr]` given | `graphics/math/gpu/vec2.scala` (now `Vec2Ops`)                     |
+| `vec2` constructor object                     | `graphics/math/gpu/constructors.scala`                             |
+| `Stmt`, `Block`                               | `graphics/math/gpu/stmt.scala` or `graphics/shader/dsl/stmt.scala` |
 
 ### Migration of `local_ops.scala` contents
 
 Every extension in `local_ops.scala` becomes an `override` in the corresponding
 `given Vec*Ops` / `given Mat*Ops` instance in `graphics/math/gpu/`:
 
-| `local_ops.scala` extension | New location |
-|-----------------------------|--------------|
+| `local_ops.scala` extension                   | New location                        |
+| --------------------------------------------- | ----------------------------------- |
 | `Vec2Expr.+`, `-.`, `*`, `/` (vec and scalar) | `given Vec2Ops` in `gpu/vec2.scala` |
-| `Vec3Expr.+`, `-`, `*`, `/` (vec and scalar) | `given Vec3Ops` in `gpu/vec3.scala` |
-| `Vec4Expr.+`, `-`, `*`, `/` (vec and scalar) | `given Vec4Ops` in `gpu/vec4.scala` |
-| `Mat2Expr * Vec2Expr` | `given Mat2Ops` in `gpu/mat2.scala` |
-| `Mat3Expr * Vec3Expr` | `given Mat3Ops` in `gpu/mat3.scala` |
-| `Mat4Expr * Vec4Expr` | `given Mat4Ops` in `gpu/mat4.scala` |
+| `Vec3Expr.+`, `-`, `*`, `/` (vec and scalar)  | `given Vec3Ops` in `gpu/vec3.scala` |
+| `Vec4Expr.+`, `-`, `*`, `/` (vec and scalar)  | `given Vec4Ops` in `gpu/vec4.scala` |
+| `Mat2Expr * Vec2Expr`                         | `given Mat2Ops` in `gpu/mat2.scala` |
+| `Mat3Expr * Vec3Expr`                         | `given Mat3Ops` in `gpu/mat3.scala` |
+| `Mat4Expr * Vec4Expr`                         | `given Mat4Ops` in `gpu/mat4.scala` |
 
 ## Synchronization guarantee
 
@@ -370,42 +374,43 @@ With this design, adding a new method to e.g. `Vec3Ops` (say `reflect`) means:
    default), make the method abstract. The compiler will error until you add it
    to every given instance.
 
-This is the single-source-of-truth guarantee: the trait is the contract, and both
-CPU and GPU must satisfy it.
+This is the single-source-of-truth guarantee: the trait is the contract, and
+both CPU and GPU must satisfy it.
 
 ## Operations to synchronize
 
 Operations currently in CPU traits but missing from GPU:
 
-| Operation | CPU trait | GPU status |
-|-----------|----------|------------|
-| `dot` | `Vec*Base` | Missing |
-| `length` | `Vec*Base` | Missing |
-| `length_squared` | `Vec*Base` | Missing |
-| `cross` | `Vec3ImmutableOps` | Missing |
-| `normalized` | `Vec*ImmutableOps` | Missing |
-| `determinant` | `Mat*SharedOps` | Missing |
-| `transposed` | `Mat*ImmutableOps` | Missing |
-| `inversed` | `Mat*ImmutableOps` | Missing |
-| `rotatedX/Y/Z` | `Mat4ImmutableOps` | Missing |
-| `fromRotationX/Y/Z` | `Mat4ImmutableOps` | Missing |
-| `identity` | `Mat*ImmutableOps` | Missing |
+| Operation                       | CPU trait          | GPU status           |
+| ------------------------------- | ------------------ | -------------------- |
+| `dot`                           | `Vec*Base`         | Missing              |
+| `length`                        | `Vec*Base`         | Missing              |
+| `length_squared`                | `Vec*Base`         | Missing              |
+| `cross`                         | `Vec3ImmutableOps` | Missing              |
+| `normalized`                    | `Vec*ImmutableOps` | Missing              |
+| `determinant`                   | `Mat*SharedOps`    | Missing              |
+| `transposed`                    | `Mat*ImmutableOps` | Missing              |
+| `inversed`                      | `Mat*ImmutableOps` | Missing              |
+| `rotatedX/Y/Z`                  | `Mat4ImmutableOps` | Missing              |
+| `fromRotationX/Y/Z`             | `Mat4ImmutableOps` | Missing              |
+| `identity`                      | `Mat*ImmutableOps` | Missing              |
 | scalar `+`/`-`/`*`/`/` for vecs | `Vec*ImmutableOps` | In `local_ops.scala` |
-| mat-vec `*` | `Mat*ImmutableOps` | In `local_ops.scala` |
+| mat-vec `*`                     | `Mat*ImmutableOps` | In `local_ops.scala` |
 
 Operations currently in GPU but missing from CPU:
 
-| Operation | GPU location | CPU status |
-|-----------|-------------|------------|
-| (none significant) | — | — |
+| Operation          | GPU location | CPU status |
+| ------------------ | ------------ | ---------- |
+| (none significant) | —            | —          |
 
 The GPU is a strict subset of CPU operations today. The consolidation adds all
 missing GPU operations.
 
 ## Stmt and Block placement
 
-`Stmt` and `Block` are shader DSL concepts (WGSL statement generation), not math.
-They should stay in `graphics.shader.dsl`, not move to `graphics.math.gpu`.
+`Stmt` and `Block` are shader DSL concepts (WGSL statement generation), not
+math. They should stay in `graphics.shader.dsl`, not move to
+`graphics.math.gpu`.
 
 Current `expr.scala` defines them at the bottom — they should be extracted to
 `graphics/shader/dsl/stmt.scala`.
@@ -434,13 +439,14 @@ The trait package (`graphics.math`) exports all trait definitions. The `cpu` and
 
 ### Phase 1: Namespace rename `gpu` → `graphics`
 
-Mechanical rename of all package declarations and imports. No structural changes.
-All existing tests must pass.
+Mechanical rename of all package declarations and imports. No structural
+changes. All existing tests must pass.
 
 ### Phase 2: Restructure math into traits/cpu/gpu
 
-1. Extract trait definitions from current math files into `graphics/math/traits/`.
-   Remove `inline` from trait method signatures (keep them in implementations).
+1. Extract trait definitions from current math files into
+   `graphics/math/traits/`. Remove `inline` from trait method signatures (keep
+   them in implementations).
 2. Rename `ImmutableOps` → `Ops` (since it now includes what was in `Base`'s
    derived methods like `dot`, `length`).
 3. Move CPU concrete types + givens to `graphics/math/cpu/`.
@@ -474,11 +480,12 @@ exist.
    `graphics/math/gpu/expr.scala` since they are the GPU's "numeric type"
    implementation — analogous to how `Double`'s givens live in trivalibs.
 
-3. **Trait package**: Should traits live in `graphics.math` directly (and cpu/gpu
-   be sub-packages), or should traits get their own sub-package
-   `graphics.math.traits`? The former is simpler for imports (`import
-   graphics.math.*` gets traits); the latter is cleaner separation. Recommendation:
-   **traits in `graphics.math` directly** — they are the primary API surface.
+3. **Trait package**: Should traits live in `graphics.math` directly (and
+   cpu/gpu be sub-packages), or should traits get their own sub-package
+   `graphics.math.traits`? The former is simpler for imports
+   (`import graphics.math.*` gets traits); the latter is cleaner separation.
+   Recommendation: **traits in `graphics.math` directly** — they are the primary
+   API surface.
 
 4. **`from` / factory methods on companion objects**: Currently `Vec3.create()`
    and `Vec3Tuple.create()` exist as methods on companion objects that extend

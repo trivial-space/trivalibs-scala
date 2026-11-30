@@ -50,21 +50,22 @@ preference in progress; it already happened.
 **No — and the implication runs the other way: the schema is strictly the less
 expressive of the two.**
 
-`ToLocal` (`dsl/types.scala:70-97`) enumerates its cases and has **no fallback**,
-so an unlisted type does not reduce and the body fails to compile. Its coverage:
+`ToLocal` (`dsl/types.scala:70-97`) enumerates its cases and has **no
+fallback**, so an unlisted type does not reduce and the body fails to compile.
+Its coverage:
 
 - `Let` (plain field): Float, Double, Int, UInt, Vec2-4, IVec2-4, UVec2-4.
 - `Var[…]`: Float, Double, Int, UInt, Vec2-4 only.
 - `Const[…]`: Float, Double, Int, UInt, Vec2-4 only.
 
-So `[(m: Mat4)]` or `[(b: Boolean)]` is a compile error, while `LetMat4("m")` and
-`LetBool("b")` exist and work today. Anything the schema can express, the ad-hoc
-constructors can; the reverse is false.
+So `[(m: Mat4)]` or `[(b: Boolean)]` is a compile error, while `LetMat4("m")`
+and `LetBool("b")` exist and work today. Anything the schema can express, the
+ad-hoc constructors can; the reverse is false.
 
 The ad-hoc side has gaps of its own, but they are the **same** gaps: there is no
-`VarMat*`, `ConstMat*`, `VarBool`, `VarIVec*`/`VarUVec*`, `ConstIVec*`/`ConstUVec*`
-opaque type in `expr.scala` either. Those would be one line each, and are worth
-adding regardless of which style survives.
+`VarMat*`, `ConstMat*`, `VarBool`, `VarIVec*`/`VarUVec*`,
+`ConstIVec*`/`ConstUVec*` opaque type in `expr.scala` either. Those would be one
+line each, and are worth adding regardless of which style survives.
 
 ## What the schema buys
 
@@ -99,10 +100,10 @@ emits two declarations. Verified by building the body of the existing test at
 ```
 
 `naga` rejects that outright (`error: redefinition of 'acc'`). **The test passes
-only because its assertion is `body.contains("acc = tmp;")`, which is a substring
-of `var acc = tmp;`.** So the DSL has a shader-breaking footgun on its
-"recommended" style, masked by a weak assertion, and the reason no one has hit it
-is that nobody writes shaders that way any more.
+only because its assertion is `body.contains("acc = tmp;")`, which is a
+substring of `var acc = tmp;`.** So the DSL has a shader-breaking footgun on its
+"recommended" style, masked by a weak assertion, and the reason no one has hit
+it is that nobody writes shaders that way any more.
 
 The ad-hoc style cannot have this bug: the Scala `val` **is** the instance, so
 the declared-flag is per local, which is what it is for.
@@ -123,9 +124,9 @@ Secondary costs:
 ## Decision
 
 **Remove the `[L]` schema; ad-hoc `Let*` / `Var*` / `Const*` are the one way.**
-It is what the code already does, it is shorter at every use, it is strictly more
-expressive today, and it structurally cannot reproduce the re-declaration bug.
-Early alpha is exactly when to make this kind of subtraction.
+It is what the code already does, it is shorter at every use, it is strictly
+more expressive today, and it structurally cannot reproduce the re-declaration
+bug. Early alpha is exactly when to make this kind of subtraction.
 
 The re-declaration bug goes away with the mechanism that has it — no separate
 fix is needed, and the memoising `TypedLocalAccessor` that would have been the
@@ -142,18 +143,19 @@ their `Let` siblings.
 2. Drop the `[L]` overloads: `Program.vert[L]` / `frag[L]`
    (`dsl/program.scala:69-114`), `WgslFn.dsl[L, P, R]` (`dsl/fn.scala:436-452`)
    and `WgslFnCtx.locals` (`dsl/fn.scala:459-470`).
-3. Delete `Var` / `Const` markers, `ToLocal`, `buildLocalKinds`,
-   `populateKinds` (`dsl/types.scala:23-27, 66-123`) and `TypedLocalAccessor`
+3. Delete `Var` / `Const` markers, `ToLocal`, `buildLocalKinds`, `populateKinds`
+   (`dsl/types.scala:23-27, 66-123`) and `TypedLocalAccessor`
    (`dsl/context.scala:76-94`), plus their prelude exports if any are named
    explicitly.
-4. Migrate the six call sites: `examples/geometry3d_scene`, `examples/painter_dsl`,
-   `examples/deferred`, `examples/uniform_array_gradient`, and the two scaladoc
-   examples in `dsl/program.scala:17` and `dsl/fn.scala:430`. Each becomes a few
+4. Migrate the six call sites: `examples/geometry3d_scene`,
+   `examples/painter_dsl`, `examples/deferred`,
+   `examples/uniform_array_gradient`, and the two scaladoc examples in
+   `dsl/program.scala:17` and `dsl/fn.scala:430`. Each becomes a few
    `val x = LetVec3("x")` lines.
-5. Migrate `test/shader/ShaderDsl.test.scala` and `test/shader/WgslFn.test.scala`
-   — and **tighten the assertions while doing it**: the ones that caught nothing
-   above should assert on the full emitted body, not on substrings that a
-   re-declaration also satisfies.
+5. Migrate `test/shader/ShaderDsl.test.scala` and
+   `test/shader/WgslFn.test.scala` — and **tighten the assertions while doing
+   it**: the ones that caught nothing above should assert on the full emitted
+   body, not on substrings that a re-declaration also satisfies.
 6. `docs/guide/shader-dsl-guide.md` — collapse the "Two styles" section to one,
    drop the "untyped" mischaracterisation, and fix the `ctx.locals` row in the
    context table (line 60).
@@ -181,10 +183,10 @@ Added first, as the plan required: `VarMat2/3/4`, `ConstMat2/3/4`, `VarBool`,
 local types the schema never covered either, so nothing lost expressiveness.
 
 **The masked bug is now asserted against.** The test that passed on a substring
-of its own broken output
-(`test/shader/ShaderDsl.test.scala`, the Var/Const/bare-locals program) asserts
-the whole emitted body, and a second test pins the one-`val`-per-name rule:
-two `VarVec2("dup")` instances each declare, which is what WGSL rejects.
+of its own broken output (`test/shader/ShaderDsl.test.scala`, the
+Var/Const/bare-locals program) asserts the whole emitted body, and a second test
+pins the one-`val`-per-name rule: two `VarVec2("dup")` instances each declare,
+which is what WGSL rejects.
 
 35 test suites green, all examples compile, and the four sketches that exercise
 the shader DSL rebuild.
@@ -193,6 +195,6 @@ the shader DSL rebuild.
 
 The `[L]` schema on **loop bodies** (`loop[L]`) was never built and now never
 will be: milestone 2 in `uniform-arrays-plan.md` ships `loop` and `unroll` with
-index-only bodies, which this decision settles rather than leaves open. Concretely
-that means the loop family stays in `math/gpu/expr.scala` beside `when` /
-`ifElse`, with no dependency on `shader/dsl` and no new file.
+index-only bodies, which this decision settles rather than leaves open.
+Concretely that means the loop family stays in `math/gpu/expr.scala` beside
+`when` / `ifElse`, with no dependency on `shader/dsl` and no new file.

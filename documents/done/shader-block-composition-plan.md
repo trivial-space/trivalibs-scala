@@ -20,20 +20,20 @@ Shipped as planned, with one discovery and one deviation:
   Nesting has to earn itself; a body this short is the wrong demo for it.
 
 Landed: the subtype chain, `Block.apply` over `Block*` / `Arr[Block]` with
-empty-part filtering, the three conversions removed, `scope`, `unroll`
-returning `Block` plus a no-index `Arr` overload, 15 new tests in
+empty-part filtering, the three conversions removed, `scope`, `unroll` returning
+`Block` plus a no-index `Arr` overload, 15 new tests in
 [test/shader/Blocks.test.scala](../test/shader/Blocks.test.scala), and the
 guide + gotchas updates.
 
 Two small changes that make a statement group a first-class value, so the
 `Arr[Stmt]` accumulator pattern is never the shape of a shader body:
 
-1. **`Block` accepts `Block`s** — nest arbitrarily deep, flattened into one
-   WGSL statement list (`Stmt <: Block` subtyping).
+1. **`Block` accepts `Block`s** — nest arbitrarily deep, flattened into one WGSL
+   statement list (`Stmt <: Block` subtyping).
 2. **`scope`** — the same, but emitting a real WGSL `{ … }` scope.
 
-`unroll` stays as it is (returning `Block` instead of `Stmt`). Replacing it
-with `for … yield` was investigated and rejected — see the section below.
+`unroll` stays as it is (returning `Block` instead of `Stmt`). Replacing it with
+`for … yield` was investigated and rejected — see the section below.
 
 ## Context
 
@@ -62,12 +62,12 @@ genuinely does not work:
   (`Found: Block, Required: Stmt`). Same code, same emitted WGSL, different
   type, arbitrary outcome. That trap is what pushes a body onto the accumulator
   array, where everything is `Stmt` and the question never arises.
-- **Emission order becomes a side effect, not syntax.** Once the array is
-  there, a helper like `emitTile` both pushes statements and returns a handle;
-  where its statements land depends on when it is _called_, not on where it
-  appears. Reordering two `val`s reorders the shader.
-- **Names have to carry the index.** All unrolled iterations share the
-  enclosing WGSL scope, so locals need `s"cur$i"` / a `swapId` counter.
+- **Emission order becomes a side effect, not syntax.** Once the array is there,
+  a helper like `emitTile` both pushes statements and returns a handle; where
+  its statements land depends on when it is _called_, not on where it appears.
+  Reordering two `val`s reorders the shader.
+- **Names have to carry the index.** All unrolled iterations share the enclosing
+  WGSL scope, so locals need `s"cur$i"` / a `swapId` counter.
 
 The fix is not a bigger builder API, and not a new iteration construct. It is
 making a statement group one type that composes with itself.
@@ -95,8 +95,8 @@ Verified in
   `Block` ([expr.scala:781-796](../src/graphics/math/gpu/expr.scala#L781-L796)).
 - `unroll` exists in five spellings — `unroll(count)`, `unroll(from, until)`,
   `unroll(xs)`, `Int.unroll`, `Arr.unroll`
-  ([expr.scala:752-830](../src/graphics/math/gpu/expr.scala#L752-L830)).
-  **No call sites outside tests** yet
+  ([expr.scala:752-830](../src/graphics/math/gpu/expr.scala#L752-L830)). **No
+  call sites outside tests** yet
   ([test/shader/Loops.test.scala](../test/shader/Loops.test.scala),
   [test/shader/ControlFlow.test.scala](../test/shader/ControlFlow.test.scala)),
   so their signatures are still free to change.
@@ -131,9 +131,8 @@ part that is itself a joined group concatenates as-is. No AST, no traversal.
 ### Empty parts
 
 `apply` must **skip empty parts** rather than `mkString`-ing them, or every
-`Block.empty` leaves a blank line in the WGSL. With that in place,
-`Block.empty` becomes the useful "emit nothing" element that build-time
-conditionals need:
+`Block.empty` leaves a blank line in the WGSL. With that in place, `Block.empty`
+becomes the useful "emit nothing" element that build-time conditionals need:
 
 ```scala
 unroll(taps): (tap, _) =>
@@ -160,8 +159,8 @@ Block(x := 0.0, group)   // today: Found Block, Required Stmt
 Every group-producing construct — `:=`, `when`, `loop`, `loopIf`, `unroll`,
 `scope`, and any helper a sketch factors out — ends up assignable to the same
 type, and a body is a tree of them instead of a list built by side effect.
-`unroll` changes its return type from `Stmt` to `Block` in the process, since
-a group of statements is what it is.
+`unroll` changes its return type from `Stmt` to `Block` in the process, since a
+group of statements is what it is.
 
 ## Feature 2 — `scope`
 
@@ -189,10 +188,11 @@ Emits a WGSL compound statement:
 ### Validity — verified, not assumed
 
 The whole feature rests on a bare brace block being legal in ordinary statement
-position. It is. The WGSL grammar lists `compound_statement : '{' statement* '}'`
-as an alternative of the `statement` rule, so it is not restricted to
-`if` / `loop` / `for` bodies. Checked with `naga` (wgpu's WGSL frontend), which
-reports `Validation successful` for a shader that, inside one function body:
+position. It is. The WGSL grammar lists
+`compound_statement : '{' statement* '}'` as an alternative of the `statement`
+rule, so it is not restricted to `if` / `loop` / `for` bodies. Checked with
+`naga` (wgpu's WGSL frontend), which reports `Validation successful` for a
+shader that, inside one function body:
 
 - opens a bare `{ … }` at the top level of the body;
 - declares `let av` / `let ah` in **two sibling blocks** — no redeclaration
@@ -202,9 +202,9 @@ reports `Validation successful` for a shader that, inside one function body:
 
 And the negative control fails as it must — reading a block-local identifier
 after the block is `error: no definition in scope for identifier: 'av'`. So the
-scope is real, not merely tolerated. (Tint, Chrome's compiler, was not
-available to test here; the grammar rule is spec-level, so this is not an
-implementation liberty.)
+scope is real, not merely tolerated. (Tint, Chrome's compiler, was not available
+to test here; the grammar rule is spec-level, so this is not an implementation
+liberty.)
 
 The body is **by-name and in its own parameter list**, matching `when` /
 `loopIf` / `loop` — so it is also a Scala scope, and the locals belonging to
@@ -225,16 +225,16 @@ unroll(sortPairs): (pair, _) =>
 ```
 
 This is what removes index-suffixed local names from unrolled code: each
-iteration gets its own WGSL scope, so plain `LetVec4("av")` is correct in all
-of them. The accumulator rule is unchanged and now uniform across `loop`,
-`scope` and `when` — a `var` read after the block must be first assigned
-_outside_ it. Assigning an outer `var` from inside a scope is fine.
+iteration gets its own WGSL scope, so plain `LetVec4("av")` is correct in all of
+them. The accumulator rule is unchanged and now uniform across `loop`, `scope`
+and `when` — a `var` read after the block must be first assigned _outside_ it.
+Assigning an outer `var` from inside a scope is fine.
 
 ## Rejected — `for … yield` emits a `Block`
 
-The idea: an iteration source whose `map` returns `Block`, so a for-comprehension
-_is_ the unroll and `unroll` could be deleted. It is feasible, and it is not
-worth it. Recorded here because the question will come back.
+The idea: an iteration source whose `map` returns `Block`, so a
+for-comprehension _is_ the unroll and `unroll` could be deleted. It is feasible,
+and it is not worth it. Recorded here because the question will come back.
 
 ### It is feasible
 
@@ -312,9 +312,9 @@ loop  (1, count.toI32)(i => col := col.mix(stops(i).rgb, w(i)))  // IntExpr → 
 
 ## Consequences for `Arr[Stmt]` accumulation
 
-With both in place, no shader body needs a mutable statement array. The
-pattern that replaces the side-effecting `emitTile`-style helper is: **build
-the handles as Scala data first, emit from them second.**
+With both in place, no shader body needs a mutable statement array. The pattern
+that replaces the side-effecting `emitTile`-style helper is: **build the handles
+as Scala data first, emit from them second.**
 
 ```scala
 val tiles = Neighbors.map: n =>
@@ -332,18 +332,19 @@ Block(
 ```
 
 The `Arr[Stmt]` / `Block(Arr)` overload stays — it is still the right tool when
-statements genuinely have to be accumulated across unrelated code paths — but
-it stops being the default shape of a shader body.
+statements genuinely have to be accumulated across unrelated code paths — but it
+stops being the default shape of a shader body.
 
 ## Milestones
 
 1. **Subtype chain.** `IfChain <: Stmt <: Block`; `Block.apply` over `Block*`
    and `Arr[Block]`; empty-part filtering; drop the three conversions. Update
-   the `prelude` export lists ([src/prelude/painter.scala](../src/prelude/painter.scala)).
-   Tests: nesting depth ≥ 3 flattens to one statement list, `Block.empty`
-   contributes no line, indentation of a nested group inside `when`/`loop`.
-2. **`scope`.** Emission + indentation tests; a test that two sibling
-   scopes may declare the same local name.
+   the `prelude` export lists
+   ([src/prelude/painter.scala](../src/prelude/painter.scala)). Tests: nesting
+   depth ≥ 3 flattens to one statement list, `Block.empty` contributes no line,
+   indentation of a nested group inside `when`/`loop`.
+2. **`scope`.** Emission + indentation tests; a test that two sibling scopes may
+   declare the same local name.
 3. **`unroll` returns `Block`.** All five spellings; a one-argument
    `unroll(xs)(v => …)` overload alongside the `(v, i) => …` one, since the
    index is often unused. Existing tests in
@@ -352,15 +353,16 @@ it stops being the default shape of a shader body.
    should keep passing unchanged.
 4. **Docs.** Add `scope` to the control-flow table in
    [docs/guide/shader-dsl-guide.md](../docs/guide/shader-dsl-guide.md) and show
-   a nested-`Block` body there (the `loop` vs `unroll` section stands); revisit the "unrolled body shares the enclosing scope" note in
-   [docs/guide/gotchas.md](../docs/guide/gotchas.md) now that `scope`
-   answers it. Also write the casing rule down — uppercase names are types,
-   lowercase ones are operations, with `vec*`/`ivec*`/`uvec*` lowercase to
-   mirror WGSL — since it is currently followed everywhere and stated nowhere.
+   a nested-`Block` body there (the `loop` vs `unroll` section stands); revisit
+   the "unrolled body shares the enclosing scope" note in
+   [docs/guide/gotchas.md](../docs/guide/gotchas.md) now that `scope` answers
+   it. Also write the casing rule down — uppercase names are types, lowercase
+   ones are operations, with `vec*`/`ivec*`/`uvec*` lowercase to mirror WGSL —
+   since it is currently followed everywhere and stated nowhere.
 5. **Example.** Give
    [examples/uniform_array_gradient](../examples/uniform_array_gradient/UniformArrayGradient.scala)
-   a nested-group body, so the composition shape is demonstrated in the file
-   the guide already points at. The two consumer-repo texture sketches are the
+   a nested-group body, so the composition shape is demonstrated in the file the
+   guide already points at. The two consumer-repo texture sketches are the
    acceptance case for the whole plan, ported after the library lands.
 
 ## Open Questions
@@ -368,13 +370,13 @@ it stops being the default shape of a shader body.
 1. ~~**Generator name.**~~ Moot — no generator; `unroll` keeps its current
    spellings.
 2. ~~**`ScopedBlock` vs `scope`.**~~ Settled: `scope`. The DSL's casing rule is
-   uppercase = type, lowercase = operation, and it holds without exception
-   today (the one deliberate override being `vec*`/`ivec*`/`uvec*`, spelled as
-   WGSL spells them). `Block` stays uppercase for the same reason — it is a
-   type, written in signatures throughout — and `Let*`/`Var*`/`Const*` are
-   opaque types too, not stylistic leftovers.
-3. **Keep `Stmt` at all?** With subtyping, `Stmt` is documentation rather than
-   a constraint. Collapsing to a single `Block` type would be one fewer name;
+   uppercase = type, lowercase = operation, and it holds without exception today
+   (the one deliberate override being `vec*`/`ivec*`/`uvec*`, spelled as WGSL
+   spells them). `Block` stays uppercase for the same reason — it is a type,
+   written in signatures throughout — and `Let*`/`Var*`/`Const*` are opaque
+   types too, not stylistic leftovers.
+3. **Keep `Stmt` at all?** With subtyping, `Stmt` is documentation rather than a
+   constraint. Collapsing to a single `Block` type would be one fewer name;
    keeping it preserves the "`:=` returns one statement" signal.
 4. **Auto-named locals** (out of scope here, but adjacent): `LetVec4()` with a
    generated name would remove the last reason for index-suffixed names in the

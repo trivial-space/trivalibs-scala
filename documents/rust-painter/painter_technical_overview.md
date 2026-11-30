@@ -114,24 +114,24 @@ simply be integer indices into those arrays.
 
 ```typescript
 class Painter {
-	device: GPUDevice;
-	queue: GPUQueue;
-	canvas: HTMLCanvasElement;
-	context: GPUCanvasContext;
+  device: GPUDevice
+  queue: GPUQueue
+  canvas: HTMLCanvasElement
+  context: GPUCanvasContext
 
-	// Resource storage
-	shades: ShadeStorage[];
-	forms: FormStorage[];
-	shapes: ShapeStorage[];
-	layers: LayerStorage[];
-	effects: EffectStorage[];
-	buffers: GPUBuffer[];
-	textures: TextureStorage[];
-	samplers: GPUSampler[];
-	bindGroups: BindGroupStorage[];
+  // Resource storage
+  shades: ShadeStorage[]
+  forms: FormStorage[]
+  shapes: ShapeStorage[]
+  layers: LayerStorage[]
+  effects: EffectStorage[]
+  buffers: GPUBuffer[]
+  textures: TextureStorage[]
+  samplers: GPUSampler[]
+  bindGroups: BindGroupStorage[]
 
-	// Pipeline cache
-	pipelines: Map<string, GPURenderPipeline>;
+  // Pipeline cache
+  pipelines: Map<string, GPURenderPipeline>
 }
 ```
 
@@ -206,17 +206,17 @@ separately after creating the Shade handle.
 
 ```typescript
 interface ShadeStorage {
-	vertexModule: GPUShaderModule | null;
-	fragmentModule: GPUShaderModule;
-	attribsFormat: GPUVertexBufferLayout; // null for effect shades
-	valueBindGroupLayout: GPUBindGroupLayout | null;
-	layerBindGroupLayout: GPUBindGroupLayout | null;
-	pipelineLayout: GPUPipelineLayout;
-	valueBindingCount: number;
-	layerBindingCount: number;
+  vertexModule: GPUShaderModule | null
+  fragmentModule: GPUShaderModule
+  attribsFormat: GPUVertexBufferLayout // null for effect shades
+  valueBindGroupLayout: GPUBindGroupLayout | null
+  layerBindGroupLayout: GPUBindGroupLayout | null
+  pipelineLayout: GPUPipelineLayout
+  valueBindingCount: number
+  layerBindingCount: number
 }
 
-type Shade = number; // index into painter.shades
+type Shade = number // index into painter.shades
 ```
 
 ---
@@ -255,22 +255,22 @@ For animations or procedurally generated geometry, you call
 
 ```typescript
 interface FormGPUBuffers {
-	vertexBuffer: GPUBuffer;
-	vertexBufferSize: number; // currently allocated size
-	vertexCount: number;
-	indexBuffer: GPUBuffer | null;
-	indexBufferSize: number;
-	indexCount: number;
+  vertexBuffer: GPUBuffer
+  vertexBufferSize: number // currently allocated size
+  vertexCount: number
+  indexBuffer: GPUBuffer | null
+  indexBufferSize: number
+  indexCount: number
 }
 
 interface FormStorage {
-	buffers: FormGPUBuffers[]; // supports multiple buffer sets
-	activeBufferCount: number;
-	topology: GPUPrimitiveTopology;
-	frontFace: GPUFrontFace;
+  buffers: FormGPUBuffers[] // supports multiple buffer sets
+  activeBufferCount: number
+  topology: GPUPrimitiveTopology
+  frontFace: GPUFrontFace
 }
 
-type Form = number; // index into painter.forms
+type Form = number // index into painter.forms
 ```
 
 ---
@@ -340,17 +340,17 @@ This minimizes the number of `setBindGroup` calls on the render pass encoder.
 
 ```typescript
 interface ShapeStorage {
-	form: Form;
-	shade: Shade;
-	valueBindings: [number, ValueBinding][]; // slot → binding
-	layerBindings: [number, LayerBinding][]; // slot → layer reference
-	instances: InstanceBinding[];
-	cullMode: GPUCullMode;
-	blendState: GPUBlendState;
-	pipelineKey: string;
+  form: Form
+  shade: Shade
+  valueBindings: [number, ValueBinding][] // slot → binding
+  layerBindings: [number, LayerBinding][] // slot → layer reference
+  instances: InstanceBinding[]
+  cullMode: GPUCullMode
+  blendState: GPUBlendState
+  pipelineKey: string
 }
 
-type Shape = number; // index into painter.shapes
+type Shape = number // index into painter.shapes
 ```
 
 ---
@@ -420,24 +420,24 @@ Layer, and every Shape in the Layer receives it without per-Shape configuration.
 
 ```typescript
 interface LayerStorage {
-	shapes: ShapeData[];
-	effects: EffectData[];
-	targetTextures: TextureStorage[];
-	depthTexture: TextureStorage | null;
-	msaaTextures: TextureStorage[] | null;
-	width: number;
-	height: number;
-	useWindowSize: boolean;
-	clearColor: GPUColor | null;
-	formats: GPUTextureFormat[];
-	multisampled: boolean;
-	depthTest: boolean;
-	mips: MipMapCount | null;
-	valueBindings: [number, ValueBinding][];
-	layerBindings: [number, LayerBinding][];
+  shapes: ShapeData[]
+  effects: EffectData[]
+  targetTextures: TextureStorage[]
+  depthTexture: TextureStorage | null
+  msaaTextures: TextureStorage[] | null
+  width: number
+  height: number
+  useWindowSize: boolean
+  clearColor: GPUColor | null
+  formats: GPUTextureFormat[]
+  multisampled: boolean
+  depthTest: boolean
+  mips: MipMapCount | null
+  valueBindings: [number, ValueBinding][]
+  layerBindings: [number, LayerBinding][]
 }
 
-type Layer = number; // index into painter.layers
+type Layer = number // index into painter.layers
 ```
 
 ---
@@ -661,10 +661,10 @@ this is straightforward:
 
 ```typescript
 interface CanvasApp {
-	init(painter: Painter): void;
-	frame(painter: Painter, deltaTime: number): void;
-	resize(painter: Painter, width: number, height: number): void;
-	event(event: Event, painter: Painter): void;
+  init(painter: Painter): void
+  frame(painter: Painter, deltaTime: number): void
+  resize(painter: Painter, width: number, height: number): void
+  event(event: Event, painter: Painter): void
 }
 ```
 
@@ -687,11 +687,11 @@ event-driven renders.
 ### Adapter and Device Initialization
 
 ```typescript
-const adapter = await navigator.gpu.requestAdapter();
-const device = await adapter.requestDevice();
-const context = canvas.getContext("webgpu");
-const format = navigator.gpu.getPreferredCanvasFormat();
-context.configure({ device, format });
+const adapter = await navigator.gpu.requestAdapter()
+const device = await adapter.requestDevice()
+const context = canvas.getContext('webgpu')
+const format = navigator.gpu.getPreferredCanvasFormat()
+context.configure({ device, format })
 ```
 
 ### Uniform Buffer Alignment
@@ -701,7 +701,7 @@ uniform buffers must be padded to a multiple of 256 bytes:
 
 ```typescript
 function paddedSize(size: number): number {
-	return Math.ceil(size / 256) * 256;
+  return Math.ceil(size / 256) * 256
 }
 ```
 
@@ -712,34 +712,34 @@ to `vec4` in the buffer, or use a struct with explicit padding.
 
 ```typescript
 const pipeline = device.createRenderPipeline({
-	layout: shade.pipelineLayout,
-	vertex: {
-		module: shade.vertexModule,
-		entryPoint: "vs_main",
-		buffers: [shade.attribsFormat],
-	},
-	fragment: {
-		module: shade.fragmentModule,
-		entryPoint: "fs_main",
-		targets: layer.formats.map((format) => ({
-			format,
-			blend: shape.blendState,
-		})),
-	},
-	primitive: {
-		topology: form.topology,
-		frontFace: form.frontFace,
-		cullMode: shape.cullMode,
-	},
-	depthStencil: layer.depthTest
-		? {
-				format: "depth24plus",
-				depthWriteEnabled: true,
-				depthCompare: "less",
-			}
-		: undefined,
-	multisample: layer.multisampled ? { count: 4 } : undefined,
-});
+  layout: shade.pipelineLayout,
+  vertex: {
+    module: shade.vertexModule,
+    entryPoint: 'vs_main',
+    buffers: [shade.attribsFormat],
+  },
+  fragment: {
+    module: shade.fragmentModule,
+    entryPoint: 'fs_main',
+    targets: layer.formats.map((format) => ({
+      format,
+      blend: shape.blendState,
+    })),
+  },
+  primitive: {
+    topology: form.topology,
+    frontFace: form.frontFace,
+    cullMode: shape.cullMode,
+  },
+  depthStencil: layer.depthTest
+    ? {
+        format: 'depth24plus',
+        depthWriteEnabled: true,
+        depthCompare: 'less',
+      }
+    : undefined,
+  multisample: layer.multisampled ? { count: 4 } : undefined,
+})
 ```
 
 ### MSAA in WebGPU
@@ -749,14 +749,14 @@ the regular texture is the resolve target:
 
 ```typescript
 colorAttachments: [
-	{
-		view: msaaTextureView, // render here (multisampled)
-		resolveTarget: textureView, // resolve MSAA to this
-		clearValue: layer.clearColor,
-		loadOp: "clear",
-		storeOp: "discard", // MSAA texture is discarded after resolve
-	},
-];
+  {
+    view: msaaTextureView, // render here (multisampled)
+    resolveTarget: textureView, // resolve MSAA to this
+    clearValue: layer.clearColor,
+    loadOp: 'clear',
+    storeOp: 'discard', // MSAA texture is discarded after resolve
+  },
+]
 ```
 
 ### Mipmap Generation

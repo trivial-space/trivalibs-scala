@@ -26,8 +26,8 @@ plan must be implemented first. See `documents/math-library-design.md`.
 Keep the same minimal philosophy as the Rust original:
 
 - **Transform stores TRS separately** — translation, rotation (Quat), scale as
-  independent fields. A matrix is only computed on demand via `toMatrix()`.
-  This keeps rotation interpolation and composition cheap.
+  independent fields. A matrix is only computed on demand via `toMatrix()`. This
+  keeps rotation interpolation and composition cheap.
 - **No scene graph / ECS** — no retained tree of scene nodes. `SceneObject` is a
   trait that anything with a `Transform` can implement. Hierarchies are computed
   lazily by walking the `parent` chain.
@@ -93,8 +93,9 @@ extension (t: Transform)
     Mat4.fromTranslationRotationScale(t.translation, t.rotation, t.scale)
 ```
 
-Column-major, right-handed. Translation in column 3. `fromTranslationRotationScale`
-computes the TRS matrix directly from components without intermediate allocations.
+Column-major, right-handed. Translation in column 3.
+`fromTranslationRotationScale` computes the TRS matrix directly from components
+without intermediate allocations.
 
 ### 2.4 Directional Vectors
 
@@ -133,10 +134,11 @@ These derive the local axes from the rotation quaternion:
   def rotateZSelf(angle: Double): Unit  = t.rotateSelf(Quat.fromRotationZ(angle))
 ```
 
-> **Note on Quat `*=` order**: `t.rotation *= q` is defined as `t.rotation = q * t.rotation`
-> (pre-multiply — new rotation applied first). This is the reverse of the standard scalar
-> `*=` convention but matches the intuitive "apply q on top of current rotation" semantics
-> used by `rotateSelf`. See `math-library-design.md §6.3`.
+> **Note on Quat `*=` order**: `t.rotation *= q` is defined as
+> `t.rotation = q * t.rotation` (pre-multiply — new rotation applied first).
+> This is the reverse of the standard scalar `*=` convention but matches the
+> intuitive "apply q on top of current rotation" semantics used by `rotateSelf`.
+> See `math-library-design.md §6.3`.
 
 ### 2.6 Look-At
 
@@ -516,6 +518,6 @@ import graphics.scene.{*, given}
 
 4. **Column vs row convention in `*` for Transform**: The composition
    `parent * child` matches the Rust implementation (child applied first). The
-   `toMatrix()` produces T×R×S, so parent.toMatrix() ×
-   child.toMatrix() gives the correct world transform. Verify this against
-   WebGPU's column-major, right-handed coordinate system.
+   `toMatrix()` produces T×R×S, so parent.toMatrix() × child.toMatrix() gives
+   the correct world transform. Verify this against WebGPU's column-major,
+   right-handed coordinate system.

@@ -1,2 +1,2 @@
-import { main } from "../out/blur.js";
-main();
+import { main } from '../out/blur.js'
+main()

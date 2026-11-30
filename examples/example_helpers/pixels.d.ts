@@ -9,16 +9,16 @@ export type PixelData = Uint8Array | Float16Array | Float32Array
 
 /** A sequence: the painter appends one frame per `show()`. */
 export interface PixelFrames {
-  width: number
-  height: number
-  format: PixelFormat
-  frames: PixelData[]
+	width: number
+	height: number
+	format: PixelFormat
+	frames: PixelData[]
 }
 
 /** A single image: the painter overwrites `data` in place per `show()`. */
 export interface PixelImage {
-  width: number
-  height: number
-  format: PixelFormat
-  data: PixelData
+	width: number
+	height: number
+	format: PixelFormat
+	data: PixelData
 }

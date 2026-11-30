@@ -28,53 +28,53 @@ zero-alloc nested struct field writes that bypass both `StructRef.apply(n)` and
 **Before (Tuple2 virtual dispatch):**
 
 ```js
-var offset = ref.n() | 0; // method call for _2 + bitwise OR for int coerce
-var _1 = ref.g(); // method call for _1
-_1.setFloat32(offset, v, true);
+var offset = ref.n() | 0 // method call for _2 + bitwise OR for int coerce
+var _1 = ref.g() // method call for _1
+_1.setFloat32(offset, v, true)
 ```
 
 **After (direct property access via BufferView):**
 
 ```js
-ref.dv.setFloat32(ref.off, v, true); // direct property access, zero alloc
+ref.dv.setFloat32(ref.off, v, true) // direct property access, zero alloc
 ```
 
 **Before (PrimitiveRef intermediate allocations for Vec3 write):**
 
 ```js
 // Each field creates a new BufferView for PrimitiveRef:
-var f1 = new BufferView(ref.dv, ref.off); // PrimitiveRef for x
-f1.dv.setFloat32(f1.off, v1, true);
-var f2 = new BufferView(ref.dv, ref.off + 4); // PrimitiveRef for y
-f2.dv.setFloat32(f2.off, v2, true);
+var f1 = new BufferView(ref.dv, ref.off) // PrimitiveRef for x
+f1.dv.setFloat32(f1.off, v1, true)
+var f2 = new BufferView(ref.dv, ref.off + 4) // PrimitiveRef for y
+f2.dv.setFloat32(f2.off, v2, true)
 ```
 
 **After (getAt/setAt bypass PrimitiveRef):**
 
 ```js
-ref.dv.setFloat32(ref.off, v1, true); // zero alloc
-ref.dv.setFloat32((4 + ref.off) | 0, v2, true); // zero alloc
-ref.dv.setFloat32((8 + ref.off) | 0, v3, true); // zero alloc
+ref.dv.setFloat32(ref.off, v1, true) // zero alloc
+ref.dv.setFloat32((4 + ref.off) | 0, v2, true) // zero alloc
+ref.dv.setFloat32((8 + ref.off) | 0, v3, true) // zero alloc
 ```
 
 **Before (nested struct write via `vertices(0)(0) := (x, y)`):**
 
 ```js
-var s = new BufferView(vertices.dv, 0); // StructArray.apply(0)
-var v = new BufferView(s.dv, s.off); // StructRef.apply(0) nested
-var f1 = new BufferView(v.dv, v.off); // PrimitiveRef for F32[0]
-f1.dv.setFloat32(f1.off, 0.0, true);
-var f2 = new BufferView(v.dv, v.off + 4); // PrimitiveRef for F32[1]
-f2.dv.setFloat32(f2.off, 0.3, true);
+var s = new BufferView(vertices.dv, 0) // StructArray.apply(0)
+var v = new BufferView(s.dv, s.off) // StructRef.apply(0) nested
+var f1 = new BufferView(v.dv, v.off) // PrimitiveRef for F32[0]
+f1.dv.setFloat32(f1.off, 0.0, true)
+var f2 = new BufferView(v.dv, v.off + 4) // PrimitiveRef for F32[1]
+f2.dv.setFloat32(f2.off, 0.3, true)
 // 4 BufferView allocations per vertex write
 ```
 
 **After (`vertices(0).set0(x, y)` via setTupleAt):**
 
 ```js
-var s = new BufferView(vertices.dv, 0); // StructArray.apply(0) — only alloc
-s.dv.setFloat32(s.off, 0.0, true); // direct DataView write
-s.dv.setFloat32((4 + s.off) | 0, 0.3, true); // direct DataView write
+var s = new BufferView(vertices.dv, 0) // StructArray.apply(0) — only alloc
+s.dv.setFloat32(s.off, 0.0, true) // direct DataView write
+s.dv.setFloat32((4 + s.off) | 0, 0.3, true) // direct DataView write
 // 1 BufferView allocation per vertex write
 ```
 

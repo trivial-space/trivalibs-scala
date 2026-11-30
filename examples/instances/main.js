@@ -1,2 +1,2 @@
-import { main } from "../out/instances.js";
-main();
+import { main } from '../out/instances.js'
+main()

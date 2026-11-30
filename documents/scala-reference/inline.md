@@ -32,17 +32,19 @@ end Logger
 The `Config` object contains a definition of the **inline value** `logging`.
 This means that `logging` is treated as a _constant value_, equivalent to its
 right-hand side `false`. The right-hand side of such an `inline val` must itself
-be a [constant expression](https://scala-lang.org/files/archive/spec/2.13/06-expressions.html#constant-expressions).
-Used in this way, `inline` is equivalent to Java and Scala 2's `final`. Note that `final`, meaning
-_inlined constant_, is still supported in Scala 3, but will be phased out.
+be a
+[constant expression](https://scala-lang.org/files/archive/spec/2.13/06-expressions.html#constant-expressions).
+Used in this way, `inline` is equivalent to Java and Scala 2's `final`. Note
+that `final`, meaning _inlined constant_, is still supported in Scala 3, but
+will be phased out.
 
 The `Logger` object contains a definition of the **inline method** `log`. This
 method will always be inlined at the point of call.
 
-In the inlined code, an `if-then-else` with a constant condition will be rewritten
-to its `then`- or `else`-part. Consequently, in the `log` method above the
-`if Config.logging` with `Config.logging == true` will get rewritten into its
-`then`-part.
+In the inlined code, an `if-then-else` with a constant condition will be
+rewritten to its `then`- or `else`-part. Consequently, in the `log` method above
+the `if Config.logging` with `Config.logging == true` will get rewritten into
+its `then`-part.
 
 Here's an example:
 
@@ -85,10 +87,11 @@ def factorial(n: BigInt): BigInt =
   result
 ```
 
-Note that the by-value parameter `msg` is evaluated only once, per the usual Scala
-semantics, by binding the value and reusing the `msg` through the body of
-`factorial`. Also, note the special handling of the assignment to the private var
-`indent`. It is achieved by generating a setter method `def inline$indent_=` and calling it instead.
+Note that the by-value parameter `msg` is evaluated only once, per the usual
+Scala semantics, by binding the value and reusing the `msg` through the body of
+`factorial`. Also, note the special handling of the assignment to the private
+var `indent`. It is achieved by generating a setter method `def inline$indent_=`
+and calling it instead.
 
 Inline methods always have to be fully applied. For instance, a call to
 
@@ -108,9 +111,10 @@ would typecheck.
 ### Recursive Inline Methods
 
 Inline methods can be recursive. For instance, when called with a constant
-exponent `n`, the following method for `power` will be implemented by
-straight inline code without any loop or recursion. It is worth noting that the number of successive
-inlines is limited to 32 and can be modified by the compiler setting `-Xmax-inlines`.
+exponent `n`, the following method for `power` will be implemented by straight
+inline code without any loop or recursion. It is worth noting that the number of
+successive inlines is limited to 32 and can be modified by the compiler setting
+`-Xmax-inlines`.
 
 ```scala
 inline def power(x: Double, n: Int): Double =
@@ -132,12 +136,13 @@ power(expr, 10)
 
 Parameters of inline methods can have an `inline` modifier as well. This means
 that actual arguments to these parameters will be inlined in the body of the
-`inline def`. `inline` parameters have call semantics equivalent to by-name parameters
-but allow for duplication of the code in the argument. It is usually useful when constant
-values need to be propagated to allow further optimizations/reductions.
+`inline def`. `inline` parameters have call semantics equivalent to by-name
+parameters but allow for duplication of the code in the argument. It is usually
+useful when constant values need to be propagated to allow further
+optimizations/reductions.
 
-The following example shows the difference in translation between by-value, by-name and `inline`
-parameters:
+The following example shows the difference in translation between by-value,
+by-name and `inline` parameters:
 
 ```scala
 inline def funkyAssertEquals(actual: Double, expected: =>Double, inline delta: Double): Unit =
@@ -157,7 +162,9 @@ funkyAssertEquals(computeActual(), computeExpected(), computeDelta())
 
 Inline methods can override other non-inline methods. The rules are as follows:
 
-1. If an inline method `f` implements or overrides another, non-inline method, the inline method can also be invoked at runtime. For instance, consider the scenario:
+1. If an inline method `f` implements or overrides another, non-inline method,
+   the inline method can also be invoked at runtime. For instance, consider the
+   scenario:
 
    ```scala
    abstract class A:
@@ -178,11 +185,13 @@ Inline methods can override other non-inline methods. The rules are as follows:
    assert(a.g == 33)
    ```
 
-   The inlined invocations and the dynamically dispatched invocations give the same results.
+   The inlined invocations and the dynamically dispatched invocations give the
+   same results.
 
 2. Inline methods are effectively final.
 
-3. Inline methods can also be abstract. An abstract inline method can be implemented only by other inline methods. It cannot be invoked directly:
+3. Inline methods can also be abstract. An abstract inline method can be
+   implemented only by other inline methods. It cannot be invoked directly:
 
    ```scala
    abstract class A:
@@ -232,7 +241,8 @@ pure expressions of constant type.
 ### The definition of constant expression
 
 Right-hand sides of inline values and of arguments for inline parameters must be
-constant expressions in the sense defined by the [SLS §6.24](https://www.scala-lang.org/files/archive/spec/2.13/06-expressions.html#constant-expressions),
+constant expressions in the sense defined by the
+[SLS §6.24](https://www.scala-lang.org/files/archive/spec/2.13/06-expressions.html#constant-expressions),
 including _platform-specific_ extensions such as constant folding of pure
 numeric computations.
 
@@ -244,7 +254,8 @@ inline val four = 4
 inline val four: 4 = 4
 ```
 
-It is also possible to have inline vals of types that do not have a syntax, such as `Short(4)`.
+It is also possible to have inline vals of types that do not have a syntax, such
+as `Short(4)`.
 
 ```scala
 trait InlineConstants:
@@ -256,9 +267,9 @@ object Constants extends InlineConstants:
 
 ## Transparent Inline Methods
 
-Inline methods can additionally be declared `transparent`.
-This means that the return type of the inline method can be
-specialized to a more precise type upon expansion. Example:
+Inline methods can additionally be declared `transparent`. This means that the
+return type of the inline method can be specialized to a more precise type upon
+expansion. Example:
 
 ```scala
 class A
@@ -275,16 +286,17 @@ val obj2 = choose(false) // static type is B
 obj2.m    // OK
 ```
 
-Here, the inline method `choose` returns an instance of either of the two types `A` or `B`.
-If `choose` had not been declared to be `transparent`, the result
-of its expansion would always be of type `A`, even though the computed value might be of the subtype `B`.
-The inline method is a "blackbox" in the sense that details of its implementation do not leak out.
-But if a `transparent` modifier is given, the expansion is the type of the expanded body. If the argument `b`
-is `true`, that type is `A`, otherwise it is `B`. Consequently, calling `m` on `obj2`
-type-checks since `obj2` has the same type as the expansion of `choose(false)`, which is `B`.
-Transparent inline methods are "whitebox" in the sense that the type
-of an application of such a method can be more specialized than its declared
-return type, depending on how the method expands.
+Here, the inline method `choose` returns an instance of either of the two types
+`A` or `B`. If `choose` had not been declared to be `transparent`, the result of
+its expansion would always be of type `A`, even though the computed value might
+be of the subtype `B`. The inline method is a "blackbox" in the sense that
+details of its implementation do not leak out. But if a `transparent` modifier
+is given, the expansion is the type of the expanded body. If the argument `b` is
+`true`, that type is `A`, otherwise it is `B`. Consequently, calling `m` on
+`obj2` type-checks since `obj2` has the same type as the expansion of
+`choose(false)`, which is `B`. Transparent inline methods are "whitebox" in the
+sense that the type of an application of such a method can be more specialized
+than its declared return type, depending on how the method expands.
 
 In the following example, we see how the return type of `zero` is specialized to
 the singleton type `0` permitting the addition to be ascribed with the correct
@@ -298,29 +310,33 @@ val one: 1 = zero + 1
 
 ### Transparent vs. non-transparent inline
 
-As we already discussed, transparent inline methods may influence type checking at call site.
-Technically this implies that transparent inline methods must be expanded during type checking of the program.
-Other inline methods are inlined later after the program is fully typed.
+As we already discussed, transparent inline methods may influence type checking
+at call site. Technically this implies that transparent inline methods must be
+expanded during type checking of the program. Other inline methods are inlined
+later after the program is fully typed.
 
-For example, the following two functions will be typed the same way but will be inlined at different times.
+For example, the following two functions will be typed the same way but will be
+inlined at different times.
 
 ```scala
 inline def f1: T = ...
 transparent inline def f2: T = (...): T
 ```
 
-A noteworthy difference is the behavior of `transparent inline given`.
-If there is an error reported when inlining that definition, it will be considered as an implicit search mismatch and the search will continue.
-A `transparent inline given` can add a type ascription in its RHS (as in `f2` from the previous example) to avoid the precise type but keep the search behavior.
-On the other hand, an `inline given` is taken as an implicit and then inlined after typing.
-Any error will be emitted as usual.
+A noteworthy difference is the behavior of `transparent inline given`. If there
+is an error reported when inlining that definition, it will be considered as an
+implicit search mismatch and the search will continue. A
+`transparent inline given` can add a type ascription in its RHS (as in `f2` from
+the previous example) to avoid the precise type but keep the search behavior. On
+the other hand, an `inline given` is taken as an implicit and then inlined after
+typing. Any error will be emitted as usual.
 
 ## Inline Conditionals
 
-An if-then-else expression whose condition is a constant expression can be simplified to
-the selected branch. Prefixing an if-then-else expression with `inline` enforces that
-the condition has to be a constant expression, and thus guarantees that the conditional will always
-simplify.
+An if-then-else expression whose condition is a constant expression can be
+simplified to the selected branch. Prefixing an if-then-else expression with
+`inline` enforces that the condition has to be a constant expression, and thus
+guarantees that the conditional will always simplify.
 
 Example:
 
@@ -330,9 +346,9 @@ inline def update(delta: Int) =
   else decreaseBy(-delta)
 ```
 
-A call `update(22)` would rewrite to `increaseBy(22)`. But if `update` was called with
-a value that was not a compile-time constant, we would get a compile time error like the one
-below:
+A call `update(22)` would rewrite to `increaseBy(22)`. But if `update` was
+called with a value that was not a compile-time constant, we would get a compile
+time error like the one below:
 
 ```scala
   |  inline if delta >= 0 then ???
@@ -344,18 +360,20 @@ below:
   | This location is in code that was inlined at ...
 ```
 
-In a transparent inline, an `inline if` will force the inlining of any inline definition in its condition during type checking.
+In a transparent inline, an `inline if` will force the inlining of any inline
+definition in its condition during type checking.
 
 ## Inline Matches
 
 A `match` expression in the body of an `inline` method definition may be
-prefixed by the `inline` modifier. If there is enough type information
-at compile time to select a branch, the expression is reduced to that branch and the
-type of the expression is the type of the right-hand side of that result.
-If not, a compile-time error is raised that reports that the match cannot be reduced.
+prefixed by the `inline` modifier. If there is enough type information at
+compile time to select a branch, the expression is reduced to that branch and
+the type of the expression is the type of the right-hand side of that result. If
+not, a compile-time error is raised that reports that the match cannot be
+reduced.
 
-The example below defines an inline method with a
-single inline match expression that picks a case based on its static type:
+The example below defines an inline method with a single inline match expression
+that picks a case based on its static type:
 
 ```scala
 transparent inline def g(x: Any): Any =
@@ -368,11 +386,12 @@ g("test") // Has type (String, String)
 ```
 
 The scrutinee `x` is examined statically and the inline match is reduced
-accordingly returning the corresponding value (with the type specialized because `g` is declared `transparent`).
-This example performs a simple type test over the scrutinee.
-The type can have a richer structure like the simple ADT below.
-`toInt` matches the structure of a number in [Church-encoding](https://en.wikipedia.org/wiki/Church_encoding)
-and _computes_ the corresponding integer.
+accordingly returning the corresponding value (with the type specialized because
+`g` is declared `transparent`). This example performs a simple type test over
+the scrutinee. The type can have a richer structure like the simple ADT below.
+`toInt` matches the structure of a number in
+[Church-encoding](https://en.wikipedia.org/wiki/Church_encoding) and _computes_
+the corresponding integer.
 
 ```scala
 trait Nat
@@ -392,4 +411,6 @@ val intTwo: 2 = natTwo
 
 ## Reference
 
-For more information about the semantics of `inline`, see the [Scala 2020: Semantics-preserving inlining for metaprogramming](https://dl.acm.org/doi/10.1145/3426426.3428486) paper.
+For more information about the semantics of `inline`, see the
+[Scala 2020: Semantics-preserving inlining for metaprogramming](https://dl.acm.org/doi/10.1145/3426426.3428486)
+paper.

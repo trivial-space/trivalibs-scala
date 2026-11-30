@@ -1,2 +1,2 @@
-import { main } from "../out/mipmaps.js";
-main();
+import { main } from '../out/mipmaps.js'
+main()

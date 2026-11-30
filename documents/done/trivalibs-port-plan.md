@@ -55,9 +55,9 @@ guidance for the playground side.
   was already current (sketches workflow).
 - §3 step 8 — `CLAUDE.md` — playground `CLAUDE.md` rewritten as a
   trivalibs-consumer guide (sketches workflow, `trivalibs.*` namespace, points
-  lib work at the submodule). New `trivalibs/CLAUDE.md` added: the full lib-dev +
-  bundle-size-optimization reference, with architecture / source layout for the
-  relocated `trivalibs/src/graphics/...` tree.
+  lib work at the submodule). New `trivalibs/CLAUDE.md` added: the full
+  lib-dev + bundle-size-optimization reference, with architecture / source
+  layout for the relocated `trivalibs/src/graphics/...` tree.
 
 With the docs done, the only open item is moving this plan doc to
 `documents/done/` (manual) — the feature branch is otherwise complete.
@@ -270,22 +270,22 @@ cover **lib type-checking, examples build, tests, publish**:
 
 ```json
 {
-	"name": "trivalibs",
-	"type": "module",
-	"scripts": {
-		"check": "scala-cli compile src",
-		"examples:build": "scala-cli --power package examples --js -o examples/out -f",
-		"examples:watch": "scala-cli --power package examples --js -o examples/out -f -w",
-		"examples:dev": "bun --bun serve.ts",
-		"test": "scala-cli test test",
-		"publish:local": "scala-cli --power publish local src --organization me.trival --name trivalibs --project-version 0.1.0-SNAPSHOT"
-	},
-	"devDependencies": {
-		"@types/bun": "latest"
-	},
-	"dependencies": {
-		"@webgpu/types": "^0.1.69"
-	}
+  "name": "trivalibs",
+  "type": "module",
+  "scripts": {
+    "check": "scala-cli compile src",
+    "examples:build": "scala-cli --power package examples --js -o examples/out -f",
+    "examples:watch": "scala-cli --power package examples --js -o examples/out -f -w",
+    "examples:dev": "bun --bun serve.ts",
+    "test": "scala-cli test test",
+    "publish:local": "scala-cli --power publish local src --organization me.trival --name trivalibs --project-version 0.1.0-SNAPSHOT"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "dependencies": {
+    "@webgpu/types": "^0.1.69"
+  }
 }
 ```
 

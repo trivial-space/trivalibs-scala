@@ -30,15 +30,15 @@ Updated after each phase.
 - **Worley seeding** re-hashes after the _first_ permute (so every cell
   changes), not "after the lattice hash" as for simplex / extended: two extra
   permutes in total instead of two per cell row.
-- **`noise/common.scala`** (both sides) instead of `noise/seed.scala`: holds
-  the seed hash and the shared permute / mod289 helpers (GPU) or the hash /
-  gradient tables (CPU).
+- **`noise/common.scala`** (both sides) instead of `noise/seed.scala`: holds the
+  seed hash and the shared permute / mod289 helpers (GPU) or the hash / gradient
+  tables (CPU).
 - **`WgslFn` call syntax extended to arity 8**: the seeded extended fbms take 7
   arguments; the DSL stopped at 6.
 - **Narrowing helpers are `transparent inline` and take a `VecArg` union**: an
   `inline erasedValue` match body is typechecked generically, so a
-  dimension-spanning `tilingPeriod` must pass the helpers as one union type,
-  and an inner `inline match` only reduces on a refined (transparent) result.
+  dimension-spanning `tilingPeriod` must pass the helpers as one union type, and
+  an inner `inline match` only reduces on a refined (transparent) result.
 - **Upstream simplex fixes changed every simplex field**: the old port used the
   `+1` permute, WGSL `%` as mod289 and older 4D constants (`0.6` / `49`); now
   `+10`, floor-based mod289, `0.57` / `60.1`. All simplex-based sketches get a
@@ -49,13 +49,13 @@ Updated after each phase.
   against a table-free port of the upstream GLSL inside the test (with the
   gradient derivation in f32 — the f64 version differs at hashes that are
   multiples of 49, which is exactly the quirk the tables reproduce).
-- **Extra CPU optimizations** not in the plan, from the benchmark: table
-  locals hoisted per kernel (no module accessor per lookup), an unchecked int
-  coercion for the lattice `mod289`, and composite `permGrad*` tables
-  (simplex-noise.js idiom) saving one lookup per corner.
-- **Extended CPU fbm** takes the seed as a packed offset with `-1` for
-  unseeded and branches on it per octave (predictable), instead of separate
-  seeded / unseeded fbm kernels.
+- **Extra CPU optimizations** not in the plan, from the benchmark: table locals
+  hoisted per kernel (no module accessor per lookup), an unchecked int coercion
+  for the lattice `mod289`, and composite `permGrad*` tables (simplex-noise.js
+  idiom) saving one lookup per corner.
+- **Extended CPU fbm** takes the seed as a packed offset with `-1` for unseeded
+  and branches on it per octave (predictable), instead of separate seeded /
+  unseeded fbm kernels.
 - **CPU color no longer accepts tuple receivers** (`(0.0, 1.0, 1.0).hsv2rgb`):
   receivers are the concrete vector classes, as planned; the one test using a
   tuple moved to the `kernel.…Into` form.
@@ -65,38 +65,37 @@ Updated after each phase.
   `String.format` in the extended WGSL generator, which linked
   `java.util.Formatter` (BigInteger, Long, List…, +146 KB in grid-ceiling);
   replaced by concatenation. All `wgsl`-layer WgslFns are now `lazy val`s, so
-  Scala.js drops unused ones (eager objects built all members as soon as one
-  was touched — e.g. `noise_seed_offsets` pulled all of `Hash`). Result: most
+  Scala.js drops unused ones (eager objects built all members as soon as one was
+  touched — e.g. `noise_seed_offsets` pulled all of `Hash`). Result: most
   sketches are 1–9% _smaller_ than before; gradients / open-space +27 KB
   (+3.4%), grid-ceiling +11 KB (+1.5%): shader-build code for the extended
   option variants (8 inlined call branches per wrapper, 16 lazy variant
-  definitions), none of it in the WGSL — within the GPU cost model (C14).
-  Two library-wide follow-ups then removed most of that: `WgslFn.raw`'s
-  parameter list is now one concatenation chain the optimizer folds into a
-  single literal (no Arr / loop / join per definition), and the `WgslFn`
-  `apply` extensions delegate to non-inline `WgslFn.call` overloads (dep
-  registration + call text) instead of inlining them at every call site.
-  Also fixed: `inline` receivers / `pos` params were re-evaluated at every
-  use (e.g. `Vec3(…).simplexNoise()` built the `Vec3` three times); only the
-  `inline match`ed params stay inline now. Final: most sketches 2–11%
-  smaller than before, gradients / open-space +6.8 KB (+0.9%), grid-ceiling
-  +0.8 KB; no Scala / Java stdlib added (verified per class).
+  definitions), none of it in the WGSL — within the GPU cost model (C14). Two
+  library-wide follow-ups then removed most of that: `WgslFn.raw`'s parameter
+  list is now one concatenation chain the optimizer folds into a single literal
+  (no Arr / loop / join per definition), and the `WgslFn` `apply` extensions
+  delegate to non-inline `WgslFn.call` overloads (dep registration + call text)
+  instead of inlining them at every call site. Also fixed: `inline` receivers /
+  `pos` params were re-evaluated at every use (e.g. `Vec3(…).simplexNoise()`
+  built the `Vec3` three times); only the `inline match`ed params stay inline
+  now. Final: most sketches 2–11% smaller than before, gradients / open-space
+  +6.8 KB (+0.9%), grid-ceiling +0.8 KB; no Scala / Java stdlib added (verified
+  per class).
 - **CPU extended noise is tabulated** (after the benchmark showed it was
   trig-bound): the lattice setup, period wrap and sums still follow upstream
   GLSL, but the hash (exact integer `extPerm` / `ext2Mix`) and the gradients
-  (`ext2Cos/Sin`, `ext3P*/Q*`) are per-hash tables, and rotation costs one
-  sin / cos of α per call. Same field (checksums unchanged, table-free
-  reference ports in the tests agree to 1e-5); 3.3–4.3× faster: 2D value
-  8 → 27 Mops/s, 3D value 3.3 → 14, 3D rot 2.5 → 9.6, 3D gradient 3.2 → 10.7.
-  Worley tried branch-free +289 base offsets (with a 1024-entry periodic
-  `perm`) and composite `permCellO*` tables: no measurable change (≈18 /
-  6.4 Mops/s, its cost is the 9 / 27 distance evaluations themselves), so
-  it was reverted to the simpler `wrapLow` version. Two more f32 quirks surfaced in the
-  reference ports (upstream's `1/7` constants), both correctly reproduced by
-  the tables.
+  (`ext2Cos/Sin`, `ext3P*/Q*`) are per-hash tables, and rotation costs one sin /
+  cos of α per call. Same field (checksums unchanged, table-free reference ports
+  in the tests agree to 1e-5); 3.3–4.3× faster: 2D value 8 → 27 Mops/s, 3D value
+  3.3 → 14, 3D rot 2.5 → 9.6, 3D gradient 3.2 → 10.7. Worley tried branch-free
+  +289 base offsets (with a 1024-entry periodic `perm`) and composite
+  `permCellO*` tables: no measurable change (≈18 / 6.4 Mops/s, its cost is the 9
+  / 27 distance evaluations themselves), so it was reverted to the simpler
+  `wrapLow` version. Two more f32 quirks surfaced in the reference ports
+  (upstream's `1/7` constants), both correctly reproduced by the tables.
 - **WGSL validation**: every lib `wgsl` fn with its deps is validated with
-  `naga` (114 modules) — not in the plan, added because the browser check
-  isn't available from here.
+  `naga` (114 modules) — not in the plan, added because the browser check isn't
+  available from here.
 
 ### fbm call sites after the normalization
 
@@ -116,37 +115,36 @@ checked visually and kept as they are:
 ## Goals
 
 1. **fbm cleanup** — one fbm implementation per noise family, normalized to
-   `[-1, 1]`, in the library. The downstream `sketchlib.shaders.Noise`
-   (`fbm3`, `tilingFbm3`) goes away.
+   `[-1, 1]`, in the library. The downstream `sketchlib.shaders.Noise` (`fbm3`,
+   `tilingFbm3`) goes away.
 2. **Consistent seed handling** across all seeded noise: an optional scalar
    `seed`, where any change of seed yields an unrelated noise field.
 3. **Extended-noise fbm** — `fbm2d` / `fbm3d` over the extended family
    (psrdnoise: value + gradient, optional tiling), which is renamed from
    `Psrdnoise` and collapsed from six functions to one per dimension.
-4. **Full CPU noise** — simplex (2D/3D/4D, seeded, fbm, torus), worley (2D/3D) and
-   extended (2D/3D, tiling, rotating, fbm), with the same characteristics as
+4. **Full CPU noise** — simplex (2D/3D/4D, seeded, fbm, torus), worley (2D/3D)
+   and extended (2D/3D, tiling, rotating, fbm), with the same characteristics as
    the GPU (see "CPU / GPU parity").
-5. **One calling convention on both sides** — named, defaulted parameters on
-   the CPU **and** on the GPU. Seeded / unseeded, and baked / runtime
-   arguments, are chosen inside the wrapper, not by the caller picking a
-   suffixed name. The cost model differs per side:
+5. **One calling convention on both sides** — named, defaulted parameters on the
+   CPU **and** on the GPU. Seeded / unseeded, and baked / runtime arguments, are
+   chosen inside the wrapper, not by the caller picking a suffixed name. The
+   cost model differs per side:
    - **GPU:** Scala-level boilerplate and JS bundle growth are fine, as long as
      the emitted **WGSL** carries none of it.
-   - **CPU:** helpers run in hot paths and render loops. The linked JS must be
-     a direct call to a scalar kernel: no surviving Scala wrapper, typeclass
+   - **CPU:** helpers run in hot paths and render loops. The linked JS must be a
+     direct call to a scalar kernel: no surviving Scala wrapper, typeclass
      dispatch, allocation or runtime option check.
 6. **Extensions everywhere** — color, coords and every noise variant are
    receiver extensions with identical names and parameters on the CPU vectors
    and on the `*Expr` shader types.
 7. **Mirrored namespace and folders** — CPU (and the shared extensions) in
    `graphics/lib/…`, GPU in `graphics/shader/lib/…`, same relative paths,
-   subpackage, object and member names. Each side
-   imports on its own without clashing; the painter prelude exports all
-   extensions.
-8. **Consistent API surface** — one set of repeating conventions (file /
-   object / member / parameter / extension / WGSL naming, return ranges,
-   visibility) applied across all graphics utils, so a new helper's name and
-   shape can be guessed without looking it up.
+   subpackage, object and member names. Each side imports on its own without
+   clashing; the painter prelude exports all extensions.
+8. **Consistent API surface** — one set of repeating conventions (file / object
+   / member / parameter / extension / WGSL naming, return ranges, visibility)
+   applied across all graphics utils, so a new helper's name and shape can be
+   guessed without looking it up.
 
 ## CPU / GPU parity: similar is required, identical is preferred
 
@@ -266,8 +264,8 @@ fbm2d(uv, gain = 0.8)              → simplex_fbm_2d(…, 4, 2.0, 0.8)
 
 The `if` runs in Scala at shader-build time, and the `FnRegistry` records only
 the fn actually called. So the unseeded path keeps skipping the extra permute
-stages without the caller picking a different name. The seeded/unseeded split
-is a GPU implementation detail kept in `X.wgsl`, not an API concept.
+stages without the caller picking a different name. The seeded/unseeded split is
+a GPU implementation detail kept in `X.wgsl`, not an API concept.
 
 CPU wrapper, erased at compile time:
 
@@ -293,8 +291,8 @@ object Simplex:
 
 **Constraint.** Scala rejects a method name with more than one overloaded
 alternative that has default arguments ("two or more overloaded variants of
-method fbm have default arguments"). Extensions desugar to methods, and
-**both** of these hit it:
+method fbm have default arguments"). Extensions desugar to methods, and **both**
+of these hit it:
 
 - same-named extensions for two receivers in one scope (`Vec2Expr` and
   `Vec3Expr`);
@@ -308,11 +306,11 @@ painter prelude is a single object. So each extension name has to be defined
 with refined `n.F` defaults). It works, but the CPU call survives in the bundle
 as a given-instance method call. Not acceptable for hot paths.
 
-**Chosen: compile-time branching.** One `transparent inline` extension per
-name, with the receiver bounded by a union of the supported types and
-union-typed `inline` parameters. An `inline erasedValue[P] match` picks the
-side; per-argument `inline match` helpers narrow the unions. A `FloatExpr`
-passed to a CPU receiver is a compile error with a clear message.
+**Chosen: compile-time branching.** One `transparent inline` extension per name,
+with the receiver bounded by a union of the supported types and union-typed
+`inline` parameters. An `inline erasedValue[P] match` picks the side;
+per-argument `inline match` helpers narrow the unions. A `FloatExpr` passed to a
+CPU receiver is a compile error with a clear message.
 
 ```scala
 // graphics/lib/args.scala — package trivalibs.graphics.lib
@@ -372,9 +370,9 @@ extension [P <: Vec2 | Vec3 | Vec2Expr | Vec3Expr](inline p: P)
       case _: Vec3Expr => gpu.Simplex.fbm3d(…)
 ```
 
-The receiver bound spells out the union too (`Vec2 | Vec3 | Vec2Expr |
-Vec3Expr`), since it spans dimensions. `tilingPeriod` on a 3D receiver is
-`Vec3Arg | Null`.
+The receiver bound spells out the union too
+(`Vec2 | Vec3 | Vec2Expr | Vec3Expr`), since it spans dimensions. `tilingPeriod`
+on a 3D receiver is `Vec3Arg | Null`.
 
 The names avoid `Num` on purpose. `Num` is already the type-parameter name in
 `Vec2–4BaseG[Num, Vec]` and the root of `NumOps` / `NumBase`, and these unions
@@ -404,24 +402,24 @@ kernels, `jsMode full` link, JS names de-minified):
 The CPU call site links to exactly one direct kernel call with the defaults as
 constants: no wrapper function, no dispatch, no null check.
 
-Parameterless extensions (`c.hsv2rgb`, `p.polarToCart`) use the same shape
-(one def, compile-time branch). That also removes the other prelude risk: a
-generic CPU receiver (`[V](c: V)(using Vec3Base[V])`) competing with a
-`Vec3Expr` receiver in overload resolution.
+Parameterless extensions (`c.hsv2rgb`, `p.polarToCart`) use the same shape (one
+def, compile-time branch). That also removes the other prelude risk: a generic
+CPU receiver (`[V](c: V)(using Vec3Base[V])`) competing with a `Vec3Expr`
+receiver in overload resolution.
 
-**CPU receivers are the concrete vector classes** (`Vec2`, `Vec3`, `Vec4`),
-not generic over `Vec2Base` / `Vec3Base`. The existing CPU color / coords
-extensions take `(using base: Vec3Base[Vec], ops: Vec3ImmutableOps[Vec])` on a
-non-inline def, which is exactly the dispatch the CPU rule forbids. They are
-rewritten onto kernels. Buffer and tuple forms call `X.kernel` with their
-components, or convert.
+**CPU receivers are the concrete vector classes** (`Vec2`, `Vec3`, `Vec4`), not
+generic over `Vec2Base` / `Vec3Base`. The existing CPU color / coords extensions
+take `(using base: Vec3Base[Vec], ops: Vec3ImmutableOps[Vec])` on a non-inline
+def, which is exactly the dispatch the CPU rule forbids. They are rewritten onto
+kernels. Buffer and tuple forms call `X.kernel` with their components, or
+convert.
 
 **Decision: no generic named/defaulted-parameter support in `WgslFn` itself**
 (considered as "option A": named-tuple argument, auto-tupled from named
 arguments, with literal defaults encoded in the parameter type). It works in
-Scala 3.9 but loses IDE parameter help and needs type-level machinery. User
-code that wants a convenient call shape for its own WgslFns writes a wrapper
-def, the same pattern the library uses.
+Scala 3.9 but loses IDE parameter help and needs type-level machinery. User code
+that wants a convenient call shape for its own WgslFns writes a wrapper def, the
+same pattern the library uses.
 
 ### Folder structure
 
@@ -445,36 +443,36 @@ Both trees use the same relative paths. CPU: `graphics/lib/`, package
 
 Rules:
 
-- **`graphics/lib` is the library's home for helpers; `graphics/shader/lib`
-  is its shader-side mirror.** The two trees have the same relative paths,
+- **`graphics/lib` is the library's home for helpers; `graphics/shader/lib` is
+  its shader-side mirror.** The two trees have the same relative paths,
   subpackages, object, member and parameter names. The side is chosen by the
   package prefix (`graphics.lib` vs `graphics.shader.lib`), never by the name:
   `trivalibs.graphics.lib.noise.Simplex` is the CPU object,
   `trivalibs.graphics.shader.lib.noise.Simplex` the GPU one.
 - The shared extensions live in `graphics/lib` too, in the same package as the
   CPU objects: at the top level of `color.scala` / `coords.scala`, and in
-  `noise/extensions.scala` for the multi-file noise package. They reference
-  the GPU objects by their full package. The prelude exports only the
+  `noise/extensions.scala` for the multi-file noise package. They reference the
+  GPU objects by their full package. The prelude exports only the
   extension-carrying `…$package` objects, never the CPU objects (see Prelude).
 - `random/` keeps only `Hash`. Noise moves to `noise/`, since it is not
   randomness in the `Hash` sense and CPU `random` already means `utils/random`.
 - `math/cpu/color.scala` and `math/cpu/coords.scala` move to `graphics/lib/`.
   `math/cpu` goes back to holding only the vector / matrix / quat types. The
-  GPU-side top-level extensions in `shader/lib/color.scala` / `coords.scala`
-  (on `Vec3Expr` / `Vec2Expr`) are removed in favor of the shared ones.
+  GPU-side top-level extensions in `shader/lib/color.scala` / `coords.scala` (on
+  `Vec3Expr` / `Vec2Expr`) are removed in favor of the shared ones.
 - GPU-only domains (`Hash`, `Blur`, `Line`) have no shared layer. Their
   extensions (`lineV`, …) stay next to the object.
 - **CPU: everything above `X.kernel` is `inline`** (object API, extensions,
   narrowing helpers) and erases at the call site. Kernels are ordinary public
-  `def`s. An inline def that reaches a `private` member makes Scala generate
-  an accessor method, which is exactly the leftover wrapper to avoid. So kernel
-  code and anything inline code touches stay public, or `private[lib]` only
-  when no inline def reaches it.
+  `def`s. An inline def that reaches a `private` member makes Scala generate an
+  accessor method, which is exactly the leftover wrapper to avoid. So kernel
+  code and anything inline code touches stay public, or `private[lib]` only when
+  no inline def reaches it.
 
 ### API conventions
 
-Apply to every module under `graphics/lib/` and `graphics/shader/lib/`.
-Existing modules are audited against them (table below).
+Apply to every module under `graphics/lib/` and `graphics/shader/lib/`. Existing
+modules are audited against them (table below).
 
 | #   | Convention                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Example                                                                                       |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -510,26 +508,26 @@ Existing modules are audited against them (table below).
 
 #### Noise families: `simplex` and `extended`
 
-Two noise families, named by what they give the caller rather than by
-algorithm name, since `psrd` is hard to remember when writing the API by hand:
+Two noise families, named by what they give the caller rather than by algorithm
+name, since `psrd` is hard to remember when writing the API by hand:
 
 - **simplex noise:** value only (Ashima simplex, 2D / 3D / 4D). The cheaper
   choice.
 - **extended noise:** value **plus analytic derivative** (gradient), with
-  optional tiling and gradient rotation (Gustavson / McEwan psrdnoise, 2D /
-  3D). Each Scaladoc names the psrdnoise origin, for anyone searching for it.
+  optional tiling and gradient rotation (Gustavson / McEwan psrdnoise, 2D / 3D).
+  Each Scaladoc names the psrdnoise origin, for anyone searching for it.
 
 Neither family carries "tiling" in any name. Tiling is the optional
-`tilingPeriod` parameter of the extended family (default `null` = no wrapping;
-a zero component of a given period leaves that axis unwrapped).
+`tilingPeriod` parameter of the extended family (default `null` = no wrapping; a
+zero component of a given period leaves that axis unwrapped).
 
 **Extended stays 2D and 3D, deliberately.** Upstream has no 4D (see below), so
 there is no todo for one.
 
 #### Upstream psrdnoise: what exists (researched 2026-09-28)
 
-[stegu/psrdnoise](https://github.com/stegu/psrdnoise), last pushed 2023-03,
-MIT, by Stefan Gustavson and Ian McEwan. Published in
+[stegu/psrdnoise](https://github.com/stegu/psrdnoise), last pushed 2023-03, MIT,
+by Stefan Gustavson and Ian McEwan. Published in
 [JCGT 11(1)](http://jcgt.org/published/0011/01/02/).
 
 | File(s)                                    | What                                                                                                    |
@@ -542,9 +540,9 @@ MIT, by Stefan Gustavson and Ian McEwan. Published in
 | —                                          | **no 4D anywhere** (README: "Tiling simplex flow noise in 2-D and 3-D")                                 |
 
 The WGSL split, verbatim from the file header ("WGSL lacks overloading of user
-defined functions, and considering the unfinished state of the platform I
-don't trust the dead code removal, so the functions are named after their
-argument lists"):
+defined functions, and considering the unfinished state of the platform I don't
+trust the dead code removal, so the functions are named after their argument
+lists"):
 
 | upstream (3D; 2D likewise) | period | rotation | returns                 |
 | -------------------------- | ------ | -------- | ----------------------- |
@@ -580,8 +578,8 @@ zeros. So every call today pays for period wrapping and gradient rotation.
   On the GPU that is a shader-build-time `if`; on the CPU, `inline match` at
   compile time. So `tilingPeriod` and `rot` default to `null`, like `seed`, not
   to zero, and turning an option off costs nothing at runtime.
-- **Value-only is a first-class member**, not a CPU-only kernel detail,
-  because upstream provides it on the GPU too: `Extended.noiseValue2d/3d` and
+- **Value-only is a first-class member**, not a CPU-only kernel detail, because
+  upstream provides it on the GPU too: `Extended.noiseValue2d/3d` and
   `fbmValue2d/3d`, with extensions `p.extendedNoiseValue(…)` /
   `p.extendedFbmValue(…)`. Same parameters, returns `F`.
 
@@ -607,21 +605,21 @@ Object API (both sides unless marked):
 
 **Worley 3D follows upstream `stegu/webgl-noise` `src/cellular3D.glsl`**
 (Gustavson, MIT): a 3×3×3 search window, "good F2 everywhere", returning
-`vec2(F1, F2)`, the 3D sibling of the `cellular2D.glsl` our 2D port comes
-from. Its `#define jitter 1.0` becomes the `jitter` parameter, as the 2D port
-already does, and the seed stages go where it permutes (per the seed cost
-budget). The upstream fast variants `cellular2x2.glsl` / `cellular2x2x2.glsl`
-(2×2 / 2×2×2 windows) are **not** ported. Their headers say "F2 is often
-wrong and has sharp discontinuities", which doesn't fit a lib function that
-returns F2. Cost note: 27 cells per sample makes 3D worley the most
-expensive noise here, which the benchmark shows.
+`vec2(F1, F2)`, the 3D sibling of the `cellular2D.glsl` our 2D port comes from.
+Its `#define jitter 1.0` becomes the `jitter` parameter, as the 2D port already
+does, and the seed stages go where it permutes (per the seed cost budget). The
+upstream fast variants `cellular2x2.glsl` / `cellular2x2x2.glsl` (2×2 / 2×2×2
+windows) are **not** ported. Their headers say "F2 is often wrong and has sharp
+discontinuities", which doesn't fit a lib function that returns F2. Cost note:
+27 cells per sample makes 3D worley the most expensive noise here, which the
+benchmark shows.
 
 - `Extended.wgsl`: the upstream set per dimension (`psr`, `ps`, `sr`, `s`,
-  `psrd`, `psd`, `srd`, `sd` for 2D and 3D), each also `…Seeded`, plus
-  the fbm loops over them (value and gradient, tiling or not, seeded or not).
-  Member names follow upstream with our suffixes (`Extended.wgsl.psrdnoise3`,
-  `Extended.wgsl.psrdnoise3Seeded`). This layer is where the upstream
-  vocabulary lives, so the port stays diffable against the upstream files.
+  `psrd`, `psd`, `srd`, `sd` for 2D and 3D), each also `…Seeded`, plus the fbm
+  loops over them (value and gradient, tiling or not, seeded or not). Member
+  names follow upstream with our suffixes (`Extended.wgsl.psrdnoise3`,
+  `Extended.wgsl.psrdnoise3Seeded`). This layer is where the upstream vocabulary
+  lives, so the port stays diffable against the upstream files.
 
 WGSL names per C11 (`simplex_noise_2d`, `extended_psrdnoise_3`,
 `extended_psrdnoise_3_seeded`, `extended_fbm_3d`). The `NG2` / `NG3` return
@@ -633,8 +631,8 @@ mechanism: 4D simplex sampled on a torus, `pos` in `[0, 1]` tiling the unit
 square, `scale` for frequency. So it stays its own function, named after the
 mechanism.
 
-Extensions (identical on CPU and GPU receivers; `P` = `Vec2` / `Vec3` /
-`Vec4`, or the matching `*Expr`; `F` = `Double` / `FloatExpr`):
+Extensions (identical on CPU and GPU receivers; `P` = `Vec2` / `Vec3` / `Vec4`,
+or the matching `*Expr`; `F` = `Double` / `FloatExpr`):
 
 | Extension                                                                                                     | Receivers | Returns                                        |
 | ------------------------------------------------------------------------------------------------------------- | --------- | ---------------------------------------------- |
@@ -653,8 +651,8 @@ Extensions (identical on CPU and GPU receivers; `P` = `Vec2` / `Vec3` /
 
 Hashes are everyday shader utilities, so the common ones get extensions,
 exported by the prelude. They live next to `object Hash` in
-`shader/lib/random/hash.scala` and forward `inline` to it. Everything else
-stays on the `Hash` object.
+`shader/lib/random/hash.scala` and forward `inline` to it. Everything else stays
+on the `Hash` object.
 
 | Extension | Receivers                 | Maps to                            | Returns                  |
 | --------- | ------------------------- | ---------------------------------- | ------------------------ |
@@ -666,21 +664,21 @@ stays on the `Hash` object.
 
 Float receivers bit-cast to `u32` themselves (`v.hash` is `v.bitsToU32.hash`,
 `v.hash1` is `v.bitsToU32.hash1`), so hashing a float position or cell index
-needs no manual `.bitsToU32` — the preferred spelling. `x.hash1` on
-`Vec2Expr` was added after the downstream migration showed `hash21` of a
-bit-cast cell index as the most common hash call.
+needs no manual `.bitsToU32` — the preferred spelling. `x.hash1` on `Vec2Expr`
+was added after the downstream migration showed `hash21` of a bit-cast cell
+index as the most common hash call.
 
-- **Receivers are shader types only.** On a CPU value, `v.hash` doesn't
-  resolve ("not a member of Vec3") and completion never offers it, the same
-  way `cross.lineV` works. That keeps the extension from suggesting CPU
-  support. CPU randomness stays `utils/random`.
+- **Receivers are shader types only.** On a CPU value, `v.hash` doesn't resolve
+  ("not a member of Vec3") and completion never offers it, the same way
+  `cross.lineV` works. That keeps the extension from suggesting CPU support. CPU
+  randomness stays `utils/random`.
 - **Forward-compatible:** if the deferred CPU `Hash` port happens, the same
   names move into the shared `transparent inline` form (C6) by adding the CPU
   branch, with no call-site change.
-- **Plain extensions, not the shared form:** they have no default parameters
-  and one receiver type per alternative, so ordinary overloaded extensions
-  work (the defaults restriction doesn't apply). The `hash` overloads on float
-  and uint receivers resolve by receiver type.
+- **Plain extensions, not the shared form:** they have no default parameters and
+  one receiver type per alternative, so ordinary overloaded extensions work (the
+  defaults restriction doesn't apply). The `hash` overloads on float and uint
+  receivers resolve by receiver type.
 
 #### Family symmetry
 
@@ -703,12 +701,12 @@ Remaining asymmetries are inherent to the algorithms: 4D exists only for
 simplex, and tiling and rotation only for extended (simplex tiles only through
 the torus trick).
 
-`tilingPeriod` is a vector of the receiver's dimension (`Vec3` on a CPU
-`Vec3`, `Vec3Expr` on a `Vec3Expr`, narrowed like the numbers), with integer
-components up to 289, and a zero component leaves that axis unwrapped, as in
-`vec3(8, 0, 8)`. Its default `null` selects the non-tiling upstream variant. Whether a scalar shorthand is worth adding is
-left to implementation. It can't be an overload next to the defaulted def, but
-it could be a union type.
+`tilingPeriod` is a vector of the receiver's dimension (`Vec3` on a CPU `Vec3`,
+`Vec3Expr` on a `Vec3Expr`, narrowed like the numbers), with integer components
+up to 289, and a zero component leaves that axis unwrapped, as in
+`vec3(8, 0, 8)`. Its default `null` selects the non-tiling upstream variant.
+Whether a scalar shorthand is worth adding is left to implementation. It can't
+be an overload next to the defaulted def, but it could be a union type.
 
 ## Seed handling
 
@@ -736,26 +734,26 @@ intent, made reliable). Design:
    unrelated as `1` and `2`.
 3. The hash gives two **integer** offsets `s1, s2 ∈ [0, 289)`. They feed two
    extra permute stages after the lattice hash:
-   `p = permute(permute(p + s1) + s2)`. That makes 289² ≈ 83k distinct
-   fields, and every permute input stays an integer below 2²⁴.
+   `p = permute(permute(p + s1) + s2)`. That makes 289² ≈ 83k distinct fields,
+   and every permute input stays an integer below 2²⁴.
 4. **Why integers:** permute is `((34x + 1)·x) mod 289`. On integer input it is
    exact in f32 and f64 alike, so the CPU gets the GPU's gradient choice for
    free, which is the preferred same-seed-same-field behavior (see "CPU / GPU
    parity"). It also keeps every seeded field a proper permutation of the
    lattice hash. A fractional offset (what 2D does today) gives chaotic,
-   continuous-in-seed variation instead, and loses that parity. 83k fields
-   are plenty.
+   continuous-in-seed variation instead, and loses that parity. 83k fields are
+   plenty.
 5. **Extended noise:** the stages go after its own `mod tilingPeriod` wrap and
    before gradient selection, so a seeded field still tiles exactly.
-6. **fbm seeded:** octave `i` uses `s1 + i` (wrapped to 289), so octaves
-   don't share a hash pattern.
+6. **fbm seeded:** octave `i` uses `s1 + i` (wrapped to 289), so octaves don't
+   share a hash pattern.
 
 "Slide the field" is still spelled `p + offset` and needs no API.
 
 ### Cost budget (GPU and CPU)
 
-Seeding must stay cheap next to the noise itself. Nothing notably expensive
-gets added to the upstream kernels:
+Seeding must stay cheap next to the noise itself. Nothing notably expensive gets
+added to the upstream kernels:
 
 - **Per call, once:** one scalar integer hash of the seed (`bitcast` plus a few
   `u32` multiply / xor / shift ops) and the split into `s1, s2`. It's computed
@@ -763,15 +761,15 @@ gets added to the upstream kernels:
   octave loop**, and octaves only add `+ i`.
 - **Per corner group:** exactly two extra permute steps, done as the same
   vectorized `permute` the upstream already uses (`permute_3_` / `permute_4_`
-  over all corners at once, not per corner). No extra `floor` / `fract`,
-  no transcendental functions, no branches, no loops.
+  over all corners at once, not per corner). No extra `floor` / `fract`, no
+  transcendental functions, no branches, no loops.
 - **Unseeded paths are untouched:** the wrapper routes `seed = null` to the
   unmodified upstream fn. Its WGSL is byte-identical to the unseeded port.
 - **CPU:** the same budget becomes two extra table lookups per corner and the
   one scalar seed hash per call.
-- **Check:** compare the seeded WGSL body with the upstream one in review
-  (the diff must show only the seed stages), and compare seeded vs unseeded
-  ops/sec in the CPU benchmark.
+- **Check:** compare the seeded WGSL body with the upstream one in review (the
+  diff must show only the seed stages), and compare seeded vs unseeded ops/sec
+  in the CPU benchmark.
 
 ### Tests
 
@@ -791,15 +789,15 @@ fbms) and as a CPU loop:
   samples `pos · lacⁱ` with tiling period `tilingPeriod · lacⁱ`. That stays a
   whole number, so the fbm still tiles, only for a **whole-number lacunarity**
   while `tilingPeriod` is set. Without tiling any lacunarity works. This is
-  documented and can't be checked for runtime values; `tilingFbm3` hard-coded
-  2 instead.
+  documented and can't be checked for runtime values; `tilingFbm3` hard-coded 2
+  instead.
 - `tilingPeriod` components must be whole numbers (the lattice wraps at integer
   coordinates). A zero component leaves that axis unwrapped, and the all-zero
   default makes it a plain non-tiling fbm with gradient-noise octaves.
 - Optional `rot` (rotation in turns) is passed to every octave, which gives
   flow-noise animation.
-- **Returns value + gradient**, like extended noise. The value is the
-  normalized `Σ ampᵢ·nᵢ / Σ ampᵢ`, and the gradient is its exact derivative,
+- **Returns value + gradient**, like extended noise. The value is the normalized
+  `Σ ampᵢ·nᵢ / Σ ampᵢ`, and the gradient is its exact derivative,
   `Σ ampᵢ·lacⁱ·∇nᵢ / Σ ampᵢ`, since each octave's gradient scales with its
   frequency. `fbmValue2d/3d` loops over the value-only upstream variants
   instead.
@@ -814,52 +812,51 @@ fbms) and as a CPU loop:
   allocations inside the kernels. Simplex / worley per "CPU simplex" below;
   extended per the upstream-psrdnoise rule further down.
 - **Kernels take scalar components and return scalars:**
-  `kernel.fbm2d(x, y, octaves, lacunarity, gain): Double`. The inline object
-  API and the extensions unpack `pos.x, pos.y` at the call site, so a call
-  allocates nothing.
+  `kernel.fbm2d(x, y, octaves, lacunarity, gain): Double`. The inline object API
+  and the extensions unpack `pos.x, pos.y` at the call site, so a call allocates
+  nothing.
 - **Vector results** (color conversions, polar, worley F1/F2, extended value +
   gradient) come in two kernel forms:
-  - `…Into(…, out: Vec3): Unit` writes into a caller-owned vector, the
-    hot-loop form;
-  - the allocating form returns a fresh `Vec3` / `Vec4`, matching the GPU
-    return and the immutable vector ops.
+  - `…Into(…, out: Vec3): Unit` writes into a caller-owned vector, the hot-loop
+    form;
+  - the allocating form returns a fresh `Vec3` / `Vec4`, matching the GPU return
+    and the immutable vector ops.
 
   The object API and the extensions use the allocating form. Extended's
   value-only members (`noiseValue*`, `fbmValue*`) map to scalar kernels and
   allocate nothing.
 
-- **Extended follows upstream as closely as possible.** Port from the
-  canonical commented GLSL (`src/psrdnoise2.glsl`, `src/psrdnoise3.glsl`),
-  statement by statement, keeping upstream variable names (`uv`, `i0`, `f0`,
-  `o1`, `v0`–`v3`, `x0`–`x3`, `iu`, `iv`, `hash`, `psi`, `gx`, `gy`, `w`, `w2`,
-  `w4`, `n`, `dw`, `dn0`, …) and step order, so a side-by-side diff with the
-  upstream file reads line for line. Use the WGSL files for the variant split:
-  the same 8 kernels per dimension (`Extended.kernel.psrdnoise3`, `psnoise3`, …;
-  value-only kernels return `Double`, gradient kernels write into an `out`
-  vector or return one). Deviations are limited to three things, each commented
-  at the site: GLSL `out` parameters becoming our return / `out` vector, `alpha`
-  radians fed from `rot` turns in the wrapper, and the seed permute stages.
-  The existing GPU port gets diffed against upstream `psrdnoise*.wgsl`
-  (version 2022-02-28) during phase 1, and upstream fixes are taken over.
+- **Extended follows upstream as closely as possible.** Port from the canonical
+  commented GLSL (`src/psrdnoise2.glsl`, `src/psrdnoise3.glsl`), statement by
+  statement, keeping upstream variable names (`uv`, `i0`, `f0`, `o1`, `v0`–`v3`,
+  `x0`–`x3`, `iu`, `iv`, `hash`, `psi`, `gx`, `gy`, `w`, `w2`, `w4`, `n`, `dw`,
+  `dn0`, …) and step order, so a side-by-side diff with the upstream file reads
+  line for line. Use the WGSL files for the variant split: the same 8 kernels
+  per dimension (`Extended.kernel.psrdnoise3`, `psnoise3`, …; value-only kernels
+  return `Double`, gradient kernels write into an `out` vector or return one).
+  Deviations are limited to three things, each commented at the site: GLSL `out`
+  parameters becoming our return / `out` vector, `alpha` radians fed from `rot`
+  turns in the wrapper, and the seed permute stages. The existing GPU port gets
+  diffed against upstream `psrdnoise*.wgsl` (version 2022-02-28) during phase 1,
+  and upstream fixes are taken over.
 - Kernels are plain module methods: the Scala.js optimizer may inline small
   ones, and large ones (noise) stay a single direct call.
 - The seed hash uses the same algorithm as the GPU: f32 bits via a shared
   `Float32Array` / `Uint32Array` scratch, u32 arithmetic via `Math.imul` and
-  `>>> 0`. It costs one scalar hash per call and gives same-seed-same-field
-  for free. The array types here are **set by the algorithm**, not a
-  performance choice like the gradient tables: the GPU hashes
-  `bitcast<u32>(seed)`, the f32 bit pattern, and a `Float32Array` aliased by a
-  `Uint32Array` over one 4-byte buffer is how JS reads those bits. A
-  `Float64Array` would hash the f64 pattern, giving a different field per
-  seed. If the benchmark ever shows the seed hash mattering, cache the last
-  seed and its hash (seeds are usually constant across many calls) rather than
-  changing storage.
+  `>>> 0`. It costs one scalar hash per call and gives same-seed-same-field for
+  free. The array types here are **set by the algorithm**, not a performance
+  choice like the gradient tables: the GPU hashes `bitcast<u32>(seed)`, the f32
+  bit pattern, and a `Float32Array` aliased by a `Uint32Array` over one 4-byte
+  buffer is how JS reads those bits. A `Float64Array` would hash the f64
+  pattern, giving a different field per seed. If the benchmark ever shows the
+  seed hash mattering, cache the last seed and its hash (seeds are usually
+  constant across many calls) rather than changing storage.
 - Parity (see "CPU / GPU parity"): **required** is the same characteristics
-  (range, distribution, frequency, look) per parameter set. **Preferred** is
-  the same hash and gradient choice as the GPU, which the table design below
-  gets almost for free, so final values agree within f32 precision (the CPU
-  kernel math runs in f64). Where a preferred-parity detail costs kernel
-  performance or real complexity, it gives way.
+  (range, distribution, frequency, look) per parameter set. **Preferred** is the
+  same hash and gradient choice as the GPU, which the table design below gets
+  almost for free, so final values agree within f32 precision (the CPU kernel
+  math runs in f64). Where a preferred-parity detail costs kernel performance or
+  real complexity, it gives way.
 - The existing `rgb2hsv` / `rgb2hsl` CPU code uses Scala tuple destructuring
   (`val (px, py, pz, pw) = …`), which allocates. Rewrite it with scalar locals
   during the move.
@@ -875,30 +872,30 @@ Two references, one for **what** is computed and one for **how**:
 
 They disagree on the hash and the gradient set. simplex-noise.js uses a random
 256-entry permutation and 12 edge gradients in 3D, where Ashima uses the
-`mod289` hash and 49 octahedron gradients. That's a different field with
-a slightly different look and range. The _required_ part of parity (same
+`mod289` hash and 49 octahedron gradients. That's a different field with a
+slightly different look and range. The _required_ part of parity (same
 characteristics) already favors Ashima's math, and its _preferred_ part
 (identical values) comes along at no kernel cost. So: **Ashima's math,
 simplex-noise.js's execution.**
 
 - **Hash as tables, identical to the GPU.** On integer input, Ashima's
-  `permute(x) = mod289((34x + 1)·x)` is a pure function of `x ∈ [0, 289)`, so
-  a precomputed `Int32Array` gives exactly the same values as the polynomial.
+  `permute(x) = mod289((34x + 1)·x)` is a pure function of `x ∈ [0, 289)`, so a
+  precomputed `Int32Array` gives exactly the same values as the polynomial.
   Chained lookups add a lattice coordinate first (`perm[perm[i] + j]`), so the
   table is extended past 289 (to cover `max(perm) + max(i) + 1`), in the same
   spirit as simplex-noise.js's doubled 512 table, and no `%` is needed in the
   kernel. The seed stages (`s1`, `s2`) are two more lookups.
 - **Gradients as tables per hash value.** Ashima derives a gradient
   arithmetically from the hash on every call (3D: `j = p − 49·floor(p/49)`,
-  octahedron mapping, then `taylorInvSqrt` normalization). On the CPU that is
-  a function of the hash value alone, so precompute `gradX/Y/Z` tables (289
+  octahedron mapping, then `taylorInvSqrt` normalization). On the CPU that is a
+  function of the hash value alone, so precompute `gradX/Y/Z` tables (289
   entries) once, as simplex-noise.js does with `permGrad2x` / `permGrad2y`.
   Storage type per the next point.
 - **f32 behavior of the tables, mostly for free.**
   - **Gradient values** are rounded to f32 when stored: either stored into a
     `Float32Array`, or `Math.fround`-ed into a `Float64Array` (the same value).
-    Computed in f64 and then rounded once, they match the GPU's f32 gradients
-    to within an ulp, which is enough. `taylorInvSqrt`'s approximation is used
+    Computed in f64 and then rounded once, they match the GPU's f32 gradients to
+    within an ulp, which is enough. `taylorInvSqrt`'s approximation is used
     instead of an exact normalize, since that's a formula difference, not
     rounding.
   - **The permute hash is integers**, exact in any storage type. The one GPU
@@ -906,16 +903,15 @@ simplex-noise.js's execution.**
     `mod289(x) = x − floor(x · (1/289)) · 289`: `1/289` isn't exact in f32, so
     for some multiples of 289 the product lands just under a whole number and
     the result is 289 instead of 0. The generator reproduces it with a
-    `Math.fround` on that multiply and on the product. It's generation-time
-    code only, nothing per call. If that turns out fiddly, exact integer `mod`
-    is acceptable (similar is enough).
+    `Math.fround` on that multiply and on the product. It's generation-time code
+    only, nothing per call. If that turns out fiddly, exact integer `mod` is
+    acceptable (similar is enough).
   - **Storage type is decided by the benchmark.** simplex-noise.js measured
-    `Float64Array` faster than `Float32Array` for gradient tables ("double
-    seems to be faster than single or int's"), likely because every
-    `Float32Array` read widens to double. So the default is f32-rounded values
-    in a `Float64Array`, with `Float32Array` benchmarked against it. The
-    permute table is an `Int32Array` (or whichever integer array benchmarks
-    best).
+    `Float64Array` faster than `Float32Array` for gradient tables ("double seems
+    to be faster than single or int's"), likely because every `Float32Array`
+    read widens to double. So the default is f32-rounded values in a
+    `Float64Array`, with `Float32Array` benchmarked against it. The permute
+    table is an `Int32Array` (or whichever integer array benchmarks best).
 - **simplex-noise.js kernel idioms:** `Math.floor(x) | 0` for lattice indices;
   skew / unskew with named constants (`F2`, `G2`, `F3`, `G3`, `F4`, `G4`);
   corner ordering by comparisons (2D / 3D) and rank ordering (4D, Gustavson
@@ -928,25 +924,24 @@ simplex-noise.js's execution.**
   commentary stay applicable.
 - **fbm, seeds, torus noise** are thin loops or wrappers over those kernels.
   Worley 2D and 3D follow the same pattern: `cellular2D.glsl` /
-  `cellular3D.glsl` math, table hash, JS kernel idioms. The 3D kernel loops
-  over the 27 cells with scalar F1 / F2 tracking instead of upstream's
-  vectorized swizzle sorting, which is the natural CPU form of the same
-  computation.
+  `cellular3D.glsl` math, table hash, JS kernel idioms. The 3D kernel loops over
+  the 27 cells with scalar F1 / F2 tracking instead of upstream's vectorized
+  swizzle sorting, which is the natural CPU form of the same computation.
 
-The extended family is the exception: it follows upstream psrdnoise statement
-by statement (see above), since its upstream reference is already scalar-ish
-GLSL and diffability matters more there. Whether its `mod289` / permute steps
-also get the table treatment is decided when benchmarking (below).
+The extended family is the exception: it follows upstream psrdnoise statement by
+statement (see above), since its upstream reference is already scalar-ish GLSL
+and diffability matters more there. Whether its `mod289` / permute steps also
+get the table treatment is decided when benchmarking (below).
 
 #### Benchmark
 
-A small `bun` benchmark script (not a test) measures ops/sec for
-`simplexNoise` 2D / 3D / 4D, `simplexFbm`, `extendedNoiseValue` and
-`extendedNoise` against simplex-noise.js as the yardstick (dev-only
-dependency), and picks the table storage (`Float64Array` vs `Float32Array`
-for gradients, integer array type for the permute table). Target: simplex kernels in the same range as simplex-noise.js.
-Extended is expected to be slower (gradient + rotation) and is measured
-per variant.
+A small `bun` benchmark script (not a test) measures ops/sec for `simplexNoise`
+2D / 3D / 4D, `simplexFbm`, `extendedNoiseValue` and `extendedNoise` against
+simplex-noise.js as the yardstick (dev-only dependency), and picks the table
+storage (`Float64Array` vs `Float32Array` for gradients, integer array type for
+the permute table). Target: simplex kernels in the same range as
+simplex-noise.js. Extended is expected to be slower (gradient + rotation) and is
+measured per variant.
 
 ### Tests (`test/math/`)
 
@@ -975,8 +970,8 @@ export trivalibs.graphics.lib.`args$package`.{FloatArg, IntArg, Vec2Arg, Vec3Arg
 The **objects** (`Color`, `Simplex`, …) are not exported: each name exists in
 both side packages, and they are the explicit-import path. The `…$package`
 exports above carry only top-level definitions, so the CPU objects in the same
-packages stay out. The `Hash`, `Blur` and `Line` objects stay explicit
-imports as today. The GPU-only hash extensions are exported too:
+packages stay out. The `Hash`, `Blur` and `Line` objects stay explicit imports
+as today. The GPU-only hash extensions are exported too:
 
 ```scala
 export trivalibs.graphics.shader.lib.random.`hash$package`.{*, given}
@@ -1018,8 +1013,8 @@ myFn.withDeps(Simplex.wgsl.fbm2d)
 wrapper, so no wrapper can register the dep for it.
 
 **`withDeps` only accepts the `wgsl` layer, and the compiler enforces it.**
-`withDeps(ds: WgslFnData*)` takes WgslFn values. A wrapper def passed by
-mistake fails to compile (verified with a probe against the real library):
+`withDeps(ds: WgslFnData*)` takes WgslFn values. A wrapper def passed by mistake
+fails to compile (verified with a probe against the real library):
 
 | Call                           | Result                                                                                                      |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
@@ -1041,53 +1036,51 @@ Scala and fails at WGSL compile time. That's covered by docs:
   name and signature.
 - The `X.wgsl` object Scaladoc says: this is the layer for `.withDeps` and raw
   WGSL composition. For shader DSL code use `X.*` / the extensions, which
-  register their deps automatically. For raw WGSL, depend on exactly the
-  variant you call by name.
+  register their deps automatically. For raw WGSL, depend on exactly the variant
+  you call by name.
 - `withDeps`' own Scaladoc (`shader/dsl/fn.scala`) gets a line: pass `WgslFn`
   values (lib: the `X.wgsl` members), not the wrapper defs.
 
 ## Phases
 
 0. **Pattern check in the real library** (the core pattern is already verified
-   by the probe above): the `transparent inline` extension shape on
-   `Color` / `Polar` (parameterless, vector-returning), on a 2D + 3D receiver
-   union, and with a `tilingPeriod` vector argument. Check the linked JS of each CPU
-   call site (C14), and IDE hover / completion on the union-typed parameters.
-1. **Restructure and conventions:** add `Double.toExpr` to `math/gpu`,
-   create `graphics/lib/`, move GPU noise to
-   `shader/lib/noise/`, split `Worley` out, move WgslFns into `X.wgsl` behind
-   wrapper defs, rename `Psrdnoise` → `Extended` (diff the port against
-   upstream `psrdnoise*.wgsl`, then port the missing upstream variants so
-   `Extended.wgsl` holds the full 8-per-dimension set behind the unified
-   wrapper), and
-   apply the audit (C1–C14) to `Simplex`, `Extended`,
-   `Hash`, `Color`, `Polar`, `Blur` and `Line`: members, parameters, WGSL
-   names, private helpers. Move CPU color / coords to `graphics/lib/`, onto
+   by the probe above): the `transparent inline` extension shape on `Color` /
+   `Polar` (parameterless, vector-returning), on a 2D + 3D receiver union, and
+   with a `tilingPeriod` vector argument. Check the linked JS of each CPU call
+   site (C14), and IDE hover / completion on the union-typed parameters.
+1. **Restructure and conventions:** add `Double.toExpr` to `math/gpu`, create
+   `graphics/lib/`, move GPU noise to `shader/lib/noise/`, split `Worley` out,
+   move WgslFns into `X.wgsl` behind wrapper defs, rename `Psrdnoise` →
+   `Extended` (diff the port against upstream `psrdnoise*.wgsl`, then port the
+   missing upstream variants so `Extended.wgsl` holds the full 8-per-dimension
+   set behind the unified wrapper), and apply the audit (C1–C14) to `Simplex`,
+   `Extended`, `Hash`, `Color`, `Polar`, `Blur` and `Line`: members, parameters,
+   WGSL names, private helpers. Move CPU color / coords to `graphics/lib/`, onto
    `Color.kernel` / `Polar.kernel` + inline object API + shared extensions,
    dropping the `Vec3Base` typeclass receivers. Update the prelude, tests,
    examples and downstream imports / call sites. No behavior change.
-2. **Seeds:** seed hash WgslFn, rework the seeded simplex fns, add 4D seeded
-   and the seeded fbms, route them through the optional `seed`. WGSL emission
-   tests. Every simplex WGSL change starts from the upstream reference
-   (`stegu/webgl-noise` `noise2D/3D/4D.glsl`): diff the current port against
-   it first and take over upstream fixes. Seeded fns are the upstream fn plus
-   only the seed stages, placed where upstream permutes. Stay within the cost
-   budget in "Seed handling".
+2. **Seeds:** seed hash WgslFn, rework the seeded simplex fns, add 4D seeded and
+   the seeded fbms, route them through the optional `seed`. WGSL emission tests.
+   Every simplex WGSL change starts from the upstream reference
+   (`stegu/webgl-noise` `noise2D/3D/4D.glsl`): diff the current port against it
+   first and take over upstream fixes. Seeded fns are the upstream fn plus only
+   the seed stages, placed where upstream permutes. Stay within the cost budget
+   in "Seed handling".
 3. **Extended fbm + seeded extended noise** (GPU), folded into the
    `Extended.noise*/fbm*` wrappers. **Worley 3D** (GPU) ported from upstream
    `cellular3D.glsl`, with a seeded twin.
 4. **Hash extensions** (GPU only, next to `object Hash`, prelude export) and
-   **shared extensions** for all noise (GPU branches; CPU branches stubbed
-   with `compiletime.error("CPU … not yet implemented")` until phase 5).
+   **shared extensions** for all noise (GPU branches; CPU branches stubbed with
+   `compiletime.error("CPU … not yet implemented")` until phase 5).
 5. **CPU noise:** kernels (simplex and worley: Ashima math on f32-emulated
    tables in simplex-noise.js style; extended: upstream-psrdnoise port; fbms,
-   seeds, `…Into` forms), inline object API, CPU extension branches, munit
-   tests with reference values, the benchmark against simplex-noise.js, and a
+   seeds, `…Into` forms), inline object API, CPU extension branches, munit tests
+   with reference values, the benchmark against simplex-noise.js, and a
    linked-JS check of representative call sites (C14).
-6. **Example:** `examples/noise_cpu_gpu`, which shows CPU-evaluated noise
-   (e.g. a height line or dots) over the GPU-shaded field of the same function
-   and makes the characteristics comparable, including identical values
-   where the preferred parity holds. Update `noise_tests` to the new API.
+6. **Example:** `examples/noise_cpu_gpu`, which shows CPU-evaluated noise (e.g.
+   a height line or dots) over the GPU-shaded field of the same function and
+   makes the characteristics comparable, including identical values where the
+   preferred parity holds. Update `noise_tests` to the new API.
 7. **Downstream migration** (graphics repo):
    - Replace `Noise.fbm3` in `rooms/base`, `rooms/canvases`,
      `templates/rooms/{hex-partitions, l-room, grid-canvases}` and
@@ -1102,13 +1095,13 @@ Scala and fails at WGSL compile time. That's covered by docs:
    - Settle the normalization call sites listed above.
    - Rebuild all touched sketches.
 8. **Docs:** update `independent-todos.md` (entry → done); trivalibs
-   `CLAUDE.md`: replace the receiver-extension rule with the three-layer
-   pattern (`X.wgsl` / `X.kernel`, wrapper object API, `transparent inline`
-   extensions in `graphics/lib`), the convention table C1–C14 as the
-   standing rule for new lib helpers, and the defaults-overload restriction
-   plus the CPU cost model as the reasons; the graphics `CLAUDE.md`
-   `sketchlib.shaders` examples (`Noise.fbm3`); `docs/guide` where it covers
-   these. Move this plan to `documents/done/`.
+   `CLAUDE.md`: replace the receiver-extension rule with the three-layer pattern
+   (`X.wgsl` / `X.kernel`, wrapper object API, `transparent inline` extensions
+   in `graphics/lib`), the convention table C1–C14 as the standing rule for new
+   lib helpers, and the defaults-overload restriction plus the CPU cost model as
+   the reasons; the graphics `CLAUDE.md` `sketchlib.shaders` examples
+   (`Noise.fbm3`); `docs/guide` where it covers these. Move this plan to
+   `documents/done/`.
 
 ## Open questions
 

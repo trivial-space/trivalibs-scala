@@ -1,2 +1,2 @@
-import { main } from "../out/sdf_trace.js";
-main();
+import { main } from '../out/sdf_trace.js'
+main()

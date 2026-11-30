@@ -4,10 +4,10 @@
 
 All planned items shipped, with two minor naming/shape deviations:
 
-- **`when` / `ifElse` are comma-form, not curried** —
-  `when(cond, body)` / `ifElse(cond, thenBody, elseBody)`
-  ([expr.scala:881-885](../src/graphics/math/gpu/expr.scala#L881-L885)).
-  The `Conversion[Stmt, Block]` already lets a single statement pass without
+- **`when` / `ifElse` are comma-form, not curried** — `when(cond, body)` /
+  `ifElse(cond, thenBody, elseBody)`
+  ([expr.scala:881-885](../src/graphics/math/gpu/expr.scala#L881-L885)). The
+  `Conversion[Stmt, Block]` already lets a single statement pass without
   `Block(...)` wrapping, so currying for brace syntax wasn't needed.
 - **`BoolExpr.then` → `BoolExpr.thenDo`** — `then` is a Scala reserved soft
   keyword in some positions; `thenDo` avoids the clash
@@ -21,7 +21,8 @@ Shipped:
 - `&&`, `||`, `unary_!` on `BoolExpr`
   ([expr.scala:903-909](../src/graphics/math/gpu/expr.scala#L903-L909)).
 - Both `select` forms — function (WGSL order) and `BoolExpr.select` extension
-  (flipped) ([expr.scala:875-892](../src/graphics/math/gpu/expr.scala#L875-L892)).
+  (flipped)
+  ([expr.scala:875-892](../src/graphics/math/gpu/expr.scala#L875-L892)).
 - `Stmt.ifBlock` / `Stmt.ifElseBlock` with re-indented bodies
   ([expr.scala:851-854](../src/graphics/math/gpu/expr.scala#L851-L854)).
 - Top-level `when` / `ifElse`, plus `BoolExpr.thenDo` / `BoolExpr.thenElse`
@@ -32,16 +33,16 @@ Shipped:
   ([examples/noise_tests/NoiseTests.scala:23-68](../examples/noise_tests/NoiseTests.scala#L23-L68)).
 - **`elseIf` chain builder** — `ifChain(c, b).elseIf(c, b)...elseDo(b)`
   ([expr.scala](../src/graphics/math/gpu/expr.scala)). `elseDo` (not `orElse`)
-  to avoid clashing with `trivalibs.utils.js.Opt.orElse`. `IfChain` is an
-  opaque String alias with implicit conversions to `Stmt` and `Block`, so a
-  chain without a final else can be used directly as a statement.
+  to avoid clashing with `trivalibs.utils.js.Opt.orElse`. `IfChain` is an opaque
+  String alias with implicit conversions to `Stmt` and `Block`, so a chain
+  without a final else can be used directly as a statement.
 
 **Loops shipped later**, in milestone 2 of
-[uniform-arrays-plan.md](uniform-arrays-plan.md) — `loop` / `loopIf` /
-`break` / `continue`, plus the by-name-body conversion that folded `ifChain`
-into `when` and removed `ifElse` / `thenElse`. The remaining deferred items from
-"Out of Scope" stay deferred (numeric `&&`/`||`/`!`, numeric `eq`/`ne`, vector
-bool ops, `switch`).
+[uniform-arrays-plan.md](uniform-arrays-plan.md) — `loop` / `loopIf` / `break` /
+`continue`, plus the by-name-body conversion that folded `ifChain` into `when`
+and removed `ifElse` / `thenElse`. The remaining deferred items from "Out of
+Scope" stay deferred (numeric `&&`/`||`/`!`, numeric `eq`/`ne`, vector bool ops,
+`switch`).
 
 ## Context
 

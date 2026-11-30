@@ -1,12 +1,14 @@
 ---
 layout: doc-page
-title: "Compile-time operations"
+title: 'Compile-time operations'
 nightlyOf: https://docs.scala-lang.org/scala3/reference/metaprogramming/compiletime-ops.html
 ---
 
 ## The `scala.compiletime` Package
 
-The [`scala.compiletime`](https://scala-lang.org/api/3.x/scala/compiletime.html) package contains helper definitions that provide support for compile-time operations over values. They are described in the following.
+The [`scala.compiletime`](https://scala-lang.org/api/3.x/scala/compiletime.html)
+package contains helper definitions that provide support for compile-time
+operations over values. They are described in the following.
 
 ### `constValue` and `constValueOpt`
 
@@ -30,24 +32,26 @@ enabling us to handle situations where a value is not present. Note that `S` is
 the type of the successor of some singleton type. For example the type `S[1]` is
 the singleton type `2`.
 
-Since tuples are not constant types, even if their constituents are, there is `constValueTuple`, which given a tuple type `(X1, ..., Xn)`, returns a tuple value `(constValue[X1], ..., constValue[Xn])`.
+Since tuples are not constant types, even if their constituents are, there is
+`constValueTuple`, which given a tuple type `(X1, ..., Xn)`, returns a tuple
+value `(constValue[X1], ..., constValue[Xn])`.
 
 ### `erasedValue`
 
 So far we have seen inline methods that take terms (tuples and integers) as
 parameters. What if we want to base case distinctions on types instead? For
 instance, one would like to be able to write a function `defaultValue`, that,
-given a type `T`, returns optionally the default value of `T`, if it exists.
-We can already express this using rewrite match expressions and a simple
-helper function, `scala.compiletime.erasedValue`, which is defined as follows:
+given a type `T`, returns optionally the default value of `T`, if it exists. We
+can already express this using rewrite match expressions and a simple helper
+function, `scala.compiletime.erasedValue`, which is defined as follows:
 
 ```scala
 def erasedValue[T]: T
 ```
 
-The `erasedValue` function _pretends_ to return a value of its type argument `T`.
-Calling this function will always result in a compile-time error unless the call
-is removed from the code while inlining.
+The `erasedValue` function _pretends_ to return a value of its type argument
+`T`. Calling this function will always result in a compile-time error unless the
+call is removed from the code while inlining.
 
 Using `erasedValue`, we can then define `defaultValue` as follows:
 
@@ -77,11 +81,10 @@ val dBoolean: Some[Boolean] = defaultValue[Boolean]
 val dAny: None.type = defaultValue[Any]
 ```
 
-As another example, consider the type-level version of `toInt` below:
-given a _type_ representing a Peano number,
-return the integer _value_ corresponding to it.
-Consider the definitions of numbers as in the _Inline
-Match_ section above. Here is how `toIntT` can be defined:
+As another example, consider the type-level version of `toInt` below: given a
+_type_ representing a Peano number, return the integer _value_ corresponding to
+it. Consider the definitions of numbers as in the _Inline Match_ section above.
+Here is how `toIntT` can be defined:
 
 ```scala
 transparent inline def toIntT[N <: Nat]: Int =
@@ -98,15 +101,15 @@ can safely use it to scrutinize its return type (`S[S[Z]]` in this case).
 
 ### `error`
 
-The `error` method is used to produce user-defined compile errors during inline expansion.
-It has the following signature:
+The `error` method is used to produce user-defined compile errors during inline
+expansion. It has the following signature:
 
 ```scala
 inline def error(inline msg: String): Nothing
 ```
 
-If an inline expansion results in a call `error(msgStr)` the compiler
-produces an error message containing the given `msgStr`.
+If an inline expansion results in a call `error(msgStr)` the compiler produces
+an error message containing the given `msgStr`.
 
 ```scala
 import scala.compiletime.{error, codeOf}
@@ -128,12 +131,14 @@ fail(identity("foo")) // error: failed on: identity[String]("foo")
 
 ### The `scala.compiletime.ops` package
 
-The [`scala.compiletime.ops`](https://scala-lang.org/api/3.x/scala/compiletime/ops.html) package contains types that provide support for
-primitive operations on singleton types. For example,
-`scala.compiletime.ops.int.*` provides support for multiplying two singleton
-`Int` types, and `scala.compiletime.ops.boolean.&&` for the conjunction of two
-`Boolean` types. When all arguments to a type in `scala.compiletime.ops` are
-singleton types, the compiler can evaluate the result of the operation.
+The
+[`scala.compiletime.ops`](https://scala-lang.org/api/3.x/scala/compiletime/ops.html)
+package contains types that provide support for primitive operations on
+singleton types. For example, `scala.compiletime.ops.int.*` provides support for
+multiplying two singleton `Int` types, and `scala.compiletime.ops.boolean.&&`
+for the conjunction of two `Boolean` types. When all arguments to a type in
+`scala.compiletime.ops` are singleton types, the compiler can evaluate the
+result of the operation.
 
 ```scala
 import scala.compiletime.ops.int.*
@@ -143,7 +148,8 @@ val conjunction: true && true = true
 val multiplication: 3 * 5 = 15
 ```
 
-Many of these singleton operation types are meant to be used infix (as in [SLS §3.2.10](https://www.scala-lang.org/files/archive/spec/2.13/03-types.html#infix-types)).
+Many of these singleton operation types are meant to be used infix (as in
+[SLS §3.2.10](https://www.scala-lang.org/files/archive/spec/2.13/03-types.html#infix-types)).
 
 Since type aliases have the same precedence rules as their term-level
 equivalents, the operations compose with the expected precedence rules:
@@ -155,9 +161,9 @@ val x: 1 + 2 * 3 = 7
 
 The operation types are located in packages named after the type of the
 left-hand side parameter: for instance, `scala.compiletime.ops.int.+` represents
-addition of two numbers, while `scala.compiletime.ops.string.+` represents string
-concatenation. To use both and distinguish the two types from each other, a
-match type can dispatch to the correct implementation:
+addition of two numbers, while `scala.compiletime.ops.string.+` represents
+string concatenation. To use both and distinguish the two types from each other,
+a match type can dispatch to the correct implementation:
 
 ```scala
 import scala.compiletime.ops.*
@@ -174,9 +180,9 @@ val addition: 1 + 1 = 2
 
 ## Summoning Givens Selectively
 
-The new `summonFrom` construct makes implicit search available
-in a functional context. To solve the problem of creating the right set, one
-would use it as follows:
+The new `summonFrom` construct makes implicit search available in a functional
+context. To solve the problem of creating the right set, one would use it as
+follows:
 
 ```scala
 import scala.compiletime.summonFrom
@@ -190,9 +196,12 @@ inline def setFor[T]: Set[T] = summonFrom {
 A `summonFrom` call takes a pattern matching closure as argument. All patterns
 in the closure are type ascriptions of the form `identifier : Type`.
 
-Patterns are tried in sequence. The first case with a pattern `x: T` such that a contextual value of type `T` can be summoned is chosen.
+Patterns are tried in sequence. The first case with a pattern `x: T` such that a
+contextual value of type `T` can be summoned is chosen.
 
-Alternatively, one can also use a pattern-bound given instance, which avoids the explicit using clause. For instance, `setFor` could also be formulated as follows:
+Alternatively, one can also use a pattern-bound given instance, which avoids the
+explicit using clause. For instance, `setFor` could also be formulated as
+follows:
 
 ```scala
 import scala.compiletime.summonFrom
@@ -205,8 +214,10 @@ inline def setFor[T]: Set[T] = summonFrom {
 
 `summonFrom` applications must be reduced at compile time.
 
-Consequently, if a given instance of `Ordering[String]` is in the implicit scope, the code above will return a
-new instance of `TreeSet[String]`. Such an instance is defined in `Ordering`'s companion object, so there will always be one.
+Consequently, if a given instance of `Ordering[String]` is in the implicit
+scope, the code above will return a new instance of `TreeSet[String]`. Such an
+instance is defined in `Ordering`'s companion object, so there will always be
+one.
 
 ```scala
 summon[Ordering[String]] // Proves that an Ordering[String] is in scope
@@ -214,9 +225,9 @@ summon[Ordering[String]] // Proves that an Ordering[String] is in scope
 println(setFor[String].getClass) // prints class scala.collection.immutable.TreeSet
 ```
 
-**Note:** `summonFrom` applications can raise ambiguity errors. Consider the following
-code with two givens in scope of type `A`. The pattern match in `f` will raise
-an ambiguity error if `f` is applied.
+**Note:** `summonFrom` applications can raise ambiguity errors. Consider the
+following code with two givens in scope of type `A`. The pattern match in `f`
+will raise an ambiguity error if `f` is applied.
 
 ```scala
 class A
@@ -230,9 +241,10 @@ inline def f: Any = summonFrom {
 
 ## `summonInline`
 
-The shorthand `summonInline` provides a simple way to write a `summon` that is delayed until the call is inlined.
-Unlike `summonFrom`, `summonInline` also yields the implicit-not-found error, if a given instance of the summoned
-type is not found.
+The shorthand `summonInline` provides a simple way to write a `summon` that is
+delayed until the call is inlined. Unlike `summonFrom`, `summonInline` also
+yields the implicit-not-found error, if a given instance of the summoned type is
+not found.
 
 ```scala
 import scala.compiletime.summonInline
@@ -260,5 +272,9 @@ val notMissing : NotMissing = summonInlineCheck(3)
 
 ## Reference
 
-For more information about compile-time operations, see [PR #4768](https://github.com/scala/scala3/pull/4768),
-which explains how `summonFrom`'s predecessor (implicit matches) can be used for typelevel programming and code specialization and [PR #7201](https://github.com/scala/scala3/pull/7201) which explains the new `summonFrom` syntax.
+For more information about compile-time operations, see
+[PR #4768](https://github.com/scala/scala3/pull/4768), which explains how
+`summonFrom`'s predecessor (implicit matches) can be used for typelevel
+programming and code specialization and
+[PR #7201](https://github.com/scala/scala3/pull/7201) which explains the new
+`summonFrom` syntax.

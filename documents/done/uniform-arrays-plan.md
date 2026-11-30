@@ -13,8 +13,8 @@ API shape and cost are recorded. It is not committed to.
 
 ## Where this was planned before
 
-There is **no trivalibs-side plan** for this today. It appears three times in the
-sketch repo, twice as a deferral and once as a non-decision:
+There is **no trivalibs-side plan** for this today. It appears three times in
+the sketch repo, twice as a deferral and once as a non-decision:
 
 - **`sketches/rooms/canvases/PLAN.md:209-217`** — the first appearance. Planned
   as `UniformArray[Vec4, N]` to pass N shadow rects in one binding, then
@@ -25,10 +25,10 @@ sketch repo, twice as a deferral and once as a non-decision:
   estimate still holds, and this document is that research turned into a plan.
 - **`documents/grid-ceiling-rooms-plan.md:1827-1851`** (Part 5 §2) — declined
   again. The candidate there was `edgeSetDist` passing ring edges as an array,
-  and the reasoning against it is specific to that case and still correct:
-  the footprint is fixed at build time, so unrolling constant-folds every term,
-  and it runs in a bake. The stated **revival condition** is data that has to
-  change **at runtime**.
+  and the reasoning against it is specific to that case and still correct: the
+  footprint is fixed at build time, so unrolling constant-folds every term, and
+  it runs in a bake. The stated **revival condition** is data that has to change
+  **at runtime**.
 - **`documents/room-templates-implementation.md:1016`** and
   **`src/utils/room/Fields.scala:14`** — carry the same deferral forward.
 
@@ -51,12 +51,12 @@ Checked against the three alternatives before adding anything:
 
 **1. Pack into `Mat4` — no new feature at all.** A `mat4x4<f32>` is four vec4s;
 two of them give 4 stops plus 4 curve descriptors with zero library work. This
-is the "does the collection collapse?" check that
-`grid-ceiling-rooms-plan.md` Part 5 §4 asks for. It **doesn't collapse**: the
-cap of 4 is too low for the point (a 6- or 8-step gradient is exactly what we
-want to look at), the DSL has no column indexing on `Mat4Expr` so that
-would need adding anyway, and `stops[2].w` reading as "column 2's w component of
-a matrix" is the kind of encoding that gets miscounted while tuning.
+is the "does the collection collapse?" check that `grid-ceiling-rooms-plan.md`
+Part 5 §4 asks for. It **doesn't collapse**: the cap of 4 is too low for the
+point (a 6- or 8-step gradient is exactly what we want to look at), the DSL has
+no column indexing on `Mat4Expr` so that would need adding anyway, and
+`stops[2].w` reading as "column 2's w component of a matrix" is the kind of
+encoding that gets miscounted while tuning.
 
 **2. A 1D LUT texture.** Bake each gradient once into a 256×1 panel and sample
 it. Genuinely good when a gradient is _consumed_ many times per frame by an
@@ -69,8 +69,8 @@ loop. It also depends on `Panel.with_static_texture_data`
 (`documents/independent-todos.md`) to be CPU-authored rather than shader-baked.
 
 **3. Storage buffers.** Still no — same reasoning as Part 5 §3 of the
-grid-ceiling plan. Nothing here is variable-length or large; a fixed capacity
-of 8–16 vec4s is the whole requirement.
+grid-ceiling plan. Nothing here is variable-length or large; a fixed capacity of
+8–16 vec4s is the whole requirement.
 
 So: **array uniforms, and the gradient is a good first consumer** — small,
 runtime-varying, per-draw data, with a fixed compile-time capacity.
@@ -103,19 +103,18 @@ for i in 1 until MaxStops:
   col = mix(col, stops[i].rgb, ease(curves[i-1], t) * active(i))
 ```
 
-Each successive `mix` fully overrides once its local `t` reaches 1, so the
-chain reproduces the piecewise result exactly, and holds the last color past
-the final stop with no clamping special case. `active(i)` is
-`step(f32(i), count - 1)`, which zeroes unused stops without a branch — a
-workaround for iterating the capacity instead of the count, and the first thing
-milestone 2 deletes.
+Each successive `mix` fully overrides once its local `t` reaches 1, so the chain
+reproduces the piecewise result exactly, and holds the last color past the final
+stop with no clamping special case. `active(i)` is `step(f32(i), count - 1)`,
+which zeroes unused stops without a branch — a workaround for iterating the
+capacity instead of the count, and the first thing milestone 2 deletes.
 
 **A per-panel stop count is not variable-length data.** Panels with 2, 5 and 8
 stops all run through one shade with capacity 8: `count` varies per draw,
 `active(i)` masks the rest. What a fixed capacity costs is _wasted work_, not
-correctness — a 2-stop gradient still evaluates 8 mixes. In a bake that is
-free; full-screen it is still nothing. It starts to matter somewhere north of
-~64, which is where a loop over `count` earns its place — see _Milestone 2_.
+correctness — a 2-stop gradient still evaluates 8 mixes. In a bake that is free;
+full-screen it is still nothing. It starts to matter somewhere north of ~64,
+which is where a loop over `count` earns its place — see _Milestone 2_.
 
 `ease(curve, t)` has two possible forms, and **neither constrains the library
 feature** — both need the same `array<vec4, N>`:
@@ -182,8 +181,9 @@ The existing machinery is already generic over "a `WGSLType` with a
 The one thing `BufferBinding` cannot do today is allocate more than one row:
 `BufferBinding.apply` does `StructArray.allocate[F](1)(0)`
 (`buffers/binding.scala:150`). `StructArray` is already N-row capable, and
-`gpuBuffer`'s size and `upload()` both read the whole `DataView` / `ArrayBuffer`,
-so they follow automatically. That makes the row count the single hook needed.
+`gpuBuffer`'s size and `upload()` both read the whole `DataView` /
+`ArrayBuffer`, so they follow automatically. That makes the row count the single
+hook needed.
 
 ### Changes
 
@@ -245,8 +245,8 @@ given [T: UniformArrayElem, N <: Int] => (inner: WGSLType[T]) => WGSLType[Unifor
 ```
 
 Note `UniformBuffer` stays the **element** layout — the row count lives in
-`UniformValue.rows`, not in a giant repeated tuple type. That is deliberate:
-a `Tuple.Concat`-based `Repeat[F, N]` would work but makes the compiler chew
+`UniformValue.rows`, not in a giant repeated tuple type. That is deliberate: a
+`Tuple.Concat`-based `Repeat[F, N]` would work but makes the compiler chew
 through 64–256-element tuples per binding for no gain.
 
 **4. DSL indexing** — `math/gpu/expr.scala` + `shader/dsl/types.scala`
@@ -340,9 +340,8 @@ plan, and neither follow-up is on the gradient's path.
 Yes, storage buffers effectively **require** loops: a runtime-sized array
 (`array<T>` with `arrayLength()`) is only legal in the storage address space,
 and there is nothing to do with an unbounded count except loop over it —
-unrolling to a compile-time bound gives back exactly what the storage buffer
-was for. So storage-buffers-without-loops buys almost nothing over a uniform
-array.
+unrolling to a compile-time bound gives back exactly what the storage buffer was
+for. So storage-buffers-without-loops buys almost nothing over a uniform array.
 
 The reverse is not true. Loops pay off on their own, over uniform arrays and
 over nothing at all:
@@ -404,8 +403,8 @@ Conventions to copy rather than re-decide (they were settled in
 ### Scope of this milestone
 
 **In:** a counted loop over a runtime bound, a condition loop, and the jumps
-(`break` / `continue` / conditional break). That is the set that makes
-"iterate `0 until count`" and "sphere-trace until you hit" expressible.
+(`break` / `continue` / conditional break). That is the set that makes "iterate
+`0 until count`" and "sphere-trace until you hit" expressible.
 
 **Out, deliberately:**
 
@@ -427,8 +426,8 @@ Conventions to copy rather than re-decide (they were settled in
 
 The body is a **callback**, and that is doing two jobs: it carries the induction
 variable where there is one, and — more importantly — it gives the body its own
-**Scala** scope, so the locals belonging to it can be declared where they belong.
-They are declared the way sketch bodies already declare ad-hoc locals —
+**Scala** scope, so the locals belonging to it can be declared where they
+belong. They are declared the way sketch bodies already declare ad-hoc locals —
 `LetVec4("cur")`, `VarFloat("acc")` — and **a WGSL loop body is a real scope**,
 so nothing has to be invented to keep those names apart (verified below):
 
@@ -492,8 +491,8 @@ existing, deliberate pattern — `select` / `cond.select`, `when` / `cond.thenDo
 `ifElse` / `cond.thenElse` all ship both today. While the DSL is still being
 explored, the surprising thing is not the redundancy but the **gaps**: having to
 remember which constructs have an extension twin and which do not. So every
-construct gets both, and the pairs get pruned later on usage evidence rather than
-guessed at now.
+construct gets both, and the pairs get pruned later on usage evidence rather
+than guessed at now.
 
 The rule for the extension half is the library's existing one — **same name,
 dispatched by the receiver** (`trivalibs/CLAUDE.md`, the CPU/GPU helper
@@ -521,8 +520,8 @@ puts the collection first, where it belongs.
 
 #### `ifChain` folds into `when`, and takes `ifElse` with it
 
-`IfChain` is **not a builder that needs a terminator** — checked: `ifChain` emits
-a complete `if (c) { … }` string immediately, `elseIf` appends to it, and
+`IfChain` is **not a builder that needs a terminator** — checked: `ifChain`
+emits a complete `if (c) { … }` string immediately, `elseIf` appends to it, and
 `given Conversion[IfChain, Stmt]` / `[IfChain, Block]` already let an
 unterminated chain stand as a statement. `ifChain(c)(b)` and `when(c)(b)`
 therefore emit **byte-identical WGSL** and differ only in return type.
@@ -532,9 +531,9 @@ extension half: `cond.thenDo(body)` returns `IfChain`, so `thenChain` is not
 needed either.
 
 That cascades onto the **two-body problem** flagged above — and resolves it by
-removal rather than by choosing an awkward signature. `ifElse(cond)(thenB)(elseB)`
-could only give the else-branch a colon block; the chain gives **both** bodies
-one:
+removal rather than by choosing an awkward signature.
+`ifElse(cond)(thenB)(elseB)` could only give the else-branch a colon block; the
+chain gives **both** bodies one:
 
 ```scala
 when(x < 0.5):
@@ -601,10 +600,10 @@ parameter list can take a colon block — but they are being removed instead; se
 the next subsection.
 
 Migration cost, counted: 7 `when`, 3 `ifElse`, 6 `ifChain`, 9 `elseIf`, 4
-`elseDo`, 2 `thenDo`, 2 `thenElse` call sites across the library, examples, tests
-and sketches. Small enough to do in one pass, and it belongs in this milestone —
-adding `loop` / `loopIf` with by-name bodies beside a `when` that takes a comma
-argument would ship the inconsistency it is trying to avoid.
+`elseDo`, 2 `thenDo`, 2 `thenElse` call sites across the library, examples,
+tests and sketches. Small enough to do in one pass, and it belongs in this
+milestone — adding `loop` / `loopIf` with by-name bodies beside a `when` that
+takes a comma argument would ship the inconsistency it is trying to avoid.
 
 #### Do loop bodies need a locals schema? — no, checked with `naga`
 
@@ -616,15 +615,14 @@ assumption was wrong for `loop`, and `naga` 30.0.1 settles it:
   scope, again inside a `for`, again inside a nested `for`, and again inside a
   sibling `for`, validates — `Validation successful` — and the function-scope
   `cur` is still readable after the loops.
-- **A duplicate in the _same_ scope is a loud error**, not a silent
-  miscompile: `error: redefinition of 'cur'`, naming the identifier and both
-  lines.
+- **A duplicate in the _same_ scope is a loud error**, not a silent miscompile:
+  `error: redefinition of 'cur'`, naming the identifier and both lines.
 
 So:
 
 - **`loop` / `loopIf` need nothing.** The body is emitted once into its own
-  braces, whatever the trip count, so ad-hoc declarations inside the callback are
-  already correct and already scoped. Nothing escapes.
+  braces, whatever the trip count, so ad-hoc declarations inside the callback
+  are already correct and already scoped. Nothing escapes.
 - **`unroll` is the only one with a hygiene problem** — its body is emitted N
   times into the _enclosing_ scope — and the fix needs no machinery either: the
   index is right there, so `LetVec4(s"cur$i")` is the declaration, which is what
@@ -634,15 +632,15 @@ So:
 
 That removes the whole reason the loop family would have had to leave
 `expr.scala`: with no `ToLocal` / `TypedLocalAccessor` dependency, `loop` lives
-beside `when` / `unroll`, `unroll` does not move, and the prelude's
-existing wildcard export picks all of it up with no new line.
+beside `when` / `unroll`, `unroll` does not move, and the prelude's existing
+wildcard export picks all of it up with no new line.
 
 **A locals schema is not coming later either.** The stage bodies' own schema is
 being **removed** — `documents/shader-locals-consolidation.md` has the analysis
-and the removal plan: ad-hoc `Let*` / `Var*` / `Const*` declarations are what the
-code already uses (229 uses to 15), are strictly more expressive, and avoid a
-live re-declaration bug in the schema path. So index-only loop bodies are not a
-default to revisit; they are the shape of the API, and they are the same shape
+and the removal plan: ad-hoc `Let*` / `Var*` / `Const*` declarations are what
+the code already uses (229 uses to 15), are strictly more expressive, and avoid
+a live re-declaration bug in the schema path. So index-only loop bodies are not
+a default to revisit; they are the shape of the API, and they are the same shape
 the stage bodies are moving to.
 
 These emit, respectively:
@@ -709,8 +707,8 @@ program.frag: ctx =>
 denominator is gone too: consecutive **live** stops have distinct positions, so
 the guard was defending against data the loop never visits. That does turn "stop
 positions are strictly increasing" from something the shader tolerated into a
-precondition the CPU side owns, which is the honest trade and worth a line in the
-example. And a 2-stop band costs one mix instead of seven.
+precondition the CPU side owns, which is the honest trade and worth a line in
+the example. And a 2-stop band costs one mix instead of seven.
 
 The result is a **literal transcription of the pseudocode** in _The gradient's
 own representation_ — which is the real argument for the loop here, ahead of the
@@ -718,8 +716,8 @@ saved work. The unrolled version is not wrong; it just says "capacity" in every
 place the intent says "count".
 
 **No `.min(MaxStops)` on the bound.** `count` comes from
-`randIntInRange(2, MaxStops + 1)` and the arrays are built with exactly that many
-entries, so `count <= MaxStops` holds by construction and a clamp would be
+`randIntInRange(2, MaxStops + 1)` and the arrays are built with exactly that
+many entries, so `count <= MaxStops` holds by construction and a clamp would be
 defensive noise in a body whose whole job is to read as the gradient definition.
 The cap belongs in the docs as the rule for the case the example is not: a
 `count` that arrives from somewhere the shade's author does not control. WGSL
@@ -753,16 +751,16 @@ Four distinct blockers, only one of which is about the loop construct at all:
 2. **Iterating values, not an `Int` range** — `passOffsets`, `sortPairs`,
    `lines.zipWithIndex`. `unroll(from, until)` cannot express any of them, and
    this is the most common shape in both files. Needs an overload taking the
-   values: `unroll(Seq((0, 1), (1, 2), (0, 1)))((pair, i) => …)`.
-   Cheap, and the single biggest win in both files.
+   values: `unroll(Seq((0, 1), (1, 2), (0, 1)))((pair, i) => …)`. Cheap, and the
+   single biggest win in both files.
 3. **Per-iteration locals with hand-written unique names** — `sw${swapId}av` /
    `sw${swapId}bv` / … driven by a manual `swapId` counter (Lines), `r_$name` /
    `t_$name` (MovingPlates), `quv0..quv3` built as an `Arr` of `LetVec2`
    (MovingPlates). The names themselves stay — an unrolled body shares the
    enclosing scope, so two iterations genuinely must not declare the same one —
    but **the separate counter goes away**: inside `unroll` the index is in hand,
-   so `LetVec4(s"av$i")` replaces `sw${swapId}av` plus its bookkeeping. `quv0..3`
-   becomes one `LetVec2(s"quv$i")` inside the unrolled body.
+   so `LetVec4(s"av$i")` replaces `sw${swapId}av` plus its bookkeeping.
+   `quv0..3` becomes one `LetVec2(s"quv$i")` inside the unrolled body.
 4. **Helpers that emit statements _and_ return a value** — `emitTile` pushes two
    `let`s and returns the second as a handle. Not a loop at all, so no loop
    construct fixes it. The right answer there is a `WgslFn.dsl` (it is a
@@ -783,8 +781,8 @@ bare WGSL `{ … }`** so names need no suffix. It reads well until an accumulato
 is involved — a `Var` whose first `:=` lands in iteration 0's braces would be
 declared inside them and out of scope in iteration 1, which today works (one
 declaration, then assignments, all in one scope). It would break loudly rather
-than quietly, but it would break a pattern that is currently correct. Flat output
-with suffixed names keeps the accumulator story exactly as it is.
+than quietly, but it would break a pattern that is currently correct. Flat
+output with suffixed names keeps the accumulator story exactly as it is.
 
 **Would a real WGSL loop be the better refactor for these two? No — and it is
 not even reachable.** Every trip count in both bodies is a build-time constant
@@ -827,10 +825,10 @@ protect against a mistake the name already prevents.
 
 So the bound accepts `Int` or `IntExpr` in every position: `loop(64)`,
 `loop(0, 64)`, `loop(1, count)`, `loop(from, until)`. **Still not** a
-`given Conversion[Int, IntExpr]` — Scala already has `Conversion[Int, FloatExpr]`
-(`float_expr.scala:22`) and a second one would make every bare int argument
-ambiguous. These are plain overloads, and `4.i` (`int_expr.scala:44`) remains
-available where an `IntExpr` is wanted explicitly.
+`given Conversion[Int, IntExpr]` — Scala already has
+`Conversion[Int, FloatExpr]` (`float_expr.scala:22`) and a second one would make
+every bare int argument ambiguous. These are plain overloads, and `4.i`
+(`int_expr.scala:44`) remains available where an `IntExpr` is wanted explicitly.
 
 **`Int` as a receiver is the one place a bare int means `i32`, not `f32`.**
 Everywhere else in the DSL a Scala `Int` in expression position becomes `f32(n)`
@@ -869,8 +867,8 @@ the way hand-written shader code does. Nesting gives `i`, `j`, `k`. Body
 building is synchronous and single-threaded, so the counter cannot interleave.
 
 The residual hazard is a user local also named `i` — declared in the enclosing
-body or inside the loop — which the counter then shadows. That is the
-same hazard `Let`-local names already have against WGSL builtins
+body or inside the loop — which the counter then shadows. That is the same
+hazard `Let`-local names already have against WGSL builtins
 (`docs/guide/gotchas.md:19`), so it gets the same treatment: a gotchas entry,
 plus a `loopNamed("step")(…)` escape hatch if we decide to add one (**open**,
 below).
@@ -890,20 +888,21 @@ below).
      pattern the rejected `{ }`-per-iteration variant would have broken.)
    - **In `loop` the declaration lands inside the braces**, making the var
      loop-scoped: re-initialised every iteration, and gone after the loop.
-     Reading it afterwards is a shade-build error (`no definition in scope for
-identifier: 'acc'`), and an initializer that reads the var itself fails the
-     same way. The only quiet case is a var declared _and_ read only inside
-     the body — which is a correct per-iteration temporary, not a bug.
+     Reading it afterwards is a shade-build error
+     (`no definition in scope for identifier: 'acc'`), and an initializer that
+     reads the var itself fails the same way. The only quiet case is a var
+     declared _and_ read only inside the body — which is a correct per-iteration
+     temporary, not a bug.
 
    So the rule is about **scope, not repetition**: an accumulator takes its seed
    assignment before the loop — `col := vec3(0.0)` outside, `col := …` inside.
-   Nothing enforces it and nothing needs to; wherever the accumulator is actually
-   used afterwards, the failure is loud.
+   Nothing enforces it and nothing needs to; wherever the accumulator is
+   actually used afterwards, the failure is loud.
 
    Two corollaries of the same mechanism, each worth a documented line:
    - **"First" means first _built_, not first _placed_.** The declaration is
-     baked into the `Stmt` string at `:=` time, so statements pre-built into vals
-     or an `Arr[Stmt]` carry it with them: `Block(second, first)` emits
+     baked into the `Stmt` string at `:=` time, so statements pre-built into
+     vals or an `Arr[Stmt]` carry it with them: `Block(second, first)` emits
      `a = delta;` before `var a = in.position;`. Build and placement order
      normally coincide — `Block(...)` evaluates its arguments in order — and the
      places they can diverge are the value-iterating `unroll` and any
@@ -940,33 +939,33 @@ Settled ones are struck through with the outcome; two are still open (5 and 6).
 1. ~~Index-only bodies, or a locals schema?~~ **Settled: index-only.** A `loop`
    body is a real WGSL scope, so ad-hoc `LetVec4("cur")` inside the callback is
    already correct, and the stage-body schema it would have mirrored is being
-   removed altogether
-   (`documents/shader-locals-consolidation.md`). The loop family therefore stays
-   in `expr.scala`, with no `shader/dsl` dependency.
+   removed altogether (`documents/shader-locals-consolidation.md`). The loop
+   family therefore stays in `expr.scala`, with no `shader/dsl` dependency.
 2. ~~Does `unroll` gain a value-iterating overload?~~ **Settled: yes** —
    `unroll(Seq((0, 1), (1, 2), (0, 1)))((pair, i) => …)`. It is the single
    biggest thing standing between the two hand-assembled shader bodies in
    `sketches/textures/` and a plain `Block`, which is `unroll`'s stated purpose.
 3. ~~Name of the condition loop.~~ **Settled: `loopIf(cond)(body)`, plus
    `cond.thenLoop(body)`.** `loop` is the looping primitive and the family is
-   named after it — the emitted WGSL already differs (`loop` emits `for`), so the
-   Scala names follow the DSL's own vocabulary rather than WGSL's keywords.
+   named after it — the emitted WGSL already differs (`loop` emits `for`), so
+   the Scala names follow the DSL's own vocabulary rather than WGSL's keywords.
    `thenLoop` sits beside `thenDo` on `BoolExpr`, the same way `loopIf` sits
    beside `when`.
 
    **The body is by-name, not eager** (`body: => Block`, curried): every
-   body-taking loop construct then gives its body a Scala scope to declare locals
-   in, which is the whole reason the counted form takes a callback. It reads the
-   same as the counted form at the call site — `loopIf(x < n):` then an indented
-   block — because the trailing-colon syntax works for by-name arguments (it is
-   how munit's `test(name)(body: => Any)` is written).
+   body-taking loop construct then gives its body a Scala scope to declare
+   locals in, which is the whole reason the counted form takes a callback. It
+   reads the same as the counted form at the call site — `loopIf(x < n):` then
+   an indented block — because the trailing-colon syntax works for by-name
+   arguments (it is how munit's `test(name)(body: => Any)` is written).
 
-   **Considered and not taken: an overload `loop(cond: BoolExpr)`.** Two reasons.
-   `loop(n)` and `loop(c)` would differ only in the type of a single expression
-   argument while meaning "repeat n times" and "repeat while c" — a distinction
-   the reader has to type-check by eye. And `IntExpr` / `BoolExpr` are both
-   opaque over `Expr`, so the overload set needs `@targetName` gymnastics to
-   survive erasure, for a name that ends up less clear rather than more.
+   **Considered and not taken: an overload `loop(cond: BoolExpr)`.** Two
+   reasons. `loop(n)` and `loop(c)` would differ only in the type of a single
+   expression argument while meaning "repeat n times" and "repeat while c" — a
+   distinction the reader has to type-check by eye. And `IntExpr` / `BoolExpr`
+   are both opaque over `Expr`, so the overload set needs `@targetName`
+   gymnastics to survive erasure, for a name that ends up less clear rather than
+   more.
 
 4. ~~Names for the jumps.~~ **Settled: plain `break` / `continue`.** Neither is
    a Scala keyword; they only collide for someone who also imports
@@ -984,11 +983,10 @@ Settled ones are struck through with the outcome; two are still open (5 and 6).
    a per-fragment step count, and a loop that is not driven by an array at all.
 
    **Not a variable-radius blur**, which was the earlier suggestion for the
-   second example:
-   `shader/lib/blur.scala:17` already provides a separable Gaussian with a
-   runtime-controlled diameter. An example that re-rolls a library util teaches
-   the opposite of what examples are for — if anything, the blur belongs in an
-   example as a **call**, not as a loop to imitate.
+   second example: `shader/lib/blur.scala:17` already provides a separable
+   Gaussian with a runtime-controlled diameter. An example that re-rolls a
+   library util teaches the opposite of what examples are for — if anything, the
+   blur belongs in an example as a **call**, not as a loop to imitate.
 
    The sphere-trace took its place: nothing in the library does it, and it is
    genuinely unreachable without runtime loops since the step count varies per
@@ -1006,8 +1004,8 @@ Settled ones are struck through with the outcome; two are still open (5 and 6).
 
    If milestone 3 is not taken up straight away, the _Local arrays_ section is
    self-contained and lifts cleanly out of this document — into
-   `documents/independent-todos.md` (it is the shape of the entries there:
-   gap, required changes, priority) or into its own plan. It should not stay here
+   `documents/independent-todos.md` (it is the shape of the entries there: gap,
+   required changes, priority) or into its own plan. It should not stay here
    indefinitely as an appendix to a shipped feature.
 
 ### Tests
@@ -1023,8 +1021,8 @@ emitted-string asserts, no GPU):
   the current comma forms emit — the existing `ControlFlow.test.scala`
   assertions, re-pointed at the by-name signatures;
 - declaration placement — an ad-hoc `LetVec4("cur")` first assigned inside the
-  callback declares **inside** the emitted braces, while a `Var` already assigned
-  before the loop assigns (not re-declares) inside the body;
+  callback declares **inside** the emitted braces, while a `Var` already
+  assigned before the loop assigns (not re-declares) inside the body;
 - build order vs placement order — a statement built before another but emitted
   after it carries its `var` declaration along, as the emitted string;
 - nesting — counter names `i` / `j` / `k` by depth, sibling loops both `i`,
@@ -1069,10 +1067,10 @@ trap 2 is settled rather than assumed.
   `select` / `when` / `ifElse` / `ifChain` and **does not mention `unroll` at
   all**; milestone 1 left it undocumented. Add both together, led by the
   build-time / runtime distinction, so the pair is learned as a pair.
-- **`docs/guide/gotchas.md`** — where a `var` declaration lands (first assignment
-  built, not where the Scala `val` is created), and what that means for an
-  accumulator across a loop; one `val` per WGSL local; sampling inside a loop
-  (`sampleLevel` / `load`); capping a loop bound against a `UniformArray`
+- **`docs/guide/gotchas.md`** — where a `var` declaration lands (first
+  assignment built, not where the Scala `val` is created), and what that means
+  for an accumulator across a loop; one `val` per WGSL local; sampling inside a
+  loop (`sampleLevel` / `load`); capping a loop bound against a `UniformArray`
   capacity when the count is not construction-guaranteed.
 - **`unroll`'s own scaladoc** (`math/gpu/expr.scala:551-556`) is **wrong today**
   and must be corrected in this milestone: it says a `var` first assigned inside
@@ -1118,8 +1116,8 @@ its own line after the dedent. Inside an argument list the paren form
 form is for statement position and last arguments. Documented in the guide.
 
 **4. The uniform-control-flow question is settled, not assumed.** Three shaders
-went through `naga` 30.0.1: the rewritten gradient (`for` over `i32(count)`), the
-sphere trace (`while` with a compound condition and a `break`), and a
+went through `naga` 30.0.1: the rewritten gradient (`for` over `i32(count)`),
+the sphere trace (`while` with a compound condition and a `break`), and a
 `textureSample` inside a loop bounded by a uniform — `Validation successful` for
 all three. So a uniform bound does keep the body in uniform control flow; only a
 per-fragment bound or break forces `.sampleLevel` / `.load`.
@@ -1147,8 +1145,8 @@ shipped, nothing needs it yet, so the section moved to
 shape, cost and priority intact.
 
 The one thing milestone 2 owed it — keeping `ArrayExpr[E]` the shared read
-surface for any array rather than a uniform-binding-specific type — is honored in
-what shipped.
+surface for any array rather than a uniform-binding-specific type — is honored
+in what shipped.
 
 ---
 
@@ -1179,10 +1177,10 @@ type Uniforms = (
 ```
 
 Everything is randomised per page load: **2 to 8 stops per band** (so the
-per-draw `count` masking is exercised, not just described), random hues, jittered
-stop positions, and a log-uniform exponent in [1/8, 8] per segment — one `pow`
-per segment is the whole interpolation vocabulary here, deliberately — the
-feature under demonstration is the array, not the easing.
+per-draw `count` masking is exercised, not just described), random hues,
+jittered stop positions, and a log-uniform exponent in [1/8, 8] per segment —
+one `pow` per segment is the whole interpolation vocabulary here, deliberately —
+the feature under demonstration is the array, not the easing.
 
 The fragment body is the unrolled `mix` chain from _The gradient's own
 representation_, built by a Scala `while` emitting `Arr[Stmt]` into

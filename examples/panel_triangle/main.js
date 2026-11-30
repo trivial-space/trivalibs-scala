@@ -1,2 +1,2 @@
-import { main } from "../out/panel_triangle.js";
-main();
+import { main } from '../out/panel_triangle.js'
+main()

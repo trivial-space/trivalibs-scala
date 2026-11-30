@@ -9,48 +9,50 @@ in the library instead of spelled out at every call site.
 
 Shipped as planned, with three deviations worth recording:
 
-- **The `.bind` adaptation could not return an adapted *value*.** The spike
-  proved the walk can refine a `transparent inline` result at *its own* call
+- **The `.bind` adaptation could not return an adapted _value_.** The spike
+  proved the walk can refine a `transparent inline` result at _its own_ call
   site, but that refinement is lost crossing into another `inline` method: the
   enclosing body is typed against its abstract parameters, so the value arrives
   as `Any` and `summonFrom[UniformValue]` fails to reduce. The walk therefore
-  builds the binding itself — `derive.bindUniformFieldValue(device, existing,
-  value)` — handing off to `storeUniformValue[A]` with `A` named explicitly in
-  each branch. Same semantics, and the wrong-element-type guard is unchanged.
+  builds the binding itself —
+  `derive.bindUniformFieldValue(device, existing, value)` — handing off to
+  `storeUniformValue[A]` with `A` named explicitly in each branch. Same
+  semantics, and the wrong-element-type guard is unchanged.
 - **`ArrayAccess` is an opaque `Int` (the lane count), not a two-method trait.**
   The trait version put a class per element shape in every bundle that indexes
   an array: +3.4 KB on `uniform_array_gradient`. Collapsing it to the house
   opaque-type pattern with two string builders brought that to **+2.6 KB**, and
   the cost is paid only by bundles that use the feature — every other example
-  got slightly *smaller*.
+  got slightly _smaller_.
 - **`asUniform` lives in `uniform_array.scala`**, next to `UniformArray`, rather
-  than beside `asBinding` in `binding.scala`. Cohesion won; the naming
-  precedent was the point, not the file.
+  than beside `asBinding` in `binding.scala`. Cohesion won; the naming precedent
+  was the point, not the file.
 
 Also landed along the way: `%` on `IntExpr` / `UIntExpr`, and
 `checkFieldTypeImpl`'s mismatch branch factored out as
 `checkAdaptableFieldType`, which is where the `Arr`-for-array-field case is
 accepted and every other mismatch still errors.
 
-**A fourth site landed after the fact: `panel.bind` takes a bare `Arr` too.**
-It has no schema, so it sizes the buffer from the values — `UniformArray.valuesOnly`,
-a `UniformValue` over the raw `Arr` whose row count is `rowsFor(length, lanes)`
-rather than a capacity in the type. That makes the array's length the contract
-there: it must match what the consuming shades declare, and a short one fails at
-draw-time validation. Which is the trade `panel.bind` already makes for types —
-it accepts a `Vec3` for a `Mat4` field and fails at runtime — so the array case
-is now consistent with the door it sits in rather than the exception to it.
-`asUniform[N]` remains the way to fill fewer than `N` there. Documented in
-[gotchas](../../docs/guide/gotchas.md).
+**A fourth site landed after the fact: `panel.bind` takes a bare `Arr` too.** It
+has no schema, so it sizes the buffer from the values —
+`UniformArray.valuesOnly`, a `UniformValue` over the raw `Arr` whose row count
+is `rowsFor(length, lanes)` rather than a capacity in the type. That makes the
+array's length the contract there: it must match what the consuming shades
+declare, and a short one fails at draw-time validation. Which is the trade
+`panel.bind` already makes for types — it accepts a `Vec3` for a `Mat4` field
+and fails at runtime — so the array case is now consistent with the door it sits
+in rather than the exception to it. `asUniform[N]` remains the way to fill fewer
+than `N` there. Documented in [gotchas](../../docs/guide/gotchas.md).
 
 Two things that bit during that addition, both worth knowing:
 
-- **`set`'s `Arr` overload wins when `T` is itself an `Arr`**, and then fails its
-  `UniformArray` evidence — the panel path writes through `:=`, whose plain
+- **`set`'s `Arr` overload wins when `T` is itself an `Arr`**, and then fails
+  its `UniformArray` evidence — the panel path writes through `:=`, whose plain
   `(value: T)` alternative still wins on an exact match.
 - **A `summonFrom` type pattern rebinds type variables.**
-  `case elem: UniformValue[t, f]` introduces a *fresh* `t` that shadows the one
-  bound by the enclosing value pattern; it has to be written ``UniformValue[`t`, f]``.
+  `case elem: UniformValue[t, f]` introduces a _fresh_ `t` that shadows the one
+  bound by the enclosing value pattern; it has to be written
+  ``UniformValue[`t`, f]``.
 
 ## Why it does not work today
 
@@ -73,10 +75,11 @@ the call site.
 
 ## Current state
 
-`UniformArrayElem` ([src/graphics/buffers/uniform_array.scala:37-41](../../src/graphics/buffers/uniform_array.scala#L37-L41))
-has instances for exactly five types — `Vec3`, `Vec4`, `Mat2`, `Mat3`, `Mat4`
-— each of which already strides a multiple of 16. `Float` / `Double` / `Vec2`
-are a **compile error at the declaration**, with an `@implicitNotFound` message
+`UniformArrayElem`
+([src/graphics/buffers/uniform_array.scala:37-41](../../src/graphics/buffers/uniform_array.scala#L37-L41))
+has instances for exactly five types — `Vec3`, `Vec4`, `Mat2`, `Mat3`, `Mat4` —
+each of which already strides a multiple of 16. `Float` / `Double` / `Vec2` are
+a **compile error at the declaration**, with an `@implicitNotFound` message
 telling the author to pack into `Vec4`s
 ([uniform_array.scala:26](../../src/graphics/buffers/uniform_array.scala#L26)).
 
@@ -155,8 +158,8 @@ trait UniformArrayElem[T]:
 ```
 
 with instances `Float`/`Double` → 4, `Vec2` → 2, `Vec3`/`Vec4`/`Mat2`/`Mat3`/
-`Mat4` → 1. The `@implicitNotFound` message changes from "pack those into
-Vec4s" to naming what _is_ supported (see _Decisions_ 2 for `Int`).
+`Mat4` → 1. The `@implicitNotFound` message changes from "pack those into Vec4s"
+to naming what _is_ supported (see _Decisions_ 2 for `Int`).
 
 ### 2. `WGSLType` emits the packed declaration
 
@@ -175,8 +178,8 @@ The `lanes == 1` branch is today's behaviour verbatim — `Mat3`'s 48-byte and
 
 `byteSize` is not consumed by the binding path (`fieldByteSizes` serves vertex
 attribute layouts only,
-[shader/layouts.scala:40-51](../../src/graphics/shader/layouts.scala#L40-L51)), but
-it states the declared size and the tests assert it, so it stays correct.
+[shader/layouts.scala:40-51](../../src/graphics/shader/layouts.scala#L40-L51)),
+but it states the declared size and the tests assert it, so it stays correct.
 
 ### 3. `UniformValue.rows` rounds up to a whole row
 
@@ -234,8 +237,8 @@ inline def apply(i: IntExpr)(using acc: ArrayAccess[E]): E
 ```
 
 **Why dispatch on `E` and not on the element type `T`.** `ToExpr`
-([shader/dsl/types.scala:28](../../src/graphics/shader/dsl/types.scala#L28)) is a
-match type, and splitting `UniformArray[Double, n]` off from
+([shader/dsl/types.scala:28](../../src/graphics/shader/dsl/types.scala#L28)) is
+a match type, and splitting `UniformArray[Double, n]` off from
 `UniformArray[Vec4, n]` there needs the element types to be _provably disjoint_
 — the same wall that made `UniformArray` a nominal class in the first place
 (`uniform-arrays-plan.md`, _Result_). Implicit search unfolds aliases correctly
@@ -329,10 +332,10 @@ assumed. `asUniform` names itself after the existing `asBinding`
 Row 4 belongs on `set` itself — an overload of the method that already exists,
 not a bespoke operator for one element type. `:=` is today a plain alias
 (`inline def :=(value: T): Unit = set(value)`,
-[buffers/binding.scala:155](../../src/graphics/buffers/binding.scala#L155)), and it
-stays exactly that: an `Arr` goes through `stops.set(arr)`. Giving `:=` the same
-evidence-guarded overload is a one-line follow-on if the alias should stay total
-— but that is a separate call, not something this plan assumes.
+[buffers/binding.scala:155](../../src/graphics/buffers/binding.scala#L155)), and
+it stays exactly that: an `Arr` goes through `stops.set(arr)`. Giving `:=` the
+same evidence-guarded overload is a one-line follow-on if the alias should stay
+total — but that is a separate call, not something this plan assumes.
 
 The capacity stays a **type** at every site, which is what it is: a compile-time
 constant that the schema, the buffer size and the WGSL declaration all agree on.
@@ -371,10 +374,10 @@ Two alternatives were tried and rejected:
   `val cap: Int = 8` silently yields `UniformArray[Vec4, (cap : Int)]`, which
   then fails to match the schema's `UniformArray[Vec4, 8]` somewhere else
   entirely (`ValueOf` resolves for both, so it does not self-correct). That trap
-  is not hypothetical here: the consumers' `val MaxStops: Int = valueOf[MaxStops]`
-  is exactly such a non-literal `Int`, so this form would break today's constant
-  and force it to an `inline val`. All verified; all reasons to prefer the type
-  argument.
+  is not hypothetical here: the consumers'
+  `val MaxStops: Int = valueOf[MaxStops]` is exactly such a non-literal `Int`,
+  so this form would break today's constant and force it to an `inline val`. All
+  verified; all reasons to prefer the type argument.
 - **A capacity-only `p.binding[8](arr)`** — does not work. Scala has no partial
   type application, and the curried-builder workaround collides with the
   existing overload: probing it, `p.binding[8](arr)` resolves to
@@ -386,8 +389,8 @@ Two alternatives were tried and rejected:
 value. But it does not have to be: the capacity is **already in scope at the
 bind site**. `checkFieldTypeImpl`
 ([shader/derive.scala:286-325](../../src/graphics/shader/derive.scala#L286-L325))
-walks the schema by field name and binds `type Expected = UnwrapUniform[head]`
-— which is `UniformArray[Vec4, 8]`. It is used only for an equality check today.
+walks the schema by field name and binds `type Expected = UnwrapUniform[head]` —
+which is `UniformArray[Vec4, 8]`. It is used only for an equality check today.
 
 So: make that walk return an adapted value as well as check it. **This was
 spiked end to end and works** — the code below is the spiked shape, not a
@@ -422,12 +425,12 @@ then adapts first and checks the adapted type, so its existing
 What the spike established, against a schema **alias** (`type Uniforms = (…)`,
 the case that defeats match types), each proved by ascription at the call site:
 
-| case                                     | result                                |
-| ---------------------------------------- | ------------------------------------- |
-| `Arr[Vec4]` → `UniformArray[Vec4, 8]` field | wrapped; `UniformValue` then resolves |
-| already-wrapped `UniformArray[Vec4, 8]`  | passes through untouched              |
+| case                                          | result                                                |
+| --------------------------------------------- | ----------------------------------------------------- |
+| `Arr[Vec4]` → `UniformArray[Vec4, 8]` field   | wrapped; `UniformValue` then resolves                 |
+| already-wrapped `UniformArray[Vec4, 8]`       | passes through untouched                              |
 | `Arr[Double]` → `UniformArray[Vec4, 8]` field | falls through **as `Arr[Double]`** — not cast-wrapped |
-| `Double` → a `count: Double` field       | untouched; resolves as today          |
+| `Double` → a `count: Double` field            | untouched; resolves as today                          |
 
 Two constraints the implementation must keep:
 
@@ -439,10 +442,10 @@ Two constraints the implementation must keep:
   [derive.scala:234-255](../../src/graphics/shader/derive.scala#L234-L255); the
   adapting walk is its value-carrying sibling.)
 - **The `V <:< Arr[t]` guard is what makes it safe, and adapt still runs before
-  the check.** Without the guard the wrap is an unchecked cast: `"stops" := Arr(1.0)`
-  against a `Vec4` array would compile and write garbage. With it, a mismatched
-  `Arr` falls through the identity case and hits the existing
-  "binding type mismatch" error — verified, row 3 above.
+  the check.** Without the guard the wrap is an unchecked cast:
+  `"stops" := Arr(1.0)` against a `Vec4` array would compile and write garbage.
+  With it, a mismatched `Arr` falls through the identity case and hits the
+  existing "binding type mismatch" error — verified, row 3 above.
 
 End state: every uniform field takes its natural CPU value, and the capacity is
 stated once, where it is declared.
@@ -466,8 +469,8 @@ stated once, where it is declared.
    the existing `"stops[2]"` / `"stops[i]"` tests
    ([test/graphics/UniformArray.test.scala:75-85](../../test/graphics/UniformArray.test.scala#L75-L85))
    keep passing unchanged. **Along the way: `%` for `IntExpr`** — both the
-   `IntExpr` and the `Int`-literal form, in the same overload block as
-   `+ - * /` ([math/gpu/int_expr.scala:50-68](../../src/graphics/math/gpu/int_expr.scala#L50-L68))
+   `IntExpr` and the `Int`-literal form, in the same overload block as `+ - * /`
+   ([math/gpu/int_expr.scala:50-68](../../src/graphics/math/gpu/int_expr.scala#L50-L68))
    for the reason its comment gives, plus the matching pair on `UIntExpr`. The
    accessor emits its own WGSL and does not need it; it is simply the operator
    this work makes conspicuous by its absence.
@@ -476,10 +479,10 @@ stated once, where it is declared.
    controls, and a still-unsupported element type takes over as the negative
    (`Int`, which has no `UniformValue`).
 4. **Docs.** The element-type table in
-   [documents/done/uniform-arrays-plan.md:279-297](uniform-arrays-plan.md)
-   is superseded — leave the done doc alone and state the current rule in
-   [docs/guide/shader-dsl-guide.md](../../docs/guide/shader-dsl-guide.md), with the
-   lane table and the "`N` counts elements" sentence. Update the
+   [documents/done/uniform-arrays-plan.md:279-297](uniform-arrays-plan.md) is
+   superseded — leave the done doc alone and state the current rule in
+   [docs/guide/shader-dsl-guide.md](../../docs/guide/shader-dsl-guide.md), with
+   the lane table and the "`N` counts elements" sentence. Update the
    `@implicitNotFound` message. A gotcha entry is only worth it if the index
    duplication above ever bites.
 5. **`asUniform`** — **depends on nothing, and can land first.** The
@@ -495,25 +498,25 @@ stated once, where it is declared.
    `p.binding(uniformArrayValue)` still resolve; the overload does not apply to
    a non-array binding; a `typeChecks` negative for an `Arr` of the wrong
    element type.
-7. **Raw `Arr` at `.bind`** — **spiked; no longer gated.** Add the adapting
-   walk beside `derive`'s existing `uniformFieldType`, with the `V <:< Arr[t]`
-   guard, and route `processEntry`'s raw-value branch through it (adapt, then
-   check the adapted type). Tests: `"stops" := Arr(…)` against a `UniformArray`
-   field binds and writes the same bytes as the wrapped form; an already-wrapped
+7. **Raw `Arr` at `.bind`** — **spiked; no longer gated.** Add the adapting walk
+   beside `derive`'s existing `uniformFieldType`, with the `V <:< Arr[t]` guard,
+   and route `processEntry`'s raw-value branch through it (adapt, then check the
+   adapted type). Tests: `"stops" := Arr(…)` against a `UniformArray` field
+   binds and writes the same bytes as the wrapped form; an already-wrapped
    `UniformArray` value still binds unchanged; a `BufferBinding` value still
    binds unchanged; `typeChecks` negatives — an `Arr` of the wrong element type,
-   and an `Arr` against a non-array field — still fail with the
-   binding-mismatch error, not a cast failure. The one thing the spike did not
-   cover is expansion cost: `processEntry` is `inline` and expands at every
-   `.bind` call site, so compare a full `examples:build` before and after for
-   compile time and bundle size, and keep the walk's per-field work to the
-   `constValue[name]` comparison it already does.
+   and an `Arr` against a non-array field — still fail with the binding-mismatch
+   error, not a cast failure. The one thing the spike did not cover is expansion
+   cost: `processEntry` is `inline` and expands at every `.bind` call site, so
+   compare a full `examples:build` before and after for compile time and bundle
+   size, and keep the walk's per-field work to the `constValue[name]` comparison
+   it already does.
 8. **Consumers.** `examples/uniform_array_gradient` binds `curves` as
    `UniformArray[Double, MaxStops]` (`Arr[Double]`, read as `curves(i - 1)`),
-   which deletes the `Vec4(x, 0, 0, 0)` boxing and three quarters of that
-   buffer — and, with 5 to 7, the `UniformArray[…](…)` wrapper at both bind
-   sites with it. The consumer sketch `sketches/textures/stepped-gradient` is
-   the acceptance case, ported after the library lands.
+   which deletes the `Vec4(x, 0, 0, 0)` boxing and three quarters of that buffer
+   — and, with 5 to 7, the `UniformArray[…](…)` wrapper at both bind sites with
+   it. The consumer sketch `sketches/textures/stepped-gradient` is the
+   acceptance case, ported after the library lands.
 
 ## Decisions
 
@@ -521,7 +524,8 @@ Nothing here is open; each is recorded so it does not come back as a question.
 
 1. **`Vec3` stays lanes = 1 — padded, exactly as a `Vec3` uniform already is.**
    A uniform `Vec3` is written through `Vec4Buffer` and read as `vec3<f32>`
-   today ([buffers/binding.scala:67-75](../../src/graphics/buffers/binding.scala#L67-L75));
+   today
+   ([buffers/binding.scala:67-75](../../src/graphics/buffers/binding.scala#L67-L75));
    a `Vec3` array does the same, one element per 16-byte row, declared
    `array<vec3<f32>, N>` and left to WGSL's own stride padding. Packing 4
    elements into 3 rows was considered and dropped: it would save a quarter of
@@ -542,8 +546,8 @@ Nothing here is open; each is recorded so it does not come back as a question.
 
 ## Out of Scope
 
-- **Storage buffers**, which would make all of this unnecessary for large
-  arrays — and remain the right answer for anything not bounded by ~16 elements.
+- **Storage buffers**, which would make all of this unnecessary for large arrays
+  — and remain the right answer for anything not bounded by ~16 elements.
   Unchanged from the earlier decision.
 - **Arrays of structs** (`array<Stop, N>`) — needs struct uniforms first.
 - **Per-element upload**, **runtime-resizable capacity** — as in the original

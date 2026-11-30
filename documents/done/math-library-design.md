@@ -207,40 +207,40 @@ All buffer types use Double at the trait level. F32 buffer setters convert via
 CPU traits: `Vec*Base`, `Vec*ImmutableOps`. GPU: `Vec*Expr` extensions in
 `expr.scala` + `local_ops.scala`.
 
-| CPU                    | GPU                    | WGSL Output           | Status              |
-| ---------------------- | ---------------------- | --------------------- | ------------------- |
-| `v + w`                | `v + w`                | `(v + w)`             | ✅ Done             |
-| `v - w`                | `v - w`                | `(v - w)`             | ✅ Done             |
-| `v * w`                | `v * w`                | `(v * w)`             | ✅ Done (component) |
-| `v * s`                | `v * s`                | `(v * s)`             | ✅ Done             |
-| `v / w`                | `v / w`                | `(v / w)`             | ✅ Done (component) |
-| `v / s`                | `v / s`                | `(v / s)`             | ✅ Done             |
-| `-v`                   | `-v`                   | `(-v)`                | ✅ Done             |
-| `v.dot(w)`             | `v.dot(w)`             | `dot(v, w)`           | ✅ Done             |
-| `v.length`             | `v.length`             | `length(v)`           | ✅ Done             |
-| `v.length_squared`     | `v.length_squared`     | `dot(v, v)`           | ✅ Done             |
-| `v.normalize`          | `v.normalize`          | `normalize(v)`        | ✅ Done             |
-| `v.abs`                | `v.abs`                | `abs(v)`              | ✅ Done             |
-| `v.floor`              | `v.floor`              | `floor(v)`            | ✅ Done             |
-| `v.ceil`               | `v.ceil`               | `ceil(v)`             | ✅ Done             |
-| `v.fract`              | `v.fract`              | `fract(v)`            | ✅ Done             |
-| `v.trunc`              | `v.trunc`              | `trunc(v)`            | ✅ Done             |
-| `v.exp2`               | `v.exp2`               | `exp2(v)`             | ✅ Done             |
-| `v.inverseSqrt`        | `v.inverseSqrt`        | `inverseSqrt(v)`      | ✅ Done             |
-| `v.pow(e)`             | `v.pow(e)`             | `pow(v, e)`           | ✅ Done (vec/scalar)|
-| `v.sin`                | `v.sin`                | `sin(v)`              | ✅ Done             |
-| `v.cos`                | `v.cos`                | `cos(v)`              | ✅ Done             |
-| `v.clamp(lo, hi)`      | `v.clamp(lo, hi)`      | `clamp(v, lo, hi)`    | ✅ Done             |
-| `v.clamp01`            | `v.clamp01`            | `saturate(v)`         | ✅ Done             |
-| `v.min(w)`             | `v.min(w)`             | `min(v, w)`           | ✅ Done             |
-| `v.max(w)`             | `v.max(w)`             | `max(v, w)`           | ✅ Done             |
-| `v.mix(w, t)`          | `v.mix(w, t)`          | `mix(v, w, t)`        | ✅ Done             |
-| `v.step(edge)`         | `v.step(edge)`         | `step(edge, v)`       | ✅ Done             |
-| `v.smoothstep(lo, hi)` | `v.smoothstep(lo, hi)` | `smoothstep(lo,hi,v)` | ✅ Done             |
-| `v.fma(w, c)`          | `v.fma(w, c)`          | `fma(v, w, c)`        | ✅ Done             |
-| `v.distance(w)`        | `v.distance(w)`        | `distance(v, w)`      | ✅ Done             |
-| `v.reflect(n)`         | `v.reflect(n)`         | `reflect(v, n)`       | ✅ Done             |
-| `v.refract(n, eta)`    | `v.refract(n, eta)`    | `refract(v, n, eta)`  | ✅ Done             |
+| CPU                    | GPU                    | WGSL Output           | Status               |
+| ---------------------- | ---------------------- | --------------------- | -------------------- |
+| `v + w`                | `v + w`                | `(v + w)`             | ✅ Done              |
+| `v - w`                | `v - w`                | `(v - w)`             | ✅ Done              |
+| `v * w`                | `v * w`                | `(v * w)`             | ✅ Done (component)  |
+| `v * s`                | `v * s`                | `(v * s)`             | ✅ Done              |
+| `v / w`                | `v / w`                | `(v / w)`             | ✅ Done (component)  |
+| `v / s`                | `v / s`                | `(v / s)`             | ✅ Done              |
+| `-v`                   | `-v`                   | `(-v)`                | ✅ Done              |
+| `v.dot(w)`             | `v.dot(w)`             | `dot(v, w)`           | ✅ Done              |
+| `v.length`             | `v.length`             | `length(v)`           | ✅ Done              |
+| `v.length_squared`     | `v.length_squared`     | `dot(v, v)`           | ✅ Done              |
+| `v.normalize`          | `v.normalize`          | `normalize(v)`        | ✅ Done              |
+| `v.abs`                | `v.abs`                | `abs(v)`              | ✅ Done              |
+| `v.floor`              | `v.floor`              | `floor(v)`            | ✅ Done              |
+| `v.ceil`               | `v.ceil`               | `ceil(v)`             | ✅ Done              |
+| `v.fract`              | `v.fract`              | `fract(v)`            | ✅ Done              |
+| `v.trunc`              | `v.trunc`              | `trunc(v)`            | ✅ Done              |
+| `v.exp2`               | `v.exp2`               | `exp2(v)`             | ✅ Done              |
+| `v.inverseSqrt`        | `v.inverseSqrt`        | `inverseSqrt(v)`      | ✅ Done              |
+| `v.pow(e)`             | `v.pow(e)`             | `pow(v, e)`           | ✅ Done (vec/scalar) |
+| `v.sin`                | `v.sin`                | `sin(v)`              | ✅ Done              |
+| `v.cos`                | `v.cos`                | `cos(v)`              | ✅ Done              |
+| `v.clamp(lo, hi)`      | `v.clamp(lo, hi)`      | `clamp(v, lo, hi)`    | ✅ Done              |
+| `v.clamp01`            | `v.clamp01`            | `saturate(v)`         | ✅ Done              |
+| `v.min(w)`             | `v.min(w)`             | `min(v, w)`           | ✅ Done              |
+| `v.max(w)`             | `v.max(w)`             | `max(v, w)`           | ✅ Done              |
+| `v.mix(w, t)`          | `v.mix(w, t)`          | `mix(v, w, t)`        | ✅ Done              |
+| `v.step(edge)`         | `v.step(edge)`         | `step(edge, v)`       | ✅ Done              |
+| `v.smoothstep(lo, hi)` | `v.smoothstep(lo, hi)` | `smoothstep(lo,hi,v)` | ✅ Done              |
+| `v.fma(w, c)`          | `v.fma(w, c)`          | `fma(v, w, c)`        | ✅ Done              |
+| `v.distance(w)`        | `v.distance(w)`        | `distance(v, w)`      | ✅ Done              |
+| `v.reflect(n)`         | `v.reflect(n)`         | `reflect(v, n)`       | ✅ Done              |
+| `v.refract(n, eta)`    | `v.refract(n, eta)`    | `refract(v, n, eta)`  | ✅ Done              |
 
 ### 4.2 Vec3-Only Operations
 

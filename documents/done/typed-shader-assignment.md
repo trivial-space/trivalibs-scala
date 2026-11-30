@@ -1,7 +1,7 @@
 # Typed shader assignment
 
-Make `:=` on shader locals and outputs type-directed, so a mismatched
-assignment is a Scala compile error instead of a WGSL one.
+Make `:=` on shader locals and outputs type-directed, so a mismatched assignment
+is a Scala compile error instead of a WGSL one.
 
 ## Status: Implemented (2026-09-19)
 
@@ -20,7 +20,8 @@ deviations, all recorded below:
 
 Landed in:
 
-- [`math/gpu/expr.scala:51`](../../src/graphics/math/gpu/expr.scala#L51) — `Lift`
+- [`math/gpu/expr.scala:51`](../../src/graphics/math/gpu/expr.scala#L51) —
+  `Lift`
 - [`expr.scala:61`](../../src/graphics/math/gpu/expr.scala#L61),
   [`:74`](../../src/graphics/math/gpu/expr.scala#L74),
   [`:121`](../../src/graphics/math/gpu/expr.scala#L121) — `LetExpr[T]` /
@@ -35,8 +36,8 @@ Landed in:
 
 ## The problem
 
-`:=` was defined on the untyped classes `LetExpr` / `VarExpr` / `ConstExpr`.
-Its signature was `:=(value: Expr)` plus a fixed set of CPU-literal overloads.
+`:=` was defined on the untyped classes `LetExpr` / `VarExpr` / `ConstExpr`. Its
+signature was `:=(value: Expr)` plus a fixed set of CPU-literal overloads.
 Nothing connected the receiver's element type to the right-hand side, so all of
 this compiled and emitted invalid WGSL:
 
@@ -47,9 +48,9 @@ letFloat := someVec3Expr  // let t = v;
 ctx.out.color := 0.5      // out.color = 0.5;    — AssignTarget was untyped too
 ```
 
-The first line is the one that cost real debugging time. `:=(value: Int)`
-routed through `Conversion[Int, FloatExpr]`, declaring an f32 local behind a
-statically-`IntExpr` name. Every *later* use type-checked — `stops(seg)` wants
+The first line is the one that cost real debugging time. `:=(value: Int)` routed
+through `Conversion[Int, FloatExpr]`, declaring an f32 local behind a
+statically-`IntExpr` name. Every _later_ use type-checked — `stops(seg)` wants
 an `IntExpr` and `seg` is one — so the Scala types stayed green while the
 emitted WGSL was inconsistent. The browser reported the first conflict:
 
@@ -61,9 +62,9 @@ emitted WGSL was inconsistent. The browser reported the first conflict:
 which blames the loop body, not the declaration that fixed the type.
 
 Everything downstream of the declaration was already precisely typed:
-`ArrayExpr.apply(i: IntExpr)`, `WgslFn` calls returning `ToExpr[R]`,
-`ctx.in.*` via `Fields`. One untyped assignment poisoned an otherwise sound
-chain — which is why the fix was narrow.
+`ArrayExpr.apply(i: IntExpr)`, `WgslFn` calls returning `ToExpr[R]`, `ctx.in.*`
+via `Fields`. One untyped assignment poisoned an otherwise sound chain — which
+is why the fix was narrow.
 
 ## Design
 
@@ -86,7 +87,7 @@ Each `Let*` / `Var*` / `Const*` opaque type names its element type:
 opaque type VarInt <: IntExpr & VarExpr[IntExpr] = VarExpr[IntExpr]
 ```
 
-`Lift` instances live in the *element type's* companion (`object IntExpr`,
+`Lift` instances live in the _element type's_ companion (`object IntExpr`,
 `object FloatExpr`, …). Inside `object Expr` all opaque types are transparent,
 so instances sharing one owner would collide; in separate companions they don't,
 and at a use site — where the types are distinct again — implicit search reaches
@@ -98,15 +99,15 @@ The first alternative takes `T` directly: no implicit, no allocation, and it
 accepts subtypes (`LetFloat` into a `FloatExpr` slot) by ordinary conformance.
 That covers nearly every call site and erases to what `:=` compiled to before.
 It is also why no identity `Lift` instance is needed — the generic alternative
-is only reached when the argument is *not* already a `T`.
+is only reached when the argument is _not_ already a `T`.
 
 The second carries CPU values (`Vec3`, `Double`, `Int`) for which no
 `Conversion` exists or should exist — `cpu_interop.scala` deliberately refuses
 `Conversion[Vec3, Vec3Expr]` because it makes every GPU extension applicable to
 CPU values. `Lift` gives assignment the crossing without opening that door.
 
-An overload set blocks implicit conversions, which is what the old
-`:=(Double)` / `:=(Int)` overloads existed to work around. `Lift` subsumes them:
+An overload set blocks implicit conversions, which is what the old `:=(Double)`
+/ `:=(Int)` overloads existed to work around. `Lift` subsumes them:
 `Lift[Double, FloatExpr]`, `Lift[Int, FloatExpr]`, `Lift[Int, IntExpr]`, and the
 vector / matrix / bool / uint cases.
 
@@ -143,9 +144,9 @@ them places that named the previously-unparameterized types directly:
 - **Direct construction** of `AssignTarget(…)` / `new LetExpr(…)` in
   `ShaderDsl.test.scala` and `CpuVecInterop.test.scala`.
 
-Separately, assigning a bare `Expr.raw(…)` into a typed local is an error. A
-few test sites did this; they moved to the typed constructor (`Vec3Expr(…)`),
-which emits identical WGSL.
+Separately, assigning a bare `Expr.raw(…)` into a typed local is an error. A few
+test sites did this; they moved to the typed constructor (`Vec3Expr(…)`), which
+emits identical WGSL.
 
 One test encoded the old behavior and was rewritten rather than repaired:
 `CpuVecInterop` asserted that a single output slot accepted a `Vec4`, a `Double`
@@ -160,7 +161,7 @@ correctly-typed slots.
   type behind a correctly-typed name — the failure mode that made the original
   bug expensive. A mismatch fails in WGSL at the line as written.
 - They are legitimately mixed-type. WGSL broadcasts a scalar across `+ - * /`
-  for vectors (`vec3 *= f32`), and across `* /` but *not* `+ -` for matrices.
+  for vectors (`vec3 *= f32`), and across `* /` but _not_ `+ -` for matrices.
 
 Typing them therefore needs per-operator operand rules — an `Operand[Op, C, T]`
 shaped type class rather than `Lift`, where `Op` is a phantom tag distinguishing

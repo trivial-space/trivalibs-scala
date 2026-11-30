@@ -115,6 +115,7 @@ brighten(ctx.bindings.color, 0.8)                // Float literal → FloatExpr
 ```
 
 The `apply` extension method:
+
 1. Accepts arguments typed via `ToExpr[Ni]` for each parameter type `Ni`
 2. Returns `ToExpr[R]` — the correct expression type
 3. Emits the WGSL call expression: `fn_name(arg0, arg1, ...)`
@@ -391,16 +392,16 @@ The raw-string overload gains `helperFns: String = ""` and passes it to
 
 ## 4. Key Design Decisions
 
-| Decision | Rationale |
-|---|---|
-| Named tuple `P` for parameters | Names drive both WGSL parameter names and DSL accessor field names |
-| `apply` extension → `fn(args)` syntax | Extension `apply` enables natural function-call syntax; more idiomatic than `.call(...)` |
-| Per-arity `apply` extensions (1–8) | Named tuple alias reduction is unreliable in variadic match types; arity overloads work reliably |
-| Manual registration order | Auto-dependency would add runtime allocation per function; WGSL users already understand declaration order |
-| `helperFns: String = ""` in ShaderDef | Backwards-compatible; helper functions must be top-level, not inside a function body |
-| User-supplied WGSL name | No magic — functions defined at top level are reused across programs; explicit names are readable in WGSL output |
-| `WgslFnData extends js.Object` | Zero boxing; field names preserved in JS output; established pattern in this codebase |
-| `TypedExprAccessor("")` for DSL body | Empty prefix → bare parameter names in WGSL, reuses existing accessor machinery |
+| Decision                              | Rationale                                                                                                        |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Named tuple `P` for parameters        | Names drive both WGSL parameter names and DSL accessor field names                                               |
+| `apply` extension → `fn(args)` syntax | Extension `apply` enables natural function-call syntax; more idiomatic than `.call(...)`                         |
+| Per-arity `apply` extensions (1–8)    | Named tuple alias reduction is unreliable in variadic match types; arity overloads work reliably                 |
+| Manual registration order             | Auto-dependency would add runtime allocation per function; WGSL users already understand declaration order       |
+| `helperFns: String = ""` in ShaderDef | Backwards-compatible; helper functions must be top-level, not inside a function body                             |
+| User-supplied WGSL name               | No magic — functions defined at top level are reused across programs; explicit names are readable in WGSL output |
+| `WgslFnData extends js.Object`        | Zero boxing; field names preserved in JS output; established pattern in this codebase                            |
+| `TypedExprAccessor("")` for DSL body  | Empty prefix → bare parameter names in WGSL, reuses existing accessor machinery                                  |
 
 ---
 
@@ -413,6 +414,7 @@ src/gpu/shader/dsl/fn.scala
 ```
 
 Contains:
+
 - `class WgslFnData(val name: String, val src: String) extends js.Object`
 - `opaque type WgslFn[P, R] = WgslFnData`
 - `object WgslFn` with `raw`, `dsl`, private helpers
@@ -422,11 +424,11 @@ Contains:
 
 ### Modified Files
 
-| File | Change |
-|---|---|
-| `src/gpu/shader/dsl/program.scala` | Add `fnSrcs: Arr[String]`, `fnNames: Dict[Boolean]`, `fn[P,R]` method, `helperFnsStr` accessor |
-| `src/gpu/shader/shader.scala` | Add `helperFns: String = ""` to `ShaderDef` and `Shader.apply`; thread into `buildWGSL` |
-| `src/gpu/painter/painter.scala` | Update DSL `shade` overload to forward `program.helperFnsStr`; add `helperFns` param to raw-string overload |
+| File                               | Change                                                                                                      |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `src/gpu/shader/dsl/program.scala` | Add `fnSrcs: Arr[String]`, `fnNames: Dict[Boolean]`, `fn[P,R]` method, `helperFnsStr` accessor              |
+| `src/gpu/shader/shader.scala`      | Add `helperFns: String = ""` to `ShaderDef` and `Shader.apply`; thread into `buildWGSL`                     |
+| `src/gpu/painter/painter.scala`    | Update DSL `shade` overload to forward `program.helperFnsStr`; add `helperFns` param to raw-string overload |
 
 ---
 
@@ -464,5 +466,5 @@ Contains:
    should follow the same pattern or reuse shared helpers from `derive.scala`.
 
 3. **`wgslReturnType[R]` for void**: When `R = Unit`, the function should emit
-   `-> void`. WGSL requires explicit `-> void` for void functions — confirm
-   this is correct WGSL syntax.
+   `-> void`. WGSL requires explicit `-> void` for void functions — confirm this
+   is correct WGSL syntax.

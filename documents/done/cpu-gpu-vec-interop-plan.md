@@ -1,8 +1,9 @@
 # CPU `Vec*` ↔ GPU `Vec*Expr` interop overloads
 
 Status: **complete** for everything planned — Stages 0, 1, 3, 4, 4b and 5 done.
-Stage 2 cancelled (see finding 7); Stage 6 (tuple mirrors) deferred as a standing
-idea. Move this file to `documents/done/` if Stage 6 is dropped for good.
+Stage 2 cancelled (see finding 7); Stage 6 (tuple mirrors) deferred as a
+standing idea. Move this file to `documents/done/` if Stage 6 is dropped for
+good.
 
 Successor to
 [`done/vec-tuple-expr-interop-plan.md`](done/vec-tuple-expr-interop-plan.md),
@@ -46,21 +47,22 @@ valid stopping point.
 
 Roughly 220 overloads, all one-line delegates through `.toExpr`, across:
 
-| Position | Works now |
-| --- | --- |
-| Arithmetic | `v3e + - * / cpuVec3`, `floatExpr * cpuVec3` |
-| Named binary | `dot distance min max pow step reflect refract cross` with a CPU `Vec` |
-| Blend | `mix` / `lerp` over the full CPU/GPU grid of both params; `smoothstep` over matching edge kinds |
-| Comparison | `< <= > >=` with a CPU `Vec`, a `FloatExpr`, or a `Double` |
-| Assignment | `col := cpuVec`, `ctx.out.color := cpuVec`, `col += cpuVec`, and the `Double`/`Int` forms |
-| Matrix | `matExpr * cpuVec`, `matExpr * cpuMat` |
+| Position     | Works now                                                                                       |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| Arithmetic   | `v3e + - * / cpuVec3`, `floatExpr * cpuVec3`                                                    |
+| Named binary | `dot distance min max pow step reflect refract cross` with a CPU `Vec`                          |
+| Blend        | `mix` / `lerp` over the full CPU/GPU grid of both params; `smoothstep` over matching edge kinds |
+| Comparison   | `< <= > >=` with a CPU `Vec`, a `FloatExpr`, or a `Double`                                      |
+| Assignment   | `col := cpuVec`, `ctx.out.color := cpuVec`, `col += cpuVec`, and the `Double`/`Int` forms       |
+| Matrix       | `matExpr * cpuVec`, `matExpr * cpuMat`                                                          |
 
 Plus four pre-existing bugs closed: `v.step(0.5)` and `v.mix(b, 0.5)` did not
 compile (already-overloaded, so the conversion could not fire), and `min`/`max`
 had no scalar form at all.
 
-**Still explicit, by design:** the CPU value as *receiver* — `vec3(WallTint) * x`,
-not `WallTint * x`. See finding (7); this is now a tested invariant.
+**Still explicit, by design:** the CPU value as _receiver_ —
+`vec3(WallTint) * x`, not `WallTint * x`. See finding (7); this is now a tested
+invariant.
 
 ## Key findings
 
@@ -335,6 +337,7 @@ Each ends at a green `bun run check` + `bun run test`.
       only has `Vec4Base[Vec4]` — i.e. `Vec4BaseG[Double, Vec4]`. Different
       `Num` parameter, so no evidence. Hence the explicit overloads. Tests pin
       that the generic and `MatNExpr` forms still resolve alongside them.
+
 - **Stage 6 — tuple mirrors (~170).** **Deferred, not cancelled** — a standing
   idea to pick up if and when a call site actually wants it. Would mirror Stages
   1-5 with `Vec2Tuple`/`Vec3Tuple`/`Vec4Tuple`; see finding (5) for why the

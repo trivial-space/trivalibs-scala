@@ -1,2 +1,2 @@
-import { main } from "../out/deferred.js";
-main();
+import { main } from '../out/deferred.js'
+main()

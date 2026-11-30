@@ -24,16 +24,21 @@ mkdirSync(outDir, { recursive: true })
 
 const out: PixelFrames = { width, height, format: 'rgba8unorm', frames: [] }
 const preview: PixelImage = {
-  width: 128,
-  height: 72,
-  format: 'rgba8unorm',
-  data: new Uint8Array(128 * 72 * 4),
+	width: 128,
+	height: 72,
+	format: 'rgba8unorm',
+	data: new Uint8Array(128 * 72 * 4),
 }
 await render(create([]), out, preview, fps, frameCount)
 
 const frames = out.frames as Uint8Array[]
 await encodeVideo(frames, width, height, fps, `${outDir}/sequence.mp4`)
 await encodeVideo(frames, width, height, fps, `${outDir}/sequence.gif`)
-writeFileSync(`${outDir}/preview.png`, encodePng(preview.width, preview.height, preview.data, 8))
+writeFileSync(
+	`${outDir}/preview.png`,
+	encodePng(preview.width, preview.height, preview.data, 8),
+)
 
-console.log(`wrote ${frames.length} frames to ${outDir}/sequence.mp4 and sequence.gif, and preview.png`)
+console.log(
+	`wrote ${frames.length} frames to ${outDir}/sequence.mp4 and sequence.gif, and preview.png`,
+)
