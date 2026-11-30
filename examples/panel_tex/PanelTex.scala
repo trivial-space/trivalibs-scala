@@ -13,6 +13,7 @@ import trivalibs.graphics.shader.{*, given}
 import trivalibs.utils.animation.animate
 import trivalibs.utils.js.*
 import trivalibs.utils.numbers.NumExt.given
+import trivalibs.utils.numbers.Pi
 
 import scala.scalajs.js
 import scala.scalajs.js.annotation.*
@@ -172,14 +173,14 @@ def main(): Unit =
 
     // Camera for the colored 3D shapes inside the intermediate panels (square)
     val shapeCam = PerspectiveCamera(
-      fov = math.Pi / 3.0,
+      fov = Pi / 3.0,
       pos = Vec3(0.0, 1, 2.6),
       rotV = -0.3,
     )
 
     // Camera for the canvas (sees both floating textured quads side by side)
     val canvasCam = PerspectiveCamera(
-      fov = math.Pi / 3.5,
+      fov = Pi / 3.5,
       pos = Vec3(0.0, 0.3, 2.8),
       rotV = -0.08,
     )
@@ -195,7 +196,7 @@ def main(): Unit =
 
     // Canvas textured quads: overlapping at center, perpendicular to each other
     val leftTransform = Transform.identity
-    val rightTransform = Transform.fromRotationY(math.Pi * 0.5)
+    val rightTransform = Transform.fromRotationY(Pi * 0.5)
 
     // -----------------------------------------------------------------------
     // Animation
@@ -225,7 +226,7 @@ def main(): Unit =
 
       // Canvas quads: slower rotation, opposite phases
       leftTransform.rotation.setFromRotationY(t * 0.38)
-      rightTransform.rotation.setFromRotationY(-(t * 0.42) - math.Pi * 0.15)
+      rightTransform.rotation.setFromRotationY(-(t * 0.42) - Pi * 0.15)
 
       val shapePV = shapeCam.viewProjMat
       val canvasPV = canvasCam.viewProjMat

@@ -44,11 +44,11 @@ def main(): Unit =
           else s"hsl(${i * 30}, 70%, 55%)"
         ctx.beginPath()
         ctx.arc(
-          center + 150 * math.cos(i * math.Pi / 6),
-          center + 150 * math.sin(i * math.Pi / 6),
+          center + 150 * (i * Pi / 6).cos,
+          center + 150 * (i * Pi / 6).sin,
           70,
           0,
-          2 * math.Pi,
+          2 * Pi,
         )
         ctx.fill()
       ctx.fillStyle = "#f1faee"
@@ -165,10 +165,10 @@ def main(): Unit =
       mode = (mode + 1) % modes.length
       status.textContent = s"${labels(mode)} — click to cycle"
 
-    var proj = Mat4.perspective(math.Pi / 3.0, 1.0, 0.1, 50.0)
+    var proj = Mat4.perspective(Pi / 3.0, 1.0, 0.1, 50.0)
     val view = Mat4.lookAt(0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
     p.onResize: (w, h) =>
-      proj = Mat4.perspective(math.Pi / 3.0, w / h, 0.1, 50.0)
+      proj = Mat4.perspective(Pi / 3.0, w / h, 0.1, 50.0)
 
     var t = 0.0
 
@@ -178,7 +178,7 @@ def main(): Unit =
       time := t
 
       mvpA := proj * view * Mat4.fromRotationY(t * 0.7)
-      mvpB := proj * view * Mat4.fromRotationY(t * 0.7 + math.Pi / 2)
+      mvpB := proj * view * Mat4.fromRotationY(t * 0.7 + Pi / 2)
 
       val rgb = Vec3(t * 0.1, 0.6, 0.35).hsv2rgb
       blended.set(clearColor = Vec4(rgb.x, rgb.y, rgb.z, 1.0))

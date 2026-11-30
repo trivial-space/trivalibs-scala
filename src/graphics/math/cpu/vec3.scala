@@ -27,8 +27,7 @@ object Vec3Buffer:
       inline def y_=(value: Double) = v.setAt(1)(value.toFloat)
       inline def z_=(value: Double) = v.setAt(2)(value.toFloat)
 
-  given vec3MutableOpsBuffer: Vec3MutableOps[StructRef[Vec3Buffer]] =
-    new Vec3MutableOps[StructRef[Vec3Buffer]] {}
+  given vec3MutableOpsBuffer: Vec3MutableOps[StructRef[Vec3Buffer]]()
 
 type Vec3dBuffer = (F64, F64, F64)
 
@@ -42,8 +41,7 @@ object Vec3dBuffer:
       inline def y_=(value: Double) = v.setAt(1)(value)
       inline def z_=(value: Double) = v.setAt(2)(value)
 
-  given vec3MutableOpsDBuffer: Vec3MutableOps[StructRef[Vec3dBuffer]] =
-    new Vec3MutableOps[StructRef[Vec3dBuffer]] {}
+  given vec3MutableOpsDBuffer: Vec3MutableOps[StructRef[Vec3dBuffer]]()
 
 // ===== Tuple and class types =====
 
@@ -51,7 +49,7 @@ type Vec3Tuple = (Double, Double, Double)
 
 object Vec3Tuple extends Vec3ImmutableOps[Vec3Tuple]:
   inline def create(x: Double, y: Double, z: Double) = (x, y, z)
-  given Vec3ImmutableOps[Vec3Tuple] = Vec3Tuple
+  inline given Vec3ImmutableOps[Vec3Tuple] = Vec3Tuple
   val zero: Vec3Tuple = (0.0, 0.0, 0.0)
   val X: Vec3Tuple = (1.0, 0.0, 0.0)
   val Y: Vec3Tuple = (0.0, 1.0, 0.0)
@@ -69,11 +67,11 @@ object Vec3Tuple extends Vec3ImmutableOps[Vec3Tuple]:
   * Companion has `zero`, `one`, `X`/`Y`/`Z`. Two sibling representations exist:
   * [[Vec3Tuple]] (immutable) and [[Vec3Buffer]] (GPU).
   */
-class Vec3(var x: Double = 0.0, var y: Double = 0.0, var z: Double = 0.0)
+final class Vec3(var x: Double = 0.0, var y: Double = 0.0, var z: Double = 0.0)
 
 object Vec3 extends Vec3ImmutableOps[Vec3]:
   inline def create(x: Double, y: Double, z: Double) = new Vec3(x, y, z)
-  given Vec3ImmutableOps[Vec3] = Vec3
+  inline given Vec3ImmutableOps[Vec3] = Vec3
 
   /** Concrete, so generic `[T: Lerp]` callers get a module and nothing
     * allocates at any call site. A parameterized instance would put an
@@ -105,7 +103,7 @@ object Vec3 extends Vec3ImmutableOps[Vec3]:
       inline def y_=(value: Double) = v.y = value
       inline def z_=(value: Double) = v.z = value
 
-  given Vec3MutableOps[Vec3] = new Vec3MutableOps[Vec3] {}
+  given Vec3MutableOps[Vec3]()
 
   given Conversion[Vec3, Vec3Tuple] = _.toTuple
   given Conversion[Vec3Tuple, Vec3] = _.toVec3

@@ -20,8 +20,7 @@ object Vec2Buffer:
       inline def x_=(value: Double) = v.setAt(0)(value.toFloat)
       inline def y_=(value: Double) = v.setAt(1)(value.toFloat)
 
-  given vec2MutableOpsBuffer: Vec2MutableOps[StructRef[Vec2Buffer]] =
-    new Vec2MutableOps[StructRef[Vec2Buffer]] {}
+  given vec2MutableOpsBuffer: Vec2MutableOps[StructRef[Vec2Buffer]]()
 
 type Vec2dBuffer = (F64, F64)
 
@@ -33,8 +32,7 @@ object Vec2dBuffer:
       inline def x_=(value: Double) = v.setAt(0)(value)
       inline def y_=(value: Double) = v.setAt(1)(value)
 
-  given vec2MutableOpsDBuffer: Vec2MutableOps[StructRef[Vec2dBuffer]] =
-    new Vec2MutableOps[StructRef[Vec2dBuffer]] {}
+  given vec2MutableOpsDBuffer: Vec2MutableOps[StructRef[Vec2dBuffer]]()
 
 // ===== Tuple and class types =====
 
@@ -42,7 +40,7 @@ type Vec2Tuple = (Double, Double)
 
 object Vec2Tuple extends Vec2ImmutableOps[Vec2Tuple]:
   inline def create(x: Double, y: Double) = (x, y)
-  given Vec2ImmutableOps[Vec2Tuple] = Vec2Tuple
+  inline given Vec2ImmutableOps[Vec2Tuple] = Vec2Tuple
   val zero: Vec2Tuple = (0.0, 0.0)
   val X: Vec2Tuple = (1.0, 0.0)
   val Y: Vec2Tuple = (0.0, 1.0)
@@ -56,11 +54,11 @@ object Vec2Tuple extends Vec2ImmutableOps[Vec2Tuple]:
   * `.mix`, in-place variants, swizzles; companion `zero`/`one`/`X`/`Y`.
   * Siblings: `Vec2Tuple` (immutable), `Vec2Buffer` (GPU).
   */
-class Vec2(var x: Double = 0.0, var y: Double = 0.0)
+final class Vec2(var x: Double = 0.0, var y: Double = 0.0)
 
 object Vec2 extends Vec2ImmutableOps[Vec2]:
   inline def create(x: Double, y: Double) = new Vec2(x, y)
-  given Vec2ImmutableOps[Vec2] = Vec2
+  inline given Vec2ImmutableOps[Vec2] = Vec2
 
   /** Concrete, so generic `[T: Lerp]` callers get a module and nothing
     * allocates at any call site. A parameterized instance would put an
@@ -88,7 +86,7 @@ object Vec2 extends Vec2ImmutableOps[Vec2]:
       inline def x_=(value: Double) = v.x = value
       inline def y_=(value: Double) = v.y = value
 
-  given Vec2MutableOps[Vec2] = new Vec2MutableOps[Vec2] {}
+  given Vec2MutableOps[Vec2]()
 
   given Conversion[Vec2, Vec2Tuple] = _.toTuple
   given Conversion[Vec2Tuple, Vec2] = _.toVec2

@@ -192,7 +192,7 @@ trait QuatMutableOps[Q]:
   * `.toMat4`. Note: WGSL has no quaternion type — upload a rotation
   * `Mat3`/`Mat4` to shaders. Siblings `QuatTuple`/`QuatBuffer`.
   */
-class Quat(
+final class Quat(
     var x: Double = 0.0,
     var y: Double = 0.0,
     var z: Double = 0.0,
@@ -277,7 +277,7 @@ object Quat:
     inline def create(x: Double, y: Double, z: Double, w: Double) =
       Quat(x, y, z, w)
 
-  given QuatMutableOps[Quat] = new QuatMutableOps[Quat] {}
+  given QuatMutableOps[Quat]()
 
   // Operator aliases — pure delegation, no reimplementation
   extension (q: Quat)
@@ -305,5 +305,4 @@ object Quat:
 given QuatImmutableOps[Vec4Tuple]:
   inline def create(x: Double, y: Double, z: Double, w: Double) = (x, y, z, w)
 
-given QuatMutableOps[StructRef[Vec4Buffer]] =
-  new QuatMutableOps[StructRef[Vec4Buffer]] {}
+given QuatMutableOps[StructRef[Vec4Buffer]]()

@@ -52,8 +52,7 @@ object Mat4Buffer:
       inline def m32_=(v: Double) = m.setAt(14)(v.toFloat)
       inline def m33_=(v: Double) = m.setAt(15)(v.toFloat)
 
-  given Mat4MutableOps[StructRef[Mat4Buffer]] =
-    new Mat4MutableOps[StructRef[Mat4Buffer]] {}
+  given Mat4MutableOps[StructRef[Mat4Buffer]]()
 
 // format: off
 type Mat4Tuple = (
@@ -72,7 +71,7 @@ object Mat4Tuple extends Mat4ImmutableOps[Mat4Tuple]:
       m20: Double, m21: Double, m22: Double, m23: Double,
       m30: Double, m31: Double, m32: Double, m33: Double,
   ) = (m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23, m30, m31, m32, m33)
-  given Mat4ImmutableOps[Mat4Tuple] = Mat4Tuple
+  inline given Mat4ImmutableOps[Mat4Tuple] = Mat4Tuple
 // format: on
 
   given Mat4Base[Mat4Tuple]:
@@ -101,7 +100,7 @@ object Mat4Tuple extends Mat4ImmutableOps[Mat4Tuple]:
   * `.fromTranslationRotationScale`, `.perspective`, `.lookAt`. Ops: `*` (matrix
   * or vector), `.inverse`, `.transpose`, `.toMat3`. Stored column-major (WGSL
   * convention); siblings `Mat4Tuple`/`Mat4Buffer`. */
-class Mat4(
+final class Mat4(
     var m00: Double = 1.0, var m01: Double = 0.0, var m02: Double = 0.0, var m03: Double = 0.0,
     var m10: Double = 0.0, var m11: Double = 1.0, var m12: Double = 0.0, var m13: Double = 0.0,
     var m20: Double = 0.0, var m21: Double = 0.0, var m22: Double = 1.0, var m23: Double = 0.0,
@@ -118,7 +117,7 @@ object Mat4 extends Mat4ImmutableOps[Mat4]:
       m30: Double, m31: Double, m32: Double, m33: Double,
   ) = new Mat4(m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23, m30, m31, m32, m33)
 
-  given Mat4ImmutableOps[Mat4] = Mat4
+  inline given Mat4ImmutableOps[Mat4] = Mat4
 
   def fromTranslation(t: Vec3): Mat4 = fromTranslation(t.x, t.y, t.z)
   def fromScale(s: Vec3): Mat4       = fromScale(s.x, s.y, s.z)
@@ -185,4 +184,4 @@ object Mat4 extends Mat4ImmutableOps[Mat4]:
       inline def m32_=(v: Double) = m.m32 = v
       inline def m33_=(v: Double) = m.m33 = v
 
-  given Mat4MutableOps[Mat4] = new Mat4MutableOps[Mat4] {}
+  given Mat4MutableOps[Mat4]()

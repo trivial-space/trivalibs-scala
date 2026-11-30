@@ -19,6 +19,8 @@ bun run examples:inspect # One module per class, for bundle analysis (see "Diagn
 bun run examples:dev     # Bun static dev server for examples
 bun run examples:dist    # Assemble the deployable examples site → dist/
 bun run deploy           # examples:dist + wrangler deploy → trivalibs-examples.trivialspace.net
+bun run check:link [dir] # Link check of a per-class link (default examples/out): stdlib leaks, dispatching ops, …
+bun run bench:math       # CPU math / buffer benchmark (bun and node)
 bun run publish:local    # Publish a Scala artifact to ~/.ivy2/local
 ```
 
@@ -282,6 +284,16 @@ Shader-side and CPU-side helpers are judged by different costs:
   CPU/GPU-shared extension names) from `inline` / `transparent inline` defs with
   compile-time branching, and verify representative call sites in a
   `jsMode full` link.
+- **Math ops traits** (`Vec*ImmutableOps`, `Vec*MutableOps`, `Mat*MutableOps`)
+  are shared by every representation (class, tuple, `StructRef`), so an op
+  compiles to one function that dispatches on its givens as soon as a second
+  representation is linked anywhere. Small ops therefore carry `@inline` (the
+  Scala.js optimizer hint, inlined at link time with the receiver known), the
+  immutable-ops givens are `inline given Vec3ImmutableOps[Vec3] = Vec3` (the
+  call site sees the module, not a lazy val), and mutable-ops givens are given
+  objects (`given Vec3MutableOps[Vec3]()`). New ops follow the same pattern;
+  large ops (`inverse`, matrix products, quaternion ops, Bézier) stay plain
+  functions. `bun run check:link` lists op functions that still dispatch.
 
 Note: `Arr(...)` literals are safe in library code too — `Arr.apply` has
 concrete-arity `inline` overloads (0..12) that compile to native `js.Array(...)`
@@ -322,6 +334,11 @@ avoid them; in `inline` library helpers, route through native JS:
   instead of a compile error the call becomes `UndefOrOps.get`, which throws
   `java.util.NoSuchElementException`. Drop the redundant `.get`. Detect it by
   searching a `jsMode full` bundle for `"undefined.get"`.
+- **`Math.round(d)` on a `Double`** → `java.lang.Math.round` returns a `Long`,
+  so every call runs through `RuntimeLong` (emulated 64-bit integers). Use
+  NumExt's `d.round`.
+- **`zip` / `zipWithIndex` on an `Arr`** → `js.WrappedArray` + collection
+  builders. Index with a `while` loop instead.
 
 ### Diagnosing bundle size
 
@@ -441,9 +458,12 @@ of casting it, like `NarrowingDataView` in `utils/bufferdata.scala`.
   the defs into content sections under `// ====` headers (device and surface,
   size, readback, factories, rendering, …), each public-first; sections of only
   private helpers come last.
-- When doing floating point math, prefer trivalibs NumExt extensions instead of
-  math library methods if possible. I.e. `x.sin` instead of `math.sin(x)`,
-  `x.sqrt` instead of `math.sqrt(x)`, etc.
+- Floating point math goes through NumExt (`utils/numbers.scala`), never
+  `Math.*` / `math.*` / `js.Math.*`: `x.sin` instead of `math.sin(x)`, `x.round`
+  instead of `Math.round(x)`, `a.max(b)` instead of `Math.max(a, b)`. NumExt is
+  the one place that picks the JS-native form for each op (`round` is
+  `js.Math.round`, since `java.lang.Math.round(Double)` returns a `Long`). A
+  missing op is added to NumExt, not called directly.
 - **Per-frame `update` methods take `tpf`** (milliseconds since the last frame,
   as `animate` provides) — not an absolute timestamp. E.g. `CanvasInput.update`,
   `HoldGesture.update`, `BasicFirstPersonCameraController.update`. This keeps

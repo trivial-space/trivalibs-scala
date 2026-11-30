@@ -5,6 +5,7 @@ import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.Vec3
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.NumExt.given
 
 // Winding convention for all polygons: CCW viewed from front.
 
@@ -88,7 +89,7 @@ object Quad:
       uvAtPivot: Vec2 = Vec2(0.5, 0.5),
   )(f: (Vec3, Vec2) => T): Quad[T] =
     val n = normal.normalize
-    val up = if math.abs(n.y) > 0.999 then -Vec3.Z else Vec3.Y
+    val up = if n.y.abs > 0.999 then -Vec3.Z else Vec3.Y
     fromDimensions(width, height, n, up.cross(n), pivot, uvAtPivot)(f)
 
   /** Dimensioned construction with the in-plane orientation **given**:

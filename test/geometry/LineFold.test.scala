@@ -4,6 +4,8 @@ import munit.FunSuite
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.NumExt.given
+import trivalibs.utils.numbers.Pi
 
 /** The fold limit — how far a vertex can be offset before the inner outline
   * folds back through the corner — exercised on its own.
@@ -39,7 +41,7 @@ class LineFoldTest extends FunSuite:
     var i = 0
     while i < count do
       val t = sweep * i / (count - 1)
-      out.push(Vec2(r * math.cos(t), r * math.sin(t)))
+      out.push(Vec2(r * t.cos, r * t.sin))
       i += 1
     out
 
@@ -79,14 +81,14 @@ class LineFoldTest extends FunSuite:
     // an arc of radius 1: each vertex turns a fraction of a degree, so the
     // single-corner test alone would allow about 2 — twice the radius, which
     // folds. The window has to bring it down to the radius itself.
-    val ls = limits(arc(1.0, math.Pi * 0.5, 60))
+    val ls = limits(arc(1.0, Pi * 0.5, 60))
     val mid = ls(30)
     assertEqualsDouble(mid, 1.0, 0.05)
     assert(mid < 1.5, s"the window did not bind: $mid")
 
   test("the window limit scales with the radius it measures"):
-    val small = limits(arc(1.0, math.Pi * 0.5, 60))(30)
-    val large = limits(arc(4.0, math.Pi * 0.5, 60))(30)
+    val small = limits(arc(1.0, Pi * 0.5, 60))(30)
+    val large = limits(arc(4.0, Pi * 0.5, 60))(30)
     assertEqualsDouble(large / small, 4.0, 0.1)
 
   test("two opposite curves: the limit is tightest at each curve's center"):
@@ -96,8 +98,8 @@ class LineFoldTest extends FunSuite:
     val count = 121
     var i = 0
     while i < count do
-      val x = math.Pi * 2.0 * i / (count - 1)
-      points.push(Vec2(x, math.sin(x)))
+      val x = Pi * 2.0 * i / (count - 1)
+      points.push(Vec2(x, x.sin))
       i += 1
     val ls = limits(points)
 
@@ -130,20 +132,20 @@ class LineFoldTest extends FunSuite:
     var i = count
     while i >= 1 do
       val d = arm * i / count
-      out.push(Vec2(d * math.cos(half), -d * math.sin(half)))
+      out.push(Vec2(d * half.cos, -d * half.sin))
       i -= 1
     out.push(Vec2(0, 0))
     var j = 1
     while j <= count do
       val d = arm * j / count
-      out.push(Vec2(d * math.cos(half), d * math.sin(half)))
+      out.push(Vec2(d * half.cos, d * half.sin))
       j += 1
     out
 
   test("a narrow V's arms are left alone unless proximity is asked for"):
     // the apex is a real corner and the curvature limit narrows it, but the
     // arms are straight, so by default nothing else in the V is touched
-    val points = vee(1.0, math.Pi * 50.0 / 180.0, 10)
+    val points = vee(1.0, Pi * 50.0 / 180.0, 10)
     val ls = limits(points)
     assert(ls(10) < Unlimited, "the apex should still be narrowed")
     assertUnlimited(ls(5), "a straight arm vertex")
@@ -153,19 +155,19 @@ class LineFoldTest extends FunSuite:
     // 50 degrees between the arms. Every vertex along an arm is straight, so
     // the curvature test says nothing at all — but the two arms are close
     // enough in space that a wide stroke would run each one through the other.
-    val points = vee(1.0, math.Pi * 50.0 / 180.0, 10)
+    val points = vee(1.0, Pi * 50.0 / 180.0, 10)
     val ls = limits(points, proximity = true)
     val mid = ls(5) // halfway along the first arm
 
     assert(mid < Unlimited, "a straight arm vertex went unconstrained")
     // the gap to the opposite arm at that distance from the apex, halved
     val d = 0.5
-    val expected = d * math.sin(math.Pi * 25.0 / 180.0)
+    val expected = d * (Pi * 25.0 / 180.0).sin
     assertEqualsDouble(mid, expected, expected * 0.25)
 
   test("the proximity limit grows with the gap"):
-    val narrow = limits(vee(1.0, math.Pi * 30.0 / 180.0, 10), true)(5)
-    val wide = limits(vee(1.0, math.Pi * 90.0 / 180.0, 10), true)(5)
+    val narrow = limits(vee(1.0, Pi * 30.0 / 180.0, 10), true)(5)
+    val wide = limits(vee(1.0, Pi * 90.0 / 180.0, 10), true)(5)
     assert(
       wide > narrow * 1.5,
       s"a 90 degree V ($wide) should allow far more than a 30 degree one " +
@@ -185,7 +187,7 @@ class LineFoldTest extends FunSuite:
     limits(dense, true).foreach(l => assertUnlimited(l, "a dense vertex"))
 
   test("narrowing never widens a line that already fits"):
-    val points = arc(1.0, math.Pi * 0.5, 60)
+    val points = arc(1.0, Pi * 0.5, 60)
     val line = Line.fromPoints(0.1, points)
     val narrowed = line.narrowAtTightTurns()
     var i = 0

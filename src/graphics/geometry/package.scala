@@ -5,6 +5,7 @@ import trivalibs.graphics.math.cpu.Mat4
 import trivalibs.graphics.math.cpu.Vec3
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.NumExt.given
 
 import scala.NamedTuple.AnyNamedTuple
 import scala.NamedTuple.Elem
@@ -119,6 +120,6 @@ extension (v: Vec3)
     (v.x * ROUNDING).toInt == (w.x * ROUNDING).toInt &&
       (v.y * ROUNDING).toInt == (w.y * ROUNDING).toInt &&
       (v.z * ROUNDING).toInt == (w.z * ROUNDING).toInt
-  def onPlane(p: Plane): Boolean = math.abs(p.signedDist(v)) < DELTA
+  def onPlane(p: Plane): Boolean = p.signedDist(v).abs < DELTA
   def inFront(p: Plane): Boolean = p.signedDist(v) > DELTA
   def behind(p: Plane): Boolean = p.signedDist(v) < -DELTA

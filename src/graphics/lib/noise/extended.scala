@@ -251,7 +251,7 @@ object Extended:
       val s = sinT(h)
       val gx = c * ca - s * sa
       val gy = s * ca + c * sa
-      val w = Math.max(0.8 - (x * x + y * y), 0.0)
+      val w = (0.8 - (x * x + y * y)).max(0.0)
       val w2 = w * w
       val w4 = w2 * w2
       val gdotx = gx * x + gy * y
@@ -433,7 +433,7 @@ object Extended:
         gx = ca * gx + sa * tqx(h)
         gy = ca * gy + sa * tqy(h)
         gz = ca * gz + sa * tqz(h)
-      val w = Math.max(0.5 - (x * x + y * y + z * z), 0.0)
+      val w = (0.5 - (x * x + y * y + z * z)).max(0.0)
       val w2 = w * w
       val w3 = w2 * w
       val gdotx = gx * x + gy * y + gz * z
@@ -478,12 +478,12 @@ object Extended:
       val lx = 1.0 - g_x
       val ly = 1.0 - g_y
       val lz = g_z
-      val o1x = Math.min(gx, lx)
-      val o1y = Math.min(gy, ly)
-      val o1z = Math.min(gz, lz)
-      val o2x = Math.max(gx, lx)
-      val o2y = Math.max(gy, ly)
-      val o2z = Math.max(gz, lz)
+      val o1x = gx.min(lx)
+      val o1y = gy.min(ly)
+      val o1z = gz.min(lz)
+      val o2x = gx.max(lx)
+      val o2y = gy.max(ly)
+      val o2z = gz.max(lz)
       var i1x = i0x + o1x
       var i1y = i0y + o1y
       var i1z = i0z + o1z

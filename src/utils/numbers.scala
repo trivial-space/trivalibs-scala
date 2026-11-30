@@ -167,7 +167,9 @@ object NumExt:
       inline def sign = Math.signum(p)
       inline def floor = Math.floor(p)
       inline def ceil = Math.ceil(p)
-      inline def round = Math.round(p).toDouble
+      // `java.lang.Math.round(Double)` returns a `Long`: emulated 64-bit
+      // integers in Scala.js. The JS function rounds the same way (half up).
+      inline def round = scala.scalajs.js.Math.round(p)
       inline def trunc = if p < 0.0 then Math.ceil(p) else Math.floor(p)
       inline def fract = p - Math.floor(p)
       inline def rem(other: Double) =

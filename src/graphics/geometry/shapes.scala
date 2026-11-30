@@ -5,6 +5,7 @@ import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.Vec3
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.NumExt.given
 import trivalibs.utils.numbers.Pi
 import trivalibs.utils.numbers.Tau
 
@@ -186,8 +187,8 @@ def sphereMesh[T: Position](
     horizontalSegments: Int,
 )(f: (Vec3, Vec2) => T): Mesh[T] =
   def mkVert(u: Double, v: Double): T =
-    val cv = Math.cos(v)
-    val pos = Vec3(cv * Math.cos(u), Math.sin(v), cv * Math.sin(u))
+    val cv = v.cos
+    val pos = Vec3(cv * u.cos, v.sin, cv * u.sin)
     val uv = Vec2(u / Tau, (v + Pi / 2) / Pi)
     f(pos, uv)
 

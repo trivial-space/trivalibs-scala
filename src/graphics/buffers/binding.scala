@@ -10,6 +10,7 @@ import trivalibs.graphics.painter.GPUBufferUsage
 import trivalibs.graphics.painter.GPUDevice
 import trivalibs.utils.js.Arr
 import trivalibs.utils.js.Obj
+import trivalibs.utils.numbers.IntExt.given
 import trivalibs.utils.numbers.given
 
 import scala.compiletime.constValue
@@ -143,7 +144,7 @@ final class BufferBinding[T, F <: Tuple](
     */
   val gpuBuffer = device.createBuffer(
     Obj.literal(
-      size = Math.max(16, buffer.dataView.byteLength),
+      size = buffer.dataView.byteLength.max(16),
       usage = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     ),
   )

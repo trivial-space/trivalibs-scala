@@ -5,6 +5,7 @@ import trivalibs.graphics.lib.color.*
 import trivalibs.graphics.lib.coords.*
 import trivalibs.graphics.math.cpu.{*, given}
 import trivalibs.utils.numbers.NumExt.given
+import trivalibs.utils.numbers.Pi
 
 // CPU color-space and coordinate conversions — the CPU branch of the shared
 // `graphics.lib` extensions, mirroring `shader.lib.color` / `shader.lib.coords`.
@@ -171,6 +172,6 @@ class CpuColorCoordsTest extends FunSuite:
     val at0 = Vec2(1.0, 0.0).polarToCart
     assertEqualsDouble(at0.x, 1.0, eps)
     assertEqualsDouble(at0.y, 0.0, eps)
-    val at90 = Vec2(2.0, Math.PI / 2.0).polarToCart
+    val at90 = Vec2(2.0, Pi / 2.0).polarToCart
     assertEqualsDouble(at90.x, 0.0, 1e-15)
     assertEqualsDouble(at90.y, 2.0, eps)

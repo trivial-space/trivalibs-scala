@@ -11,6 +11,7 @@ import trivalibs.graphics.math.cpu.Vec3Buffer
 import trivalibs.graphics.math.cpu.Vec4
 import trivalibs.graphics.math.cpu.Vec4Buffer
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.NumExt.given
 
 import scala.NamedTuple.AnyNamedTuple
 import scala.compiletime.erasedValue
@@ -491,7 +492,7 @@ private def calcVertexNormal[T: Position](
           sy += n.y
           sz += n.z
       i += 1
-  val len = math.sqrt(sx * sx + sy * sy + sz * sz)
+  val len = (sx * sx + sy * sy + sz * sz).sqrt
   if len < 1e-10 then Vec3(0, 0, 0)
   else Vec3(sx / len, sy / len, sz / len)
 

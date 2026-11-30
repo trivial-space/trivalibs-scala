@@ -194,6 +194,7 @@ object painter:
     InstanceList,
     Bindable,
     BindPair,
+    PanelBinding,
     TextureFormat,
     FilterMode,
     AddressMode,
@@ -204,20 +205,17 @@ object painter:
     BlendOp,
   }
 
-  // `BlendFn`, `BlendState` and `PanelBinding` extend `js.Object`, and an
-  // `export` forwarder for a JS type is rejected by the Scala.js plugin
-  // ("@JSType is for compiler internal use only"). A hand-written type alias
-  // plus an inline accessor for the companion gives the same two names at the
-  // same zero cost. Same treatment for any future `js.Object` class here.
+  // `BlendFn` and `BlendState` extend `js.Object`, and an `export` forwarder
+  // for a JS type is rejected by the Scala.js plugin ("@JSType is for compiler
+  // internal use only"). A hand-written type alias plus an inline accessor for
+  // the companion gives the same two names at the same zero cost. Same
+  // treatment for any future `js.Object` class here.
   type BlendFn = trivalibs.graphics.painter.BlendFn
   inline def BlendFn: trivalibs.graphics.painter.BlendFn.type =
     trivalibs.graphics.painter.BlendFn
   type BlendState = trivalibs.graphics.painter.BlendState
   inline def BlendState: trivalibs.graphics.painter.BlendState.type =
     trivalibs.graphics.painter.BlendState
-  type PanelBinding = trivalibs.graphics.painter.PanelBinding
-  inline def PanelBinding: trivalibs.graphics.painter.PanelBinding.type =
-    trivalibs.graphics.painter.PanelBinding
 
   // Painter targets: surfaces and the offscreen pixel targets. `PixelFrames`
   // and `PixelImage` are `js.Object` traits, so they get the alias treatment.
@@ -304,6 +302,7 @@ object painter:
     TypedAssignAccessor,
     FnRegistry,
     ReturnEmitter,
+    WgslFnData,
   }
 
   // `WgslFn` is aliased rather than exported. An export forwarder for a
@@ -316,11 +315,6 @@ object painter:
   type WgslFn[P, R] = trivalibs.graphics.shader.dsl.WgslFn[P, R]
   inline def WgslFn: trivalibs.graphics.shader.dsl.WgslFn.type =
     trivalibs.graphics.shader.dsl.WgslFn
-
-  // `js.Object` class — see the BlendFn note above.
-  type WgslFnData = trivalibs.graphics.shader.dsl.WgslFnData
-  inline def WgslFnData: trivalibs.graphics.shader.dsl.WgslFnData.type =
-    trivalibs.graphics.shader.dsl.WgslFnData
 
   // ── trivalibs.graphics.buffers ─────────────────────────────────────────────
   export trivalibs.graphics.buffers.`attributes$package`.{*, given}

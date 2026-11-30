@@ -84,11 +84,19 @@ object derive:
   ): String =
     if names.isEmpty then ""
     else
-      val fields =
-        names.zip(types).zipWithIndex.map { case ((name, typ), idx) =>
-          s"  @location($idx) $name: $typ,"
-        }
+      val fields = locationFields(names, types)
       s"struct $structName {\n${fields.join("\n")}\n}"
+
+  /** `  @location(i) name: type,` per field. A plain loop: `zip` /
+    * `zipWithIndex` on a `js.Array` go through `js.WrappedArray`.
+    */
+  private def locationFields(names: Arr[String], types: Arr[String]): Arr[String] =
+    val fields = Arr[String]()
+    var i = 0
+    while i < names.length do
+      fields.push(s"  @location($i) ${names(i)}: ${types(i)},")
+      i += 1
+    fields
 
   /** Generate a WGSL struct with @builtin annotations */
   inline def generateBuiltinStruct[T](structName: String): String =
@@ -139,14 +147,10 @@ object derive:
       locTypes: Arr[String],
       builtins: Arr[(String, String, String)],
   ): String =
-    val locationFields =
-      locNames.zip(locTypes).zipWithIndex.map { case ((name, typ), idx) =>
-        s"  @location($idx) $name: $typ,"
-      }
     val builtinFields = builtins.map { case (name, builtin, typ) =>
       s"  @builtin($builtin) $name: $typ,"
     }
-    val allFields = locationFields ++ builtinFields
+    val allFields = locationFields(locNames, locTypes) ++ builtinFields
     if allFields.isEmpty then ""
     else s"struct $structName {\n${allFields.join("\n")}\n}"
 
@@ -442,16 +446,18 @@ object derive:
       names: Arr[String],
       types: Arr[String],
   ): String =
-    names
-      .zip(types)
-      .zipWithIndex
-      .map { case ((name, typ), bindingIdx) =>
+    val decls = Arr[String]()
+    var i = 0
+    while i < names.length do
+      val name = names(i)
+      val typ = types(i)
+      decls.push(
         if typ == "sampler" then
-          s"@group($groupIdx) @binding($bindingIdx) var $name: sampler;"
-        else
-          s"@group($groupIdx) @binding($bindingIdx) var<uniform> $name: $typ;"
-      }
-      .join("\n")
+          s"@group($groupIdx) @binding($i) var $name: sampler;"
+        else s"@group($groupIdx) @binding($i) var<uniform> $name: $typ;",
+      )
+      i += 1
+    decls.join("\n")
 
   // ===========================================================================
   // Panel Type Helpers

@@ -11,6 +11,7 @@ import trivalibs.graphics.shader.lib.line.*
 import trivalibs.graphics.shader.{*, given}
 import trivalibs.utils.animation.animate
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.Pi
 import trivalibs.utils.random.*
 
 import scala.scalajs.js.annotation.*
@@ -52,7 +53,7 @@ def generateGeometry(
 
   subdivided
     .cleanup(0.25, 0.1, 0.1)
-    .splitAtAngle(math.Pi * 3.0 / 4.0)
+    .splitAtAngle(Pi * 3.0 / 4.0)
     .toBufferedGeometries(
       smoothDepth = 4,
       smoothAngleThreshold = 0.001,

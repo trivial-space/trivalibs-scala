@@ -1,13 +1,12 @@
 # Runtime performance — inline math, F32 buffers, lean linked output
 
-**Status: plan, not started. One phase-1 item landed ahead of it on 2026-11-29:
-the dev-linker cast in `bufferdata`'s setters (§3.4). The consumer's build setup
-it relies on is done (§2.0).** Takes over the roadmap from the ClojureScript
-research repo (`documents/research/scala-math-buffer-analysis.md` there, with
-its benchmark code under `experiments/scala-math/`) and extends it with a second
-pass over the linked JS of a large program. The research measured against
-trivalibs at `76ba5f1`; the numbers below are copied from it so this document
-stands on its own.
+**Status: phases 0–2 done (2026-11-30); phases 3–9 open.** Takes over the
+roadmap from the ClojureScript research repo
+(`documents/research/scala-math-buffer-analysis.md` there, with its benchmark
+code under `experiments/scala-math/`) and extends it with a second pass over the
+linked JS of a large program. The research measured against trivalibs at
+`76ba5f1`; the numbers below are copied from it so this document stands on its
+own.
 
 Goal: the idiomatic forms of the CPU math and buffer API compile to the code one
 would write by hand, in every program, whatever else that program links. Today
@@ -385,6 +384,52 @@ exit criteria decide when it is done.
 - Exit: baseline numbers recorded here; the check reproduces §2.1, §2.2 and §2.4
   on the compile that ships, with artifacts of the combined compile noted.
 
+#### Findings (phase 0, done 2026-11-30)
+
+Tools:
+
+- `bun run check:link [dir]` (`check-link.ts`), over the modules the entry
+  modules reach (the linker leaves modules that dropped out of a link in place;
+  those are skipped and counted): bytes per top-level package (raw, gzip); every
+  `scala.*` module grouped by the nearest non-stdlib modules that pull it in;
+  `$f_` functions in `trivalibs.graphics.math*` that call a method on `$thiz` or
+  a given parameter, with their callers; JS classes whose constructor runs
+  `Object.defineProperty`; `RTLong` users outside the core module; the known
+  wrappers (`WrappedArray`, `WrappedVarArgs`, `Tuples$`). `--strict` exits 1 on
+  any finding; `--entries a,b` prints bundle sizes of entry modules and their
+  imports.
+- `bun run bench:math` (`bench/MathBench.scala`, `bench/math.bench.ts`), on bun
+  (JSC) and node (V8). The bench links every representation (class, tuple,
+  `StructRef`), as a large program does. The research workloads are rebuilt from
+  their description (the research repo was not at hand), so the numbers are
+  comparable among themselves, not with §1's table.
+
+Which compile counts: a jar-compiled and a combined-compile `full` link of
+`rooms/columns` are **byte-identical** today (290 modules, 1541 KB, 164 KB
+gzip). The `$init$` difference of §2.0 does not reproduce; `quatMul` dispatches
+through `x$2` in both. The examples differ between the two compiles in three
+modules, in local variable names only. So §2.1 and §2.4 are library design, not
+an artifact, and the examples' combined compile (`examples:inspect`) is good
+enough for the link check.
+
+The check on the jar-compiled `rooms/columns` link reproduces §2.1 (10
+dispatching op functions, incl. `Vec2/Vec4/Mat4MutableOps.set` from the
+`UniformValue` givens), §2.2 (`BufferView`, `PanelBinding`, `BlendFn`,
+`BlendState`, `WgslFnData`), and §2.4 L1–L5 (93 `scala.*` modules; `RTLong` from
+an inlined `.round` in `sketchlib`'s `BeamAtlas`; `WrappedArray` from `derive$`;
+`WrappedDictionary` from `Mesh`; `Tuples$` from `VertexLayoutHelper$cons`). L6
+attributed: `Range`, `WithFilter` and `AbstractFunction2` come from
+`Columns.scala` itself (consumer code); `StringOps$` / `IndexedSeq` come with
+`WrappedVarArgs` from the shader-lib varargs (L3); `List$`, `Predef$`,
+`ArraySeq` and the `Manifest` classes come with `Tuples$` (L2).
+
+Bundle sizes (`examples:build`, `full`, raw / gzip, entry + imports):
+`geometry3d_scene` 566.8 / 77.6 KB, `painter_typed_bindings` 364.4 / 54.4 KB.
+
+Baseline bench: the "before" column of phase 2's table (ns per iteration, best
+of 7). Run in the CPU's performance power mode; power-saving mode moves the
+numbers by up to 2×.
+
 ### Phase 1 — leak and cast fixes, no API change
 
 - L1 `NumExt.round` → `js.Math.round`. L4, L5.
@@ -398,6 +443,30 @@ exit criteria decide when it is done.
 - Exit: the link check lists no `RTLong`, `WrappedArray`, `WrappedDictionary`;
   every example runs under the dev linker.
 
+#### Findings (phase 1, done 2026-11-30)
+
+- L1: `NumExt.round` is `js.Math.round` (same half-up rounding; `NaN` stays
+  `NaN` instead of becoming 0). L4: `derive.scala` builds its `@location` /
+  `@binding` lines in `while` loops instead of `zip` / `zipWithIndex`. L5:
+  `Mesh` uses `Dict.has` / `.at` / `.set`. The examples link has no `RTLong`,
+  `WrappedArray` or `WrappedDictionary` left, 4 fewer `scala.*` modules.
+- `PanelBinding` and `WgslFnData` are plain `final class`es; the prelude exports
+  them instead of the alias workaround. `BlendFn` / `BlendState` stay
+  `js.Object`: they are the WebGPU blend descriptor as passed to the pipeline,
+  built a handful of times (presets, user states), and a plain class would add
+  an `Obj.literal` conversion at every pipeline creation for no runtime gain.
+- Cast sweep: the remaining checked casts are `$uI` on integral doubles
+  (`mod289`, JS lengths and indices), `Product` on tuples in `bufferdata`, and
+  `Vec*` casts behind an `inline` type match. All tests also pass linked with
+  `--js-mode dev`. The examples build under the dev linker; the two headless
+  examples (`headless_triangle`, `headless_sequence`) run clean under it with
+  node-webgpu. The browser examples were not run in a browser in this pass.
+- Found on the way: `p.y` on a `Vec3Tuple` is ambiguous between the
+  `Vec3Base[Vec3Tuple]` extension and `Conversion[Vec3Tuple, Vec3]`, depending
+  on compile state: the first bench build accepted it, later clean builds
+  rejected it, also against the pre-phase-2 jar. Not fixed here; the bench reads
+  `_1`…`_3`.
+
 ### Phase 2 — inline the small math ops
 
 - `@inline` (§3.1) on the componentwise ops and scalar broadcasts of
@@ -407,6 +476,88 @@ exit criteria decide when it is done.
   operators, 4–4.7× in-place).
 - Exit: the link check finds no dispatching op function; benchmarks; bundle size
   within a few percent; compile time of a math-heavy example file not worse.
+
+#### Findings (phase 2, done 2026-11-30)
+
+What changed:
+
+- `@inline` on every concrete extension op of `Vec2–4Base`,
+  `Vec2–4ImmutableOps`, `Vec2–4MutableOps` (componentwise, broadcasts, `dot`,
+  `length`, `distance`, `normalize`, `cross`, `mix`, `step`, `smoothstep`,
+  `reflect`, `refract`, `set` / `:=`, in-place ops), on `from` of every ops
+  trait, and on `Mat2–4MutableOps.set` / `:=`. `final` on `Vec2–4`, `Mat2–4`,
+  `Quat`.
+- `@inline` alone was not enough. The spike showed the op body inlined, but
+  `create` stayed a virtual call: `given Vec3ImmutableOps[Vec3] = Vec3` is a
+  lazy val, so the call site saw `$m_Vec3$().y().w(…)` with an unknown receiver
+  class. The immutable-ops givens are now
+  `inline given Vec3ImmutableOps[Vec3] = Vec3`, so the call site sees the
+  module. The mutable-ops givens were anonymous-class lazy vals
+  (`= new Vec3MutableOps[Vec3] {}`) and are now given objects
+  (`given Vec3MutableOps[Vec3]()`).
+- Emitted JS: `a.mix(b, t) + b * s` on `Vec3` is
+  `new Vec3(0.999 * a.x + 0.001 * b.x, …)` per op. In-place ops are direct field
+  writes. `Vec4 := Vec4` is four field copies. Tuple ops are scalar-replaced
+  entirely (no `Tuple3` allocated in the loop). `StructRef` ops still call the
+  buffer given's accessors, but monomorphically, on a known module. The
+  `StructRef` representation leaves in phases 4–6.
+
+Link check, jar-compiled `rooms/columns`: dispatching op functions 10 → 3, and
+the three left are the large ops kept as functions by design (`matMul`,
+`inverse`, `quatMul`). They dispatch because `Mat4Base` / `Vec4Base` have
+`StructRef` implementations linked, which phase 4 removes. Examples: 19 → 5. The
+other two there, `QuatMutableOps.setFromRotationY` and
+`Mat2MutableOps.rotateTo`, are small and outside this phase's list; candidates
+for `@inline` when the quaternion and `Mat2` ops are next touched.
+
+Size went down, not up. The inlined body replaces a call plus the shared
+function and its given modules.
+
+| Link                                          |        Before |         After |
+| --------------------------------------------- | ------------: | ------------: |
+| `rooms/columns`, jar, per class: modules      |           290 |           268 |
+| — raw / gzip                                  | 1541 / 164 KB | 1486 / 160 KB |
+| examples, per class: raw / gzip               | 2563 / 291 KB | 2504 / 285 KB |
+| `geometry3d_scene`, shipped: raw / gzip       | 567 / 77.6 KB | 553 / 76.4 KB |
+| `painter_typed_bindings`, shipped: raw / gzip | 364 / 54.4 KB | 343 / 52.0 KB |
+
+Compile time: `bench/MathBench.scala` (the math-heavy file) compiled against the
+before / after library jar, alternating, 10 recompiles each on one warm bloop:
+median of the last five 0.94 s before, 0.91 s after. No change (the
+`inline given`s add no measurable typer work).
+
+Bench, ns per iteration, best of 7, before → after; the two builds were run back
+to back twice, and the runs agree within noise:
+
+| Workload                               | bun (JSC)    | node (V8)     |
+| -------------------------------------- | ------------ | ------------- |
+| vec3 mix, operators                    | 17.0 → 7.2   | 16.6 → 7.4    |
+| vec3 mix, hand-written                 | 2.7 → 2.6    | 2.6 → 2.6     |
+| vec3 mix, in-place class               | 17.7 → 5.6   | 14.9 → 3.9    |
+| vec3 mix, in-place `StructRef`         | 23.2 → 12.6  | 80.7 → 38.5   |
+| vec2 operators                         | 16.4 → 8.2   | 15.2 → 8.7    |
+| vec3 normalize / dot / cross           | 15.1 → 6.2   | 29.1 → 7.1    |
+| vec3 tuple operators                   | 12.6 → 1.1   | 19.3 → 6.4    |
+| vec4 `:=` (class, then `StructRef`)    | 19.1 → 6.3   | 26.8 → 6.2    |
+| particle step, class in-place          | 113.9 → 11.9 | 46.3 → 12.3   |
+| particle step, class operators         | 72.6 → 10.4  | 72.3 → 9.8    |
+| particle step, packed `StructArray`    | 203.9 → 41.8 | 975 → 1094    |
+| particle step, hand `Float32Array`     | 5.1 → 4.8    | 6.8 → 6.5     |
+| particle step, hand `DataView`         | 8.8 → 8.3    | 6.8 → 6.5     |
+| `mat4 * vec4`                          | 15.1 → 12.9  | 13.2 → 12.1   |
+| `mat4 * mat4`                          | 64.9 → 65.6  | 86.7 → 88.7   |
+| `mat4` inverse                         | 48.8 → 48.8  | 67.7 → 67.9   |
+| sway, 64 paintings (per frame)         | 9531 → 8623  | 13540 → 13179 |
+| camera move + view-projection          | 362 → 270    | 341 → 297     |
+| vertex fill, per vertex                | 11.8 → 11.9  | 285 → 295     |
+| sphere 24×32 `toBufferedGeometry` (µs) | 329 → 347    | 1301 → 1304   |
+| `line2d` 200-point stroke (µs)         | 62 → 48      | 178 → 167     |
+
+Class and tuple ops are now within 2–3× of hand-written code (the rest is the
+allocation; §"Later" has the in-place expression form). Matrix ops did not move:
+they stay functions, and a monomorphic `Mat4` program never dispatched on them.
+The `StructArray` paths and vertex fill on V8 are still dominated by the
+`BufferView` `js.Object` per element access (§2.2), which phases 3–6 remove.
 
 ### Phase 3 — F32 core
 

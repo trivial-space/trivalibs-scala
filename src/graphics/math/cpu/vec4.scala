@@ -24,8 +24,7 @@ object Vec4Buffer:
       inline def z_=(value: Double) = v.setAt(2)(value.toFloat)
       inline def w_=(value: Double) = v.setAt(3)(value.toFloat)
 
-  given vec4MutableOpsBuffer: Vec4MutableOps[StructRef[Vec4Buffer]] =
-    new Vec4MutableOps[StructRef[Vec4Buffer]] {}
+  given vec4MutableOpsBuffer: Vec4MutableOps[StructRef[Vec4Buffer]]()
 
 type Vec4dBuffer = (F64, F64, F64, F64)
 
@@ -41,8 +40,7 @@ object Vec4dBuffer:
       inline def z_=(value: Double) = v.setAt(2)(value)
       inline def w_=(value: Double) = v.setAt(3)(value)
 
-  given vec4MutableOpsDBuffer: Vec4MutableOps[StructRef[Vec4dBuffer]] =
-    new Vec4MutableOps[StructRef[Vec4dBuffer]] {}
+  given vec4MutableOpsDBuffer: Vec4MutableOps[StructRef[Vec4dBuffer]]()
 
 // ===== Tuple and class types =====
 
@@ -50,7 +48,7 @@ type Vec4Tuple = (Double, Double, Double, Double)
 
 object Vec4Tuple extends Vec4ImmutableOps[Vec4Tuple]:
   inline def create(x: Double, y: Double, z: Double, w: Double) = (x, y, z, w)
-  given Vec4ImmutableOps[Vec4Tuple] = Vec4Tuple
+  inline given Vec4ImmutableOps[Vec4Tuple] = Vec4Tuple
   val zero: Vec4Tuple = (0.0, 0.0, 0.0, 0.0)
   val X: Vec4Tuple = (1.0, 0.0, 0.0, 0.0)
   val Y: Vec4Tuple = (0.0, 1.0, 0.0, 0.0)
@@ -69,7 +67,7 @@ object Vec4Tuple extends Vec4ImmutableOps[Vec4Tuple]:
   * swizzles (`.xyz`, `.rgb`, …); companion `zero`/`one`. Siblings: `Vec4Tuple`
   * (immutable), `Vec4Buffer` (GPU).
   */
-class Vec4(
+final class Vec4(
     var x: Double = 0.0,
     var y: Double = 0.0,
     var z: Double = 0.0,
@@ -79,7 +77,7 @@ class Vec4(
 object Vec4 extends Vec4ImmutableOps[Vec4]:
   inline def create(x: Double, y: Double, z: Double, w: Double) =
     new Vec4(x, y, z, w)
-  given Vec4ImmutableOps[Vec4] = Vec4
+  inline given Vec4ImmutableOps[Vec4] = Vec4
 
   /** Concrete, so generic `[T: Lerp]` callers get a module and nothing
     * allocates at any call site. A parameterized instance would put an
@@ -116,7 +114,7 @@ object Vec4 extends Vec4ImmutableOps[Vec4]:
       inline def z_=(value: Double) = v.z = value
       inline def w_=(value: Double) = v.w = value
 
-  given Vec4MutableOps[Vec4] = new Vec4MutableOps[Vec4] {}
+  given Vec4MutableOps[Vec4]()
 
   given Conversion[Vec4, Vec4Tuple] = _.toTuple
   given Conversion[Vec4Tuple, Vec4] = _.toVec4

@@ -31,8 +31,7 @@ object Mat3Buffer:
       inline def m21_=(v: Double) = m.setAt(7)(v.toFloat)
       inline def m22_=(v: Double) = m.setAt(8)(v.toFloat)
 
-  given mat3MutableOpsBuffer: Mat3MutableOps[StructRef[Mat3Buffer]] =
-    new Mat3MutableOps[StructRef[Mat3Buffer]] {}
+  given mat3MutableOpsBuffer: Mat3MutableOps[StructRef[Mat3Buffer]]()
 
 // format: off
 type Mat3PaddedBuffer = (F32, F32, F32, F32, F32, F32, F32, F32, F32, F32, F32, F32)
@@ -61,8 +60,7 @@ object Mat3PaddedBuffer:
       inline def m21_=(v: Double) = m.setAt(9)(v.toFloat)
       inline def m22_=(v: Double) = m.setAt(10)(v.toFloat)
 
-  given mat3MutableOpsPaddedBuffer: Mat3MutableOps[StructRef[Mat3PaddedBuffer]] =
-    new Mat3MutableOps[StructRef[Mat3PaddedBuffer]] {}
+  given mat3MutableOpsPaddedBuffer: Mat3MutableOps[StructRef[Mat3PaddedBuffer]]()
 
 // format: off
 type Mat3Tuple = (
@@ -79,7 +77,7 @@ object Mat3Tuple extends Mat3ImmutableOps[Mat3Tuple]:
       m10: Double, m11: Double, m12: Double,
       m20: Double, m21: Double, m22: Double,
   ) = (m00, m01, m02, m10, m11, m12, m20, m21, m22)
-  given Mat3ImmutableOps[Mat3Tuple] = Mat3Tuple
+  inline given Mat3ImmutableOps[Mat3Tuple] = Mat3Tuple
 // format: on
 
   given Mat3Base[Mat3Tuple]:
@@ -100,7 +98,7 @@ object Mat3Tuple extends Mat3ImmutableOps[Mat3Tuple]:
   * `*` (matrix or vector), `.inverse`, `.transpose`, `.determinant`. Column-major;
   * siblings `Mat3Tuple`/`Mat3Buffer` (the GPU buffer is padded — `Mat3PaddedBuffer`
   * — for std140 alignment). */
-class Mat3(
+final class Mat3(
     var m00: Double = 1.0, var m01: Double = 0.0, var m02: Double = 0.0,
     var m10: Double = 0.0, var m11: Double = 1.0, var m12: Double = 0.0,
     var m20: Double = 0.0, var m21: Double = 0.0, var m22: Double = 1.0
@@ -114,7 +112,7 @@ object Mat3 extends Mat3ImmutableOps[Mat3]:
       m10: Double, m11: Double, m12: Double,
       m20: Double, m21: Double, m22: Double,
   ) = new Mat3(m00, m01, m02, m10, m11, m12, m20, m21, m22)
-  given Mat3ImmutableOps[Mat3] = Mat3
+  inline given Mat3ImmutableOps[Mat3] = Mat3
 
   /** Extract the upper-left 3×3 of a Mat4 (rotation + scale, drops translation). */
   def fromUpperLeft(m: Mat4): Mat3 =
@@ -142,4 +140,4 @@ object Mat3 extends Mat3ImmutableOps[Mat3]:
       inline def m21_=(v: Double) = m.m21 = v
       inline def m22_=(v: Double) = m.m22 = v
 
-  given Mat3MutableOps[Mat3] = new Mat3MutableOps[Mat3] {}
+  given Mat3MutableOps[Mat3]()

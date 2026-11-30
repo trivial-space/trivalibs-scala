@@ -417,7 +417,7 @@ private def turnBetween(a: Vec2, b: Vec2): Double =
   * straightest and nothing can fold.
   */
 private def signedTurnBetween(a: Vec2, b: Vec2): Double =
-  Math.atan2(cross2d(a, b), a.dot(b))
+  cross2d(a, b).atan2(a.dot(b))
 
 /** How far the outline can be offset at `verts(i)` before the inner side runs
   * into itself — `PositiveInfinity` where nothing constrains it.

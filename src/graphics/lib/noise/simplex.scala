@@ -12,6 +12,7 @@ import scala.scalajs.js.typedarray.Int32Array
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.Vec3
 import trivalibs.graphics.math.cpu.Vec4
+import trivalibs.utils.numbers.IntExt.given
 import trivalibs.utils.numbers.NumExt.given
 
 /** Simplex noise (value only), 2D / 3D / 4D, on the CPU — same names,
@@ -203,12 +204,12 @@ object Simplex:
       val gx = if x0 >= y0 then 1 else 0
       val gy = if y0 >= z0 then 1 else 0
       val gz = if z0 >= x0 then 1 else 0
-      val i1 = Math.min(gx, 1 - gz)
-      val j1 = Math.min(gy, 1 - gx)
-      val k1 = Math.min(gz, 1 - gy)
-      val i2 = Math.max(gx, 1 - gz)
-      val j2 = Math.max(gy, 1 - gx)
-      val k2 = Math.max(gz, 1 - gy)
+      val i1 = gx.min(1 - gz)
+      val j1 = gy.min(1 - gx)
+      val k1 = gz.min(1 - gy)
+      val i2 = gx.max(1 - gz)
+      val j2 = gy.max(1 - gx)
+      val k2 = gz.max(1 - gy)
       val x1 = x0 - i1 + (1.0 / 6.0)
       val y1 = y0 - j1 + (1.0 / 6.0)
       val z1 = z0 - k1 + (1.0 / 6.0)

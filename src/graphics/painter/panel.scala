@@ -7,6 +7,8 @@ import trivalibs.graphics.buffers.UniformValue
 import trivalibs.graphics.math.cpu.Vec4
 import trivalibs.graphics.painter.*
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.IntExt.given
+import trivalibs.utils.numbers.NumExt.given
 
 import scala.compiletime.summonFrom
 import scala.scalajs.js
@@ -44,12 +46,12 @@ private[painter] final class TextureViewBundle(
   *
   * A bare `Panel` passed as a binding value is shorthand for `panel.binding()`.
   */
-class PanelBinding(
+final class PanelBinding(
     val panel: Panel,
     val index: Int = 0,
     val mipLevel: Int = -1,
     val depth: Boolean = false,
-) extends js.Object
+)
 
 type PanelBindingValue = BufferBinding[?, ?] | GPUSampler | Panel | PanelBinding
 
@@ -158,9 +160,9 @@ class Panel private[painter] (val painter: Painter):
     */
   private[painter] def mipLevelCount: Int =
     if mipLevels == 0 then
-      val maxDim = Math.max(allocatedWidth, allocatedHeight)
+      val maxDim = allocatedWidth.max(allocatedHeight)
       if maxDim <= 0 then 1
-      else (Math.log(maxDim.toDouble) / Math.log(2.0)).toInt + 1
+      else maxDim.toDouble.log2.toInt + 1
     else mipLevels
 
   private[painter] def effectiveFormats: Arr[TextureFormat] =
