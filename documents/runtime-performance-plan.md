@@ -1,11 +1,13 @@
 # Runtime performance — inline math, F32 buffers, lean linked output
 
-**Status: plan, nothing changed in `src/` yet.** Takes over the roadmap from the
-ClojureScript research repo (`documents/research/scala-math-buffer-analysis.md`
-there, with its benchmark code under `experiments/scala-math/`) and extends it
-with a second pass over the linked JS of a large program. The research measured
-against trivalibs at `76ba5f1`; the numbers below are copied from it so this
-document stands on its own.
+**Status: plan, not started. One phase-1 item landed ahead of it on 2026-11-29:
+the dev-linker cast in `bufferdata`'s setters (§3.4). The consumer's build setup
+it relies on is done (§2.0).** Takes over the roadmap from the ClojureScript
+research repo (`documents/research/scala-math-buffer-analysis.md` there, with
+its benchmark code under `experiments/scala-math/`) and extends it with a second
+pass over the linked JS of a large program. The research measured against
+trivalibs at `76ba5f1`; the numbers below are copied from it so this document
+stands on its own.
 
 Goal: the idiomatic forms of the CPU math and buffer API compile to the code one
 would write by hand, in every program, whatever else that program links. Today
@@ -26,6 +28,10 @@ are most of what a consumer waits for when a file recompiles (§2.5, phase 9).
 - [done/js-compiled-output-performance-analysis.md](done/js-compiled-output-performance-analysis.md)
   — the first pass over emitted JS (A1–A3, B1, B2 done). §2.4 below revisits
   what it left open.
+- The consumer repo's `documents/sketch-dev-build-plan.md` — the build lanes
+  this plan measures with: per-class dev output, the shared library jar, the
+  checked-cast sweep. Done; what it hands over is §2.0. Its phase 5 (measuring a
+  sketch split into files) waits for phase 9 here.
 
 ---
 
@@ -70,7 +76,56 @@ making the library's own rule ("no typeclass / given dispatch on CPU hot paths",
 §2.1–2.3 are the research's findings, re-checked on a current link. §2.4 is new:
 a `jsMode full` + `smallestmodules` link of a large consumer program
 (`rooms/columns` in the sketches repo: 290 modules, 1.58 MB unminified), read
-module by module.
+module by module. §2.0 says how to reproduce such links now, and which compile
+they must come from.
+
+### 2.0 Measuring setup (from the consumer's build work, 2026-11-28 to 11-30)
+
+**Tools.**
+
+| Link                                            | Command                                                     | Library compiled          |
+| ----------------------------------------------- | ----------------------------------------------------------- | ------------------------- |
+| a sketch, `full` + one module per class         | `bun run sketch:dev <path> --full` (sketches repo)          | alone, as the shared jar  |
+| a sketch, dev linker (checked casts), per class | `bun run sketch:dev <path>`; all: `bun run sketches:dev -k` | alone, as the shared jar  |
+| a sketch as shipped (`full`, one file)          | `bun run sketch <path>`                                     | alone, as the shared jar  |
+| the examples, `full` + one module per class     | `bun run examples:inspect` (here)                           | together with `examples/` |
+| the examples, dev linker                        | `bun run examples:inspect --js-mode dev`                    | together with `examples/` |
+
+The sketch output lands in `dev-out/<path>/` and is pruned after each build to
+exactly the modules `main.js` reaches, so a module listing is a reachability
+listing. `examples:build` wipes `examples/out` first, so an inspect build never
+leaks into a deploy.
+
+**Measure on separately compiled library output.** The same library sources give
+different IR depending on what they are compiled with. In a combined compile
+(library + consumer in one scalac run) scalac emits trait-initializer calls
+(`$init$`) it cannot yet prove empty, e.g. in `Quat$given_Vec4Mutable_Quat$`.
+Compiled alone, as the jar, they are absent, and the optimizer then inlines the
+`Vec4Base` accessors: `quatMul` became `q.w * p.x + …` instead of
+`x$2.P(q) * x$2.Q(p) + …`, and `Quat`'s fields kept their names. Of 22 sketches
+built both ways, 2 were ~430 bytes smaller on the jar, 16 identical, 4 differed
+in naming only (sketches-repo plan, phase 4). Since every sketch build now uses
+the jar, **jar-compiled output is what ships**. Consequences here:
+
+- §2.1's given dispatch (`Vec4MutableOps.set` through two givens) and §2.4's
+  link came from a combined compile. Phase 0 re-checks them on a jar-compiled
+  `rooms/columns` link before anything is built on them; some of that dispatch
+  may be this artifact rather than library design.
+- `examples:inspect` is a combined compile too (`src` + `examples` in one
+  project). Good for attribution, but exit criteria about dispatch and size are
+  judged on jar-compiled consumer output, or the examples are linked against a
+  separately compiled `src` (phase 0 decides).
+
+**Loop times this plan works against** (host, warm bloop): a `Columns.scala`
+edit (1031 lines, seven shades) rebuilds in 2.8–3.45 s, dev link included —
+confirms §3.1's "about 3 s of a 3.5 s rebuild". A trivalibs save during a
+consumer `sketch:watch` costs ~11–12 s to the reloaded sketch: jar rebuild (3–4
+s), watch restart, full recompile of the sketch against the new jar (~8 s). For
+long stretches of library work, `sketch:watch <path> --lib-src` compiles
+trivalibs as source instead (incremental, slower link). The jar is named by a
+content hash and never rewritten in place: a change to a `private inline` helper
+in a jar rewritten under the same path is not seen by zinc, and the consumer
+keeps the old inlined code.
 
 ### 2.1 Ops dispatch in a real program
 
@@ -285,10 +340,18 @@ trait F32Type[T] extends WGSLType[T]:
 
 ### 3.4 Dev-link compatibility is a requirement
 
-The consumer's watch loop is moving to the dev linker (fastLink), whose
-`asInstanceOf`s are checked. Library code must run there: no `Double` cast to
-`Float`, no cast between unrelated JS types to change a static type. §3.3's
-facade choice follows from this; phase 1 sweeps the existing casts.
+The consumer's watch loop runs on the dev linker (fastLink) since 2026-11-28,
+and its `asInstanceOf`s are checked. Library code must run there: no `Double`
+cast to `Float`, no cast between unrelated JS types to change a static type.
+§3.3's facade choice follows from this; phase 1 sweeps the existing casts.
+
+Found and fixed so far: `bufferdata`'s `setPrimitiveValue` cast each tuple
+element to `Float` / `Short` / `Int` before the DataView call and threw in
+`rooms/columns`. The value now goes to DataView untyped through a private
+`NarrowingDataView` facade, the same call in both linkers. With that, all 22
+sketches of the consumer run under the dev linker (checked in the browser,
+2026-11-29). The pattern for narrowing a JS number for a native API is in
+`CLAUDE.md`, "Diagnosing bundle size".
 
 ---
 
@@ -304,8 +367,10 @@ exit criteria decide when it is done.
   workloads (vertex fill of 100k vertices through `allocateAttribs` + `set0` /
   `set1`; `toBufferedGeometry` of a mesh; a `line2d` stroke geometry).
 - Record bundle sizes of two examples, raw and gzipped.
-- **Link check** (`bun run check:link`): a `jsMode full` + `smallestmodules`
-  link of `examples/`, then a script over the module directory that reports
+- **Link check** (`bun run check:link`): a script over a per-class module
+  directory — `examples/out` after `bun run examples:inspect`, or a sketch's
+  `dev-out/<path>/` after `bun run sketch:dev <path> --full` in the consumer
+  repo (§2.0) — that reports
   - every `scala.*` module and which non-stdlib module imports it;
   - op functions that call through `$thiz.` or a given accessor;
   - `Object.defineProperty` constructors;
@@ -313,8 +378,13 @@ exit criteria decide when it is done.
 
   It is the tool for every later exit criterion, and for §2.4 L6.
 
-- Exit: baseline numbers recorded here; the check reproduces §2.1, §2.2 and
-  §2.4.
+- **Which compile counts** (§2.0): re-check §2.1 and §2.4 on a jar-compiled
+  `rooms/columns` link and record what differs from the combined compile. Decide
+  whether the examples' link check needs `src` compiled separately too (a
+  library jar for `examples:inspect`), or whether dispatch criteria are judged
+  on consumer links only.
+- Exit: baseline numbers recorded here; the check reproduces §2.1, §2.2 and §2.4
+  on the compile that ships, with artifacts of the combined compile noted.
 
 ### Phase 1 — leak and cast fixes, no API change
 
@@ -322,8 +392,10 @@ exit criteria decide when it is done.
 - `PanelBinding` → plain `final class`; decide `BlendFn` / `BlendState` /
   `WgslFnData`.
 - Sweep `asInstanceOf` in `src/` for casts the dev linker would reject (258
-  today; most are union / opaque narrowing and fine). Run the examples under
-  `--js-mode dev` and fix what throws.
+  before the `bufferdata` fix; most are union / opaque narrowing and fine). Run
+  the examples under the dev linker (`bun run examples:inspect --js-mode dev`,
+  then `bun run examples:dev`) and fix what throws. Done ahead: `bufferdata`'s
+  setters (§3.4); the consumer's 22 sketches run clean.
 - Exit: the link check lists no `RTLong`, `WrappedArray`, `WrappedDictionary`;
   every example runs under the dev linker.
 
@@ -417,7 +489,10 @@ Its own design step; listed here because phases 3–5 rewrite the same derivatio
 code and should not make it slower.
 
 - Baseline first: a `bench/compile/` input with N shades and M binds, compiled
-  with the trace on a warm bloop; ms per `shade`, per `bind`.
+  with the trace on a warm bloop; ms per `shade`, per `bind`. Consumer-side
+  reference: a `Columns.scala` edit rebuilds in 2.8–3.45 s warm (§2.0).
+  Splitting a sketch into files is the consumer's optional workaround when a
+  sketch rebuilds slowly; this phase decides how often it is still needed.
 - Candidates, cheapest first:
   1. **One walk instead of eight.** A single recursive `inline` over the schema
      that yields one descriptor (names, WGSL types, formats, sizes together),

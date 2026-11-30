@@ -125,8 +125,9 @@ interpolation) — readability wins; the bundle-size discipline applies to libra
 code, not sketches. Mirror the package to the path. When new shader code is
 needed, prefer the DSL over raw WGSL.
 
-Cut a sketch into files for the edit loop: scalac recompiles only the edited
-file, and painter wiring (`p.shade`, `p.layerShade`, `.bind`) is the expensive
-code to recompile (inline expansion, up to ~150 ms per `shade`). Keep tunables
-(plain `val`s, not `inline`/`final val`) and shader bodies in their own files,
-apart from the wiring, so a tweak recompiles in well under a second.
+Compile time: scalac recompiles only the edited file, and painter wiring
+(`p.shade`, `p.layerShade`, `.bind`) is the expensive code to recompile. When a
+sketch's rebuilds get slow, splitting it into tunables (plain `val`s, not
+`inline`/`final val`), shader bodies and wiring files makes a tweak recompile
+only its own small file. An option for when the need appears, not a default:
+single-file sketches are fine.
