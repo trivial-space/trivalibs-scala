@@ -28,10 +28,9 @@ are most of what a consumer waits for when a file recompiles (§2.5, phase 9).
 - [done/js-compiled-output-performance-analysis.md](done/js-compiled-output-performance-analysis.md)
   — the first pass over emitted JS (A1–A3, B1, B2 done). §2.4 below revisits
   what it left open.
-- The consumer repo's `documents/sketch-dev-build-plan.md` — the build lanes
-  this plan measures with: per-class dev output, the shared library jar, the
-  checked-cast sweep. Done; what it hands over is §2.0. Its phase 5 (measuring a
-  sketch split into files) waits for phase 9 here.
+- The consumer repo's `documents/done/sketch-dev-build-plan.md` — the build
+  lanes this plan measures with: per-class dev output, the shared library jar,
+  the checked-cast sweep. Done and archived; what it hands over is §2.0.
 
 ---
 
