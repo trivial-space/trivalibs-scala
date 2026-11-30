@@ -227,6 +227,7 @@ bun run check            # type-check the library in isolation
 bun run test             # run all tests
 bun run examples:build   # build all examples → examples/out/
 bun run examples:watch   # incremental examples build with file watching
+bun run examples:inspect # one JS module per class, for bundle-size analysis
 bun run examples:dev     # static dev server for the examples (port 5000)
 bun run examples:dist    # assemble the deployable examples site → dist/
 bun run deploy           # examples:dist + wrangler deploy (manual, see below)

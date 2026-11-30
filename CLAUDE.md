@@ -13,8 +13,9 @@ of truth for lib + tests + examples.
 ```bash
 bun run check            # Type-check the library in isolation, from a clean build
 bun run test             # Run all tests
-bun run examples:build   # Build all examples → examples/out/
+bun run examples:build   # Build all examples → examples/out/ (wiped first; full + fewestmodules)
 bun run examples:watch   # Incremental examples build with file watching
+bun run examples:inspect # One module per class, for bundle analysis (see "Diagnosing bundle size")
 bun run examples:dev     # Bun static dev server for examples
 bun run examples:dist    # Assemble the deployable examples site → dist/
 bun run deploy           # examples:dist + wrangler deploy → trivalibs-examples.trivialspace.net
@@ -324,12 +325,14 @@ avoid them; in `inline` library helpers, route through native JS:
 
 ### Diagnosing bundle size
 
-Temporarily set `jsModuleSplitStyleStr smallestmodules` in `project.scala` to
-split the bundle into one module per class — module filenames then reveal
-exactly which classes (and which stdlib subtrees) are pulled in. Compare a
-`jsMode full` build (DCE applied, the deployment target) against `jsMode fast`
-(strict runtime checks, no DCE) to attribute weight precisely. Restore
-`fewestmodules` + `full` when done.
+`bun run examples:inspect` (or `examples:inspect:watch`) builds the examples
+with `smallestmodules`: one module per class, so module filenames reveal exactly
+which classes (and which stdlib subtrees) are pulled in. It keeps the `full`
+link (DCE applied, the deployment target); append `--js-mode dev` for the
+checked-casts linker. The example shims are unchanged, so `bun run examples:dev`
+serves it as usual. `examples:build` (and so `deploy`) wipes `examples/out`
+first, so per-class leftovers never ship. In the consuming sketch repo, the dev
+lane (`sketch:watch`) already emits one module per class.
 
 Note: `jsMode fast` enables strict runtime type checks (`$uF`, `$isFloat`, etc.)
 that `full` mode erases. Code that casts a `Double` to `Float` (or any narrowing
