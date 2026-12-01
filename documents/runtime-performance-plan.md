@@ -1135,14 +1135,13 @@ rollback count per method and the source position of each rollback, run before
 the stock linker on a `scala-cli run` classpath. Without it, a sentinel
 `for k <- 0 until 2` in the method shows the fallback: a `Range` in the output.
 
-Fix in the sketch: `mkWall(rotY, width, centerDistance)`. A wall of the box room
-is determined by its facing; the normal and center follow from it. With only
-scalar parameters it is no longer inlined: main 67 rollbacks, `mkWall` its own
-method at 183. Back to 2 lambdas and no `Range`, the frame allocating only the
-`Mat4` it uploads; Oxc gzip 49.7 KB (before the phase 48.7). Moving the frame,
-the shades and bakers, or the loops into `def`s did nothing: the walls were the
-cost. Marking `Quad.apply` `@noinline` brings the unchanged sketch from 435 to
-243, too close to the limit to rely on alone.
+Moving the frame, the shades and bakers, or the loops into `def`s did nothing:
+the walls were the cost. A sketch-side fix (a scalar-only
+`mkWall(rotY, width, centerDistance)`, which is not inlined: 67 / 183) works but
+shapes the code around the optimizer. The fix taken is in the library
+(`@noinline` polygon builders, below); the sketch keeps its
+`mkWall(center: Vec3, …)` and builds the wall with `Quad.fromDimensionsCenter`:
+main 75 rollbacks.
 
 Everywhere else the frame paths allocate the same or less (`base-triangle`,
 `tests/texture-bake`: 2 `Vec3` fewer per frame). Allocation sites drop in every
@@ -1171,13 +1170,30 @@ enough to switch: the whole deploy goes 808 → 790 KB gzip (2%), columns to 62.
 KB, and it needs `compress.sequences: false` to get around a terser crash on
 Rolldown output. The consumer stays on Oxc.
 
-Not tried yet: `@noinline` on the large setup helpers in `sketchlib.utils.room`
-(`Walls.corner`, `BeamAtlas.face`, `facesOutOfPlan`) to stop the duplication
-there. Their `Vec3` arguments would allocate again, which is fine in setup code;
-measure the size before deciding. The same for `Quad.apply` (and the other
-polygon constructors), which takes a level out of every mesh literal; check the
-rollback counts of the room templates and grid-ceiling with the patched linker
-alongside.
+Polygon constructors and builders are now `@noinline` (`Quad.apply`,
+`Triangle.apply`, `Quad.fromDimensions`/`fromCorners`/`fromThreeCorners`, the
+`Box` face builders). A call with a `Vec3`, tuple or lambda argument is inlined
+unless the callee is `@noinline`, so before this a builder's vertex literals
+counted against the caller and gave builder users no protection. Rollbacks of
+the largest method, patched linker:
+
+| Sketch                                        | before | `Quad.apply` only | + builders |
+| --------------------------------------------- | -----: | ----------------: | ---------: |
+| canvases, `mkWall(center: Vec3…)` + hand quad |    435 |               243 |          — |
+| canvases, `mkWall(center: Vec3…)` + builder   |    283 |               283 |         75 |
+| canvases, `mkWall(rotY…)` + hand quad         |    183 |                87 |         87 |
+| canvases, `mkWall(rotY…)` + builder           |    107 |               107 |         63 |
+| columns (`paintBay`)                          |     82 |                70 |         54 |
+| base                                          |     61 |                61 |         49 |
+| grid-ceiling                                  |    136 |               136 |         40 |
+| `BeamAtlas` constructor (room templates)      |     70 |                70 |       < 40 |
+| grid-canvases / hex / l-room                  |  45–49 |             45–49 |      43–49 |
+
+Oxc gzip with the builders `@noinline`: grid-ceiling −4.1%, room templates −1.9
+to −2.0%, columns −1.5%, base −0.4%, canvases −0.1%; pillar, gradients,
+open-space, texture-bake unchanged. No sketch grew. What remains per
+hand-written quad is the vertex tuple level (about 24 rollbacks with its
+`Vec3`/`Vec2`), which only a different vertex representation would remove.
 
 ### Later, not planned
 

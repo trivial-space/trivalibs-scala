@@ -345,8 +345,9 @@ Shader-side and CPU-side helpers are judged by different costs:
   is silently re-optimized without closure inlining or scalar replacement. A
   call with a `Vec*`/`Quat`/tuple argument is inlined unless the callee is
   `@noinline`, so the callee's literals count against the caller. Constructors
-  whose result always escapes therefore stay `@noinline` (`Quad.apply`,
-  `Triangle.apply`).
+  and builders whose result always escapes therefore stay `@noinline`
+  (`Quad.apply`, `Triangle.apply`, `Quad.fromDimensions`/`fromCorners`, the
+  `Box` face builders).
 
 Note: `Arr(...)` literals are safe in library code too — `Arr.apply` has
 concrete-arity `inline` overloads (0..12) that compile to native `js.Array(...)`

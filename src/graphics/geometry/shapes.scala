@@ -40,7 +40,7 @@ class Box(
     * the normalized box-local coordinate in `[0,1]^3` (front-top-left =
     * `(0,0,0)`, back-bottom-right = `(1,1,1)`). For this face `uvw.z = 0`.
     */
-  def frontFace[T](f: (Vec3, Vec3) => T): Quad[T] =
+  @noinline def frontFace[T](f: (Vec3, Vec3) => T): Quad[T] =
     Quad(
       f(frontTopLeft, Vec3(0, 0, 0)),
       f(frontBottomLeft, Vec3(0, 1, 0)),
@@ -55,7 +55,7 @@ class Box(
     * the normalized box-local coordinate in `[0,1]^3` (front-top-left =
     * `(0,0,0)`, back-bottom-right = `(1,1,1)`). For this face `uvw.z = 1`.
     */
-  def backFace[T](f: (Vec3, Vec3) => T): Quad[T] =
+  @noinline def backFace[T](f: (Vec3, Vec3) => T): Quad[T] =
     Quad(
       f(backTopRight, Vec3(1, 0, 1)),
       f(backBottomRight, Vec3(1, 1, 1)),
@@ -70,7 +70,7 @@ class Box(
     * the normalized box-local coordinate in `[0,1]^3` (front-top-left =
     * `(0,0,0)`, back-bottom-right = `(1,1,1)`). For this face `uvw.x = 0`.
     */
-  def leftFace[T](f: (Vec3, Vec3) => T): Quad[T] =
+  @noinline def leftFace[T](f: (Vec3, Vec3) => T): Quad[T] =
     Quad(
       f(backTopLeft, Vec3(0, 0, 1)),
       f(backBottomLeft, Vec3(0, 1, 1)),
@@ -85,7 +85,7 @@ class Box(
     * the normalized box-local coordinate in `[0,1]^3` (front-top-left =
     * `(0,0,0)`, back-bottom-right = `(1,1,1)`). For this face `uvw.x = 1`.
     */
-  def rightFace[T](f: (Vec3, Vec3) => T): Quad[T] =
+  @noinline def rightFace[T](f: (Vec3, Vec3) => T): Quad[T] =
     Quad(
       f(frontTopRight, Vec3(1, 0, 0)),
       f(frontBottomRight, Vec3(1, 1, 0)),
@@ -100,7 +100,7 @@ class Box(
     * the normalized box-local coordinate in `[0,1]^3` (front-top-left =
     * `(0,0,0)`, back-bottom-right = `(1,1,1)`). For this face `uvw.y = 0`.
     */
-  def topFace[T](f: (Vec3, Vec3) => T): Quad[T] =
+  @noinline def topFace[T](f: (Vec3, Vec3) => T): Quad[T] =
     Quad(
       f(backTopLeft, Vec3(0, 0, 1)),
       f(frontTopLeft, Vec3(0, 0, 0)),
@@ -115,7 +115,7 @@ class Box(
     * the normalized box-local coordinate in `[0,1]^3` (front-top-left =
     * `(0,0,0)`, back-bottom-right = `(1,1,1)`). For this face `uvw.y = 1`.
     */
-  def bottomFace[T](f: (Vec3, Vec3) => T): Quad[T] =
+  @noinline def bottomFace[T](f: (Vec3, Vec3) => T): Quad[T] =
     Quad(
       f(frontBottomLeft, Vec3(0, 1, 0)),
       f(backBottomLeft, Vec3(0, 1, 1)),
@@ -136,7 +136,7 @@ class Box(
   /** All six faces paired with their outward unit normal (axis-aligned). `f` is
     * applied to each (corner, uv) to build the per-vertex value.
     */
-  def faces[T](f: (Vec3, Vec3) => T): Arr[(Quad[T], Vec3)] = Arr(
+  @noinline def faces[T](f: (Vec3, Vec3) => T): Arr[(Quad[T], Vec3)] = Arr(
     (frontFace(f), Vec3(0, 0, 1)),
     (backFace(f), Vec3(0, 0, -1)),
     (leftFace(f), Vec3(-1, 0, 0)),

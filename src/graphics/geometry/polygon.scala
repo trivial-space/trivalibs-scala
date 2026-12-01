@@ -15,9 +15,10 @@ import trivalibs.utils.numbers.NumExt.given
 opaque type Triangle[T] <: Arr[T] = Arr[T]
 
 object Triangle:
-  // Polygon constructors are @noinline: a polygon is always stored, so
-  // inlining one only multiplies the optimizer's rollbacks on the vertex
-  // literals passed in (see the `@inline` value classes in CLAUDE.md).
+  // Polygon constructors and builders (`Quad.fromDimensions`, `Box` faces, …)
+  // are @noinline: a polygon is always stored, so inlining one only
+  // multiplies the optimizer's rollbacks on its vertex literals in the caller
+  // (see "Each scalar replacement is speculative" in CLAUDE.md).
   /** A triangle from three vertices, in CCW (front-facing) order. */
   @noinline def apply[T](a: T, b: T, c: T): Triangle[T] = Arr(a, b, c)
 
@@ -85,7 +86,7 @@ object Quad:
     * `uvAtPivot`: `(0,0)` = top-left, `(0.5,0.5)` = center, `(1,1)` =
     * bottom-right.
     */
-  def fromDimensions[T](
+  @noinline def fromDimensions[T](
       width: Double,
       height: Double,
       normal: Vec3,
@@ -109,7 +110,7 @@ object Quad:
     * AND height. Every call site passed an axis-aligned normal, so it never
     * showed.
     */
-  def fromDimensions[T](
+  @noinline def fromDimensions[T](
       width: Double,
       height: Double,
       normal: Vec3,
@@ -161,7 +162,7 @@ object Quad:
     fromDimensions(w, h, n, tl, Vec2(0.0, 0.0))(f)
 
   // From 4 explicit corner positions.  Normal is readable via Quad.normal on the result.
-  def fromCorners[T](
+  @noinline def fromCorners[T](
       tl: Vec3,
       bl: Vec3,
       br: Vec3,
@@ -177,7 +178,7 @@ object Quad:
   // Infer missing 4th corner from 3 adjacent corners (parallelogram rule).
   // a, b, c are the three known corners in the order tl(0) bl(1) br(2) tr(3),
   // skipping the missing slot.
-  def fromThreeCorners[T](
+  @noinline def fromThreeCorners[T](
       a: Vec3,
       b: Vec3,
       c: Vec3,
