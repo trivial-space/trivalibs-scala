@@ -115,7 +115,7 @@ object BufferTriangle:
 
     val vertexBuffer = device.createBuffer(
       Obj.literal(
-        size = vertices.arrayBuffer.byteLength,
+        size = vertices.data.buffer.byteLength,
         usage = GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
       ),
     )
@@ -124,7 +124,7 @@ object BufferTriangle:
     device.queue.writeBuffer(
       vertexBuffer,
       0,
-      vertices.arrayBuffer,
+      vertices.data.buffer,
     )
 
     // Create uniform buffer for tint color

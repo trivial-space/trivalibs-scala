@@ -5,6 +5,7 @@ import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.Vec3
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.NumExt.given
 
 // Winding convention for all polygons: CCW viewed from front.
 
@@ -14,8 +15,12 @@ import trivalibs.utils.js.*
 opaque type Triangle[T] <: Arr[T] = Arr[T]
 
 object Triangle:
+  // Polygon constructors and builders (`Quad.fromDimensions`, `Box` faces, …)
+  // are @noinline: a polygon is always stored, so inlining one only
+  // multiplies the optimizer's rollbacks on its vertex literals in the caller
+  // (see "Each scalar replacement is speculative" in CLAUDE.md).
   /** A triangle from three vertices, in CCW (front-facing) order. */
-  def apply[T](a: T, b: T, c: T): Triangle[T] = Arr(a, b, c)
+  @noinline def apply[T](a: T, b: T, c: T): Triangle[T] = Arr(a, b, c)
 
   extension [T](tri: Triangle[T])
     def a: T = tri(0)
@@ -67,7 +72,8 @@ object QuadCorner:
 object Quad:
   /** A quad from its four corners in CCW order: top-left, bottom-left,
     * bottom-right, top-right. */
-  def apply[T](tl: T, bl: T, br: T, tr: T): Quad[T] = Arr(tl, bl, br, tr)
+  @noinline def apply[T](tl: T, bl: T, br: T, tr: T): Quad[T] =
+    Arr(tl, bl, br, tr)
 
   /** Dimensioned construction with the in-plane orientation **inferred** from
     * world up (swapping the reference to `-Z` when the normal is near-vertical
@@ -80,7 +86,7 @@ object Quad:
     * `uvAtPivot`: `(0,0)` = top-left, `(0.5,0.5)` = center, `(1,1)` =
     * bottom-right.
     */
-  def fromDimensions[T](
+  @noinline def fromDimensions[T](
       width: Double,
       height: Double,
       normal: Vec3,
@@ -88,7 +94,7 @@ object Quad:
       uvAtPivot: Vec2 = Vec2(0.5, 0.5),
   )(f: (Vec3, Vec2) => T): Quad[T] =
     val n = normal.normalize
-    val up = if math.abs(n.y) > 0.999 then -Vec3.Z else Vec3.Y
+    val up = if n.y.abs > 0.999 then -Vec3.Z else Vec3.Y
     fromDimensions(width, height, n, up.cross(n), pivot, uvAtPivot)(f)
 
   /** Dimensioned construction with the in-plane orientation **given**:
@@ -104,7 +110,7 @@ object Quad:
     * AND height. Every call site passed an axis-aligned normal, so it never
     * showed.
     */
-  def fromDimensions[T](
+  @noinline def fromDimensions[T](
       width: Double,
       height: Double,
       normal: Vec3,
@@ -156,7 +162,7 @@ object Quad:
     fromDimensions(w, h, n, tl, Vec2(0.0, 0.0))(f)
 
   // From 4 explicit corner positions.  Normal is readable via Quad.normal on the result.
-  def fromCorners[T](
+  @noinline def fromCorners[T](
       tl: Vec3,
       bl: Vec3,
       br: Vec3,
@@ -172,7 +178,7 @@ object Quad:
   // Infer missing 4th corner from 3 adjacent corners (parallelogram rule).
   // a, b, c are the three known corners in the order tl(0) bl(1) br(2) tr(3),
   // skipping the missing slot.
-  def fromThreeCorners[T](
+  @noinline def fromThreeCorners[T](
       a: Vec3,
       b: Vec3,
       c: Vec3,

@@ -14,6 +14,7 @@ import trivalibs.graphics.shader.dsl.{*, given}
 import trivalibs.graphics.shader.{*, given}
 import trivalibs.utils.js.*
 import trivalibs.utils.numbers.NumExt.given
+import trivalibs.utils.numbers.Pi
 
 import scala.scalajs.js.annotation.*
 
@@ -147,7 +148,7 @@ def main(): Unit =
     val view = Mat4.lookAt(-5.0, 15.0, 25.0, 3.0, 1.0, 5.0, 0.0, 1.0, 0.0)
 
     painter.onResize: (w, h) =>
-      val p = Mat4.perspective(Math.PI / 4.0, w / h, 0.1, 200.0)
+      val p = Mat4.perspective(Pi / 4.0, w / h, 0.1, 200.0)
       panel.bind("viewProj" := p * view)
       painter.paint(panel)
       painter.show(panel)

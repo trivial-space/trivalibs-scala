@@ -9,6 +9,7 @@ import trivalibs.graphics.shader.None as GPUNone
 import trivalibs.graphics.shader.{*, given}
 import trivalibs.utils.animation.animate
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.Pi
 import trivalibs.utils.random.*
 
 import scala.scalajs.js.annotation.*
@@ -95,13 +96,13 @@ def main(): Unit =
       .bind("viewProj" := viewProj)
 
     val aspect = canvas.width.toDouble / canvas.height.toDouble
-    val proj = Mat4.perspective(math.Pi / 3.0, aspect, 0.1, 100.0)
+    val proj = Mat4.perspective(Pi / 3.0, aspect, 0.1, 100.0)
     val view = Mat4.lookAt(0.0, 5.0, 20.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
     viewProj.set(proj * view)
 
     painter.onResize: (w, h) =>
       val a = w / h
-      val p = Mat4.perspective(math.Pi / 3.0, a, 0.1, 100.0)
+      val p = Mat4.perspective(Pi / 3.0, a, 0.1, 100.0)
       viewProj.set(p * view)
 
     var time = 0.0

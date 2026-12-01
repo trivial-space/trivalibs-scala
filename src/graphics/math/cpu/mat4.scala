@@ -1,60 +1,8 @@
 package trivalibs.graphics.math.cpu
 
-import trivalibs.bufferdata.F32
-import trivalibs.bufferdata.StructRef
 import trivalibs.graphics.math.*
 
 // === implementations for common matrix types ===
-// Note: Mat4Buffer uses F32 by default (for GPU upload)
-
-// format: off
-type Mat4Buffer = (
-  F32, F32, F32, F32,
-  F32, F32, F32, F32,
-  F32, F32, F32, F32,
-  F32, F32, F32, F32
-)
-// format: on
-
-object Mat4Buffer:
-  given Mat4Mutable[StructRef[Mat4Buffer]]:
-    extension (m: StructRef[Mat4Buffer])
-      inline def m00 = m.getAt(0): Double
-      inline def m01 = m.getAt(1): Double
-      inline def m02 = m.getAt(2): Double
-      inline def m03 = m.getAt(3): Double
-      inline def m10 = m.getAt(4): Double
-      inline def m11 = m.getAt(5): Double
-      inline def m12 = m.getAt(6): Double
-      inline def m13 = m.getAt(7): Double
-      inline def m20 = m.getAt(8): Double
-      inline def m21 = m.getAt(9): Double
-      inline def m22 = m.getAt(10): Double
-      inline def m23 = m.getAt(11): Double
-      inline def m30 = m.getAt(12): Double
-      inline def m31 = m.getAt(13): Double
-      inline def m32 = m.getAt(14): Double
-      inline def m33 = m.getAt(15): Double
-      inline def m00_=(v: Double) = m.setAt(0)(v.toFloat)
-      inline def m01_=(v: Double) = m.setAt(1)(v.toFloat)
-      inline def m02_=(v: Double) = m.setAt(2)(v.toFloat)
-      inline def m03_=(v: Double) = m.setAt(3)(v.toFloat)
-      inline def m10_=(v: Double) = m.setAt(4)(v.toFloat)
-      inline def m11_=(v: Double) = m.setAt(5)(v.toFloat)
-      inline def m12_=(v: Double) = m.setAt(6)(v.toFloat)
-      inline def m13_=(v: Double) = m.setAt(7)(v.toFloat)
-      inline def m20_=(v: Double) = m.setAt(8)(v.toFloat)
-      inline def m21_=(v: Double) = m.setAt(9)(v.toFloat)
-      inline def m22_=(v: Double) = m.setAt(10)(v.toFloat)
-      inline def m23_=(v: Double) = m.setAt(11)(v.toFloat)
-      inline def m30_=(v: Double) = m.setAt(12)(v.toFloat)
-      inline def m31_=(v: Double) = m.setAt(13)(v.toFloat)
-      inline def m32_=(v: Double) = m.setAt(14)(v.toFloat)
-      inline def m33_=(v: Double) = m.setAt(15)(v.toFloat)
-
-  given Mat4MutableOps[StructRef[Mat4Buffer]] =
-    new Mat4MutableOps[StructRef[Mat4Buffer]] {}
-
 // format: off
 type Mat4Tuple = (
     Double, Double, Double, Double,
@@ -72,7 +20,7 @@ object Mat4Tuple extends Mat4ImmutableOps[Mat4Tuple]:
       m20: Double, m21: Double, m22: Double, m23: Double,
       m30: Double, m31: Double, m32: Double, m33: Double,
   ) = (m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23, m30, m31, m32, m33)
-  given Mat4ImmutableOps[Mat4Tuple] = Mat4Tuple
+  inline given Mat4ImmutableOps[Mat4Tuple] = Mat4Tuple
 // format: on
 
   given Mat4Base[Mat4Tuple]:
@@ -100,8 +48,8 @@ object Mat4Tuple extends Mat4ImmutableOps[Mat4Tuple]:
   * Companion factories: `Mat4.identity`, `.fromTranslation`, `.fromScale`,
   * `.fromTranslationRotationScale`, `.perspective`, `.lookAt`. Ops: `*` (matrix
   * or vector), `.inverse`, `.transpose`, `.toMat3`. Stored column-major (WGSL
-  * convention); siblings `Mat4Tuple`/`Mat4Buffer`. */
-class Mat4(
+  * convention); sibling `Mat4Tuple`. */
+final class Mat4(
     var m00: Double = 1.0, var m01: Double = 0.0, var m02: Double = 0.0, var m03: Double = 0.0,
     var m10: Double = 0.0, var m11: Double = 1.0, var m12: Double = 0.0, var m13: Double = 0.0,
     var m20: Double = 0.0, var m21: Double = 0.0, var m22: Double = 1.0, var m23: Double = 0.0,
@@ -118,7 +66,7 @@ object Mat4 extends Mat4ImmutableOps[Mat4]:
       m30: Double, m31: Double, m32: Double, m33: Double,
   ) = new Mat4(m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23, m30, m31, m32, m33)
 
-  given Mat4ImmutableOps[Mat4] = Mat4
+  inline given Mat4ImmutableOps[Mat4] = Mat4
 
   def fromTranslation(t: Vec3): Mat4 = fromTranslation(t.x, t.y, t.z)
   def fromScale(s: Vec3): Mat4       = fromScale(s.x, s.y, s.z)
@@ -185,4 +133,4 @@ object Mat4 extends Mat4ImmutableOps[Mat4]:
       inline def m32_=(v: Double) = m.m32 = v
       inline def m33_=(v: Double) = m.m33 = v
 
-  given Mat4MutableOps[Mat4] = new Mat4MutableOps[Mat4] {}
+  given Mat4MutableOps[Mat4]()

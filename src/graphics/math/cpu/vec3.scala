@@ -1,49 +1,8 @@
 package trivalibs.graphics.math.cpu
 
-import trivalibs.bufferdata.F32
-import trivalibs.bufferdata.F64
-import trivalibs.bufferdata.StructRef
 import trivalibs.graphics.math.*
 
 // === implementations for common vector types ===
-
-// ==== Buffer types ====
-// Note: Vec3Buffer uses F32 (for GPU upload), Vec3dBuffer uses F64
-
-/** GPU buffer layout for a 3-component vector (3×`f32`) — the form the GPU
-  * sees, used by `StructRef`/`StructArray`. The `…dBuffer` variant is `f64`.
-  * One of the three `Vec3` representations (mutable [[Vec3]] class, immutable
-  * [[Vec3Tuple]], buffer type); they share method names and convert via givens.
-  */
-type Vec3Buffer = (F32, F32, F32)
-
-object Vec3Buffer:
-  given vec3MutableBuffer: Vec3Mutable[StructRef[Vec3Buffer]]:
-    extension (v: StructRef[Vec3Buffer])
-      inline def x = v.getAt(0): Double
-      inline def y = v.getAt(1): Double
-      inline def z = v.getAt(2): Double
-      inline def x_=(value: Double) = v.setAt(0)(value.toFloat)
-      inline def y_=(value: Double) = v.setAt(1)(value.toFloat)
-      inline def z_=(value: Double) = v.setAt(2)(value.toFloat)
-
-  given vec3MutableOpsBuffer: Vec3MutableOps[StructRef[Vec3Buffer]] =
-    new Vec3MutableOps[StructRef[Vec3Buffer]] {}
-
-type Vec3dBuffer = (F64, F64, F64)
-
-object Vec3dBuffer:
-  given vec3MutableDBuffer: Vec3Mutable[StructRef[Vec3dBuffer]]:
-    extension (v: StructRef[Vec3dBuffer])
-      inline def x = v.getAt(0): Double
-      inline def y = v.getAt(1): Double
-      inline def z = v.getAt(2): Double
-      inline def x_=(value: Double) = v.setAt(0)(value)
-      inline def y_=(value: Double) = v.setAt(1)(value)
-      inline def z_=(value: Double) = v.setAt(2)(value)
-
-  given vec3MutableOpsDBuffer: Vec3MutableOps[StructRef[Vec3dBuffer]] =
-    new Vec3MutableOps[StructRef[Vec3dBuffer]] {}
 
 // ===== Tuple and class types =====
 
@@ -51,7 +10,7 @@ type Vec3Tuple = (Double, Double, Double)
 
 object Vec3Tuple extends Vec3ImmutableOps[Vec3Tuple]:
   inline def create(x: Double, y: Double, z: Double) = (x, y, z)
-  given Vec3ImmutableOps[Vec3Tuple] = Vec3Tuple
+  inline given Vec3ImmutableOps[Vec3Tuple] = Vec3Tuple
   val zero: Vec3Tuple = (0.0, 0.0, 0.0)
   val X: Vec3Tuple = (1.0, 0.0, 0.0)
   val Y: Vec3Tuple = (0.0, 1.0, 0.0)
@@ -65,15 +24,20 @@ object Vec3Tuple extends Vec3ImmutableOps[Vec3Tuple]:
 
 /** Mutable 3D vector (CPU workhorse). Construct `Vec3(x, y, z)`; ops include
   * `+ - * /` (vector or scalar), `.dot`, `.cross`, `.length`, `.normalize`,
-  * `.mix`, in-place variants (`.addSelf`, `.normalizeSelf`, …), and swizzles.
-  * Companion has `zero`, `one`, `X`/`Y`/`Z`. Two sibling representations exist:
-  * [[Vec3Tuple]] (immutable) and [[Vec3Buffer]] (GPU).
+  * `.mix`, in place `+= -= *= /=` and `.normalizeSelf`, into a target
+  * `.addTo(out, …)`, `.normalizeTo(out)`, …, and swizzles. Companion has
+  * `zero`, `one`, `X`/`Y`/`Z`. Two sibling representations exist:
+  * [[Vec3Tuple]] (immutable) and `Vec3Ref` (a field in vertex data).
+  *
+  * `@inline`: a `Vec3` that does not escape — the result of `b * dt` in
+  * `a += b * dt`, a local `val` — is replaced by local variables when linked,
+  * so operator expressions allocate only the values that are stored.
   */
-class Vec3(var x: Double = 0.0, var y: Double = 0.0, var z: Double = 0.0)
+@inline final class Vec3(var x: Double = 0.0, var y: Double = 0.0, var z: Double = 0.0)
 
 object Vec3 extends Vec3ImmutableOps[Vec3]:
   inline def create(x: Double, y: Double, z: Double) = new Vec3(x, y, z)
-  given Vec3ImmutableOps[Vec3] = Vec3
+  inline given Vec3ImmutableOps[Vec3] = Vec3
 
   /** Concrete, so generic `[T: Lerp]` callers get a module and nothing
     * allocates at any call site. A parameterized instance would put an
@@ -86,9 +50,9 @@ object Vec3 extends Vec3ImmutableOps[Vec3]:
   given lerpInstance: LerpBy[Vec3, Double]:
     extension (a: Vec3) inline def lerp(b: Vec3, t: Double): Vec3 = a.mix(b, t)
 
-  def apply(x: Double, y: Double, z: Double): Vec3 = new Vec3(x, y, z)
-  def apply(scalar: Double): Vec3 = new Vec3(scalar, scalar, scalar)
-  def apply(xy: Vec2, z: Double): Vec3 = new Vec3(xy.x, xy.y, z)
+  @inline def apply(x: Double, y: Double, z: Double): Vec3 = new Vec3(x, y, z)
+  @inline def apply(scalar: Double): Vec3 = new Vec3(scalar, scalar, scalar)
+  @inline def apply(xy: Vec2, z: Double): Vec3 = new Vec3(xy.x, xy.y, z)
 
   def zero: Vec3 = new Vec3(0.0, 0.0, 0.0)
   def one: Vec3 = new Vec3(1.0, 1.0, 1.0)
@@ -105,7 +69,47 @@ object Vec3 extends Vec3ImmutableOps[Vec3]:
       inline def y_=(value: Double) = v.y = value
       inline def z_=(value: Double) = v.z = value
 
-  given Vec3MutableOps[Vec3] = new Vec3MutableOps[Vec3] {}
+  given Vec3MutableOps[Vec3]()
 
   given Conversion[Vec3, Vec3Tuple] = _.toTuple
   given Conversion[Vec3Tuple, Vec3] = _.toVec3
+
+/** Operators for a mutable representation without values of its own — the f32
+  * refs (`Vec3Ref`, `StructRef[Vec3Buffer]`). Each returns a [[Vec3]], which is
+  * replaced by locals where it does not escape, so `pos += vel * dt` on refs
+  * links to array loads and stores. Vector operands may be of any
+  * representation. For other ops, `Vec3.from(ref)` first, equally free.
+  */
+trait Vec3RefOps[R]:
+  extension (v: R)(using Vec3Base[R])
+    @scala.annotation.targetName("refAddVec")
+    @inline
+    def +[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Vec3 =
+      Vec3(v.x + other.x, v.y + other.y, v.z + other.z)
+    @scala.annotation.targetName("refAddScalar")
+    @inline
+    def +(scalar: Double): Vec3 = Vec3(v.x + scalar, v.y + scalar, v.z + scalar)
+    @scala.annotation.targetName("refSubVec")
+    @inline
+    def -[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Vec3 =
+      Vec3(v.x - other.x, v.y - other.y, v.z - other.z)
+    @scala.annotation.targetName("refSubScalar")
+    @inline
+    def -(scalar: Double): Vec3 = Vec3(v.x - scalar, v.y - scalar, v.z - scalar)
+    @scala.annotation.targetName("refMulVec")
+    @inline
+    def *[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Vec3 =
+      Vec3(v.x * other.x, v.y * other.y, v.z * other.z)
+    @scala.annotation.targetName("refMulScalar")
+    @inline
+    def *(scalar: Double): Vec3 = Vec3(v.x * scalar, v.y * scalar, v.z * scalar)
+    @scala.annotation.targetName("refDivVec")
+    @inline
+    def /[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Vec3 =
+      Vec3(v.x / other.x, v.y / other.y, v.z / other.z)
+    @scala.annotation.targetName("refDivScalar")
+    @inline
+    def /(scalar: Double): Vec3 = Vec3(v.x / scalar, v.y / scalar, v.z / scalar)
+    @scala.annotation.targetName("refNegate")
+    @inline
+    def unary_- : Vec3 = Vec3(-v.x, -v.y, -v.z)

@@ -112,10 +112,14 @@ trait Vec3ImmutableOpsG[Num, Vec]:
 
 trait Vec3Base[Vec] extends Vec3BaseG[Double, Vec]:
   extension (v: Vec)
+    @inline
     def dot(other: Vec): Double =
       v.x * other.x + v.y * other.y + v.z * other.z
+    @inline
     def length_squared: Double = v.dot(v)
+    @inline
     def length: Double = v.length_squared.sqrt
+    @inline
     def distance(other: Vec): Double =
       val dx = v.x - other.x
       val dy = v.y - other.y
@@ -127,6 +131,7 @@ trait Vec3ImmutableOps[Vec]:
 
   def create(x: Double, y: Double, z: Double): Vec
 
+  @inline
   def from[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Vec =
     create(other.x, other.y, other.z)
 
@@ -166,61 +171,97 @@ trait Vec3ImmutableOps[Vec]:
     )
 
   extension (v: Vec)(using Vec3Base[Vec])
+    // The vector operand of `+ - * /` may be of any representation (a ref, a
+    // tuple); the result has the receiver's.
     @scala.annotation.targetName("addVec")
-    def +(other: Vec): Vec = create(v.x + other.x, v.y + other.y, v.z + other.z)
+    @inline
+    def +[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Vec = create(v.x + other.x, v.y + other.y, v.z + other.z)
     @scala.annotation.targetName("addScalar")
+    @inline
     def +(scalar: Double): Vec = create(v.x + scalar, v.y + scalar, v.z + scalar)
     @scala.annotation.targetName("negateVec")
+    @inline
     def unary_- : Vec = create(-v.x, -v.y, -v.z)
     @scala.annotation.targetName("subVec")
-    def -(other: Vec): Vec = create(v.x - other.x, v.y - other.y, v.z - other.z)
+    @inline
+    def -[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Vec = create(v.x - other.x, v.y - other.y, v.z - other.z)
     @scala.annotation.targetName("subScalar")
+    @inline
     def -(scalar: Double): Vec = create(v.x - scalar, v.y - scalar, v.z - scalar)
     @scala.annotation.targetName("mulVec")
-    def *(other: Vec): Vec = create(v.x * other.x, v.y * other.y, v.z * other.z)
+    @inline
+    def *[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Vec = create(v.x * other.x, v.y * other.y, v.z * other.z)
     @scala.annotation.targetName("mulScalar")
+    @inline
     def *(scalar: Double): Vec = create(v.x * scalar, v.y * scalar, v.z * scalar)
     @scala.annotation.targetName("divVec")
-    def /(other: Vec): Vec = create(v.x / other.x, v.y / other.y, v.z / other.z)
+    @inline
+    def /[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Vec = create(v.x / other.x, v.y / other.y, v.z / other.z)
     @scala.annotation.targetName("divScalar")
+    @inline
     def /(scalar: Double): Vec = create(v.x / scalar, v.y / scalar, v.z / scalar)
+    @inline
     def cross(other: Vec): Vec =
       create(
         v.y * other.z - v.z * other.y,
         v.z * other.x - v.x * other.z,
         v.x * other.y - v.y * other.x,
       )
+    @inline
     def normalize: Vec = v / v.length
 
+    @inline
     def abs: Vec = create(v.x.abs, v.y.abs, v.z.abs)
+    @inline
     def sign: Vec = create(v.x.sign, v.y.sign, v.z.sign)
+    @inline
     def floor: Vec = create(v.x.floor, v.y.floor, v.z.floor)
+    @inline
     def ceil: Vec = create(v.x.ceil, v.y.ceil, v.z.ceil)
+    @inline
     def round: Vec = create(v.x.round, v.y.round, v.z.round)
+    @inline
     def fract: Vec = create(v.x.fract, v.y.fract, v.z.fract)
+    @inline
     def exp: Vec = create(v.x.exp, v.y.exp, v.z.exp)
+    @inline
     def log: Vec = create(v.x.log, v.y.log, v.z.log)
+    @inline
     def log2: Vec = create(v.x.log2, v.y.log2, v.z.log2)
+    @inline
     def sqrt: Vec = create(v.x.sqrt, v.y.sqrt, v.z.sqrt)
+    @inline
     def inverseSqrt: Vec = create(v.x.inverseSqrt, v.y.inverseSqrt, v.z.inverseSqrt)
+    @inline
     def trunc: Vec = create(v.x.trunc, v.y.trunc, v.z.trunc)
+    @inline
     def exp2: Vec = create(v.x.exp2, v.y.exp2, v.z.exp2)
     @scala.annotation.targetName("powVec")
+    @inline
     def pow(e: Vec): Vec = create(v.x.pow(e.x), v.y.pow(e.y), v.z.pow(e.z))
     @scala.annotation.targetName("powScalar")
+    @inline
     def pow(e: Double): Vec = create(v.x.pow(e), v.y.pow(e), v.z.pow(e))
 
+    @inline
     def min(other: Vec): Vec = create(v.x.min(other.x), v.y.min(other.y), v.z.min(other.z))
+    @inline
     def max(other: Vec): Vec = create(v.x.max(other.x), v.y.max(other.y), v.z.max(other.z))
+    @inline
     def clamp(lo: Double, hi: Double): Vec =
       create(v.x.clamp(lo, hi), v.y.clamp(lo, hi), v.z.clamp(lo, hi))
+    @inline
     def clamp01: Vec = create(v.x.clamp01, v.y.clamp01, v.z.clamp01)
+    @inline
     def fit0111: Vec = create(v.x.fit0111, v.y.fit0111, v.z.fit0111)
+    @inline
     def fit1101: Vec = create(v.x.fit1101, v.y.fit1101, v.z.fit1101)
     @scala.annotation.targetName("mixVec")
+    @inline
     def mix(b: Vec, t: Vec): Vec =
       create(v.x.mix(b.x, t.x), v.y.mix(b.y, t.y), v.z.mix(b.z, t.z))
     @scala.annotation.targetName("mixScalar")
+    @inline
     def mix(b: Vec, t: Double): Vec =
       create(v.x.mix(b.x, t), v.y.mix(b.y, t), v.z.mix(b.z, t))
     @scala.annotation.targetName("lerpVec")
@@ -228,18 +269,25 @@ trait Vec3ImmutableOps[Vec]:
     @scala.annotation.targetName("lerpScalar")
     inline def lerp(b: Vec, t: Double): Vec = v.mix(b, t)
     @scala.annotation.targetName("ltVec")
+    @inline
     def <(other: Vec): Vec = create(v.x.lt(other.x), v.y.lt(other.y), v.z.lt(other.z))
     @scala.annotation.targetName("lteVec")
+    @inline
     def <=(other: Vec): Vec = create(v.x.lte(other.x), v.y.lte(other.y), v.z.lte(other.z))
     @scala.annotation.targetName("gtVec")
+    @inline
     def >(other: Vec): Vec = create(v.x.gt(other.x), v.y.gt(other.y), v.z.gt(other.z))
     @scala.annotation.targetName("gteVec")
+    @inline
     def >=(other: Vec): Vec = create(v.x.gte(other.x), v.y.gte(other.y), v.z.gte(other.z))
     @scala.annotation.targetName("stepVec")
+    @inline
     def step(edge: Vec): Vec = create(v.x.step(edge.x), v.y.step(edge.y), v.z.step(edge.z))
     @scala.annotation.targetName("stepScalar")
+    @inline
     def step(edge: Double): Vec = create(v.x.step(edge), v.y.step(edge), v.z.step(edge))
     @scala.annotation.targetName("smoothstepVec")
+    @inline
     def smoothstep(edge0: Vec, edge1: Vec): Vec =
       create(
         v.x.smoothstep(edge0.x, edge1.x),
@@ -247,6 +295,7 @@ trait Vec3ImmutableOps[Vec]:
         v.z.smoothstep(edge0.z, edge1.z),
       )
     @scala.annotation.targetName("smoothstepScalar")
+    @inline
     def smoothstep(edge0: Double, edge1: Double): Vec =
       create(
         v.x.smoothstep(edge0, edge1),
@@ -254,9 +303,11 @@ trait Vec3ImmutableOps[Vec]:
         v.z.smoothstep(edge0, edge1),
       )
 
+    @inline
     def reflect(n: Vec): Vec =
       val d = v.dot(n) * 2.0
       create(v.x - n.x * d, v.y - n.y * d, v.z - n.z * d)
+    @inline
     def refract(n: Vec, eta: Double): Vec =
       val dotNI = n.dot(v)
       val k = 1.0 - eta * eta * (1.0 - dotNI * dotNI)
@@ -278,79 +329,113 @@ trait Vec3Mutable[Vec] extends Vec3Base[Vec]:
 trait Vec3MutableOps[Vec]:
 
   extension (v: Vec)(using Vec3Mutable[Vec])
+    @inline
     def set[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Unit =
       v.x = other.x
       v.y = other.y
       v.z = other.z
+    @inline
     def :=[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Unit =
       v.set(other)
 
-    def add(other: Vec, out: Vec = v): Vec =
+    /** `v op other` written into `out`, which is returned; componentwise for a
+      * vector of any representation, broadcast for a scalar. `out` may be `v`
+      * or `other`. In place, use the operators (`+=`, `*=`, …).
+      */
+    @scala.annotation.targetName("addVecTo")
+    @inline
+    def addTo[Vec3_](out: Vec, other: Vec3_)(using Vec3Base[Vec3_]): Vec =
       out.x = v.x + other.x
       out.y = v.y + other.y
       out.z = v.z + other.z
       out
-    def sub(other: Vec, out: Vec = v): Vec =
-      out.x = v.x - other.x
-      out.y = v.y - other.y
-      out.z = v.z - other.z
-      out
-    def mul(other: Vec, out: Vec = v): Vec =
-      out.x = v.x * other.x
-      out.y = v.y * other.y
-      out.z = v.z * other.z
-      out
-    def div(other: Vec, out: Vec = v): Vec =
-      out.x = v.x / other.x
-      out.y = v.y / other.y
-      out.z = v.z / other.z
-      out
-
-    def addS(scalar: Double, out: Vec = v): Vec =
+    @scala.annotation.targetName("addScalarTo")
+    @inline
+    def addTo(out: Vec, scalar: Double): Vec =
       out.x = v.x + scalar
       out.y = v.y + scalar
       out.z = v.z + scalar
       out
-    def subS(scalar: Double, out: Vec = v): Vec =
+    @scala.annotation.targetName("subVecTo")
+    @inline
+    def subTo[Vec3_](out: Vec, other: Vec3_)(using Vec3Base[Vec3_]): Vec =
+      out.x = v.x - other.x
+      out.y = v.y - other.y
+      out.z = v.z - other.z
+      out
+    @scala.annotation.targetName("subScalarTo")
+    @inline
+    def subTo(out: Vec, scalar: Double): Vec =
       out.x = v.x - scalar
       out.y = v.y - scalar
       out.z = v.z - scalar
       out
-    def mulS(scalar: Double, out: Vec = v): Vec =
+    @scala.annotation.targetName("mulVecTo")
+    @inline
+    def mulTo[Vec3_](out: Vec, other: Vec3_)(using Vec3Base[Vec3_]): Vec =
+      out.x = v.x * other.x
+      out.y = v.y * other.y
+      out.z = v.z * other.z
+      out
+    @scala.annotation.targetName("mulScalarTo")
+    @inline
+    def mulTo(out: Vec, scalar: Double): Vec =
       out.x = v.x * scalar
       out.y = v.y * scalar
       out.z = v.z * scalar
       out
-    def divS(scalar: Double, out: Vec = v): Vec =
+    @scala.annotation.targetName("divVecTo")
+    @inline
+    def divTo[Vec3_](out: Vec, other: Vec3_)(using Vec3Base[Vec3_]): Vec =
+      out.x = v.x / other.x
+      out.y = v.y / other.y
+      out.z = v.z / other.z
+      out
+    @scala.annotation.targetName("divScalarTo")
+    @inline
+    def divTo(out: Vec, scalar: Double): Vec =
       out.x = v.x / scalar
       out.y = v.y / scalar
       out.z = v.z / scalar
       out
 
+    /** In place; the vector operand may be of any representation, so
+      * `pos += vel * dt` works on refs too. A temporary like `vel * dt` is
+      * replaced by locals where it does not escape, so this allocates nothing.
+      */
     @scala.annotation.targetName("addVecAssign")
-    def +=(other: Vec): Unit =
-      v.add(other)
+    @inline
+    def +=[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Unit =
+      v.addTo(v, other)
     @scala.annotation.targetName("addScalarAssign")
+    @inline
     def +=(scalar: Double): Unit =
-      v.addS(scalar)
+      v.addTo(v, scalar)
     @scala.annotation.targetName("subVecAssign")
-    def -=(other: Vec): Unit =
-      v.sub(other)
+    @inline
+    def -=[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Unit =
+      v.subTo(v, other)
     @scala.annotation.targetName("subScalarAssign")
+    @inline
     def -=(scalar: Double): Unit =
-      v.subS(scalar)
+      v.subTo(v, scalar)
+    @scala.annotation.targetName("mulVecAssign")
+    @inline
+    def *=[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Unit =
+      v.mulTo(v, other)
     @scala.annotation.targetName("mulScalarAssign")
+    @inline
     def *=(scalar: Double): Unit =
-      v.mulS(scalar)
+      v.mulTo(v, scalar)
+    @scala.annotation.targetName("divVecAssign")
+    @inline
+    def /=[Vec3_](other: Vec3_)(using Vec3Base[Vec3_]): Unit =
+      v.divTo(v, other)
     @scala.annotation.targetName("divScalarAssign")
+    @inline
     def /=(scalar: Double): Unit =
-      v.divS(scalar)
-    @scala.annotation.targetName("mulComponentwiseAssign")
-    def *=(other: Vec): Unit =
-      v.mul(other)
-    @scala.annotation.targetName("divComponentwiseAssign")
-    def /=(other: Vec): Unit =
-      v.div(other)
+      v.divTo(v, scalar)
 
-    def normalizeTo(out: Vec): Vec = v.divS(v.length, out)
+    @inline
+    def normalizeTo(out: Vec): Vec = v.divTo(out, v.length)
     inline def normalizeSelf: Vec = v.normalizeTo(v)

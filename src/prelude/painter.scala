@@ -63,68 +63,24 @@ object painter:
   export trivalibs.graphics.math.cpu.`swizzles$package`.{*, given}
   export trivalibs.graphics.math.cpu.`tuple_interop$package`.{*, given}
   export trivalibs.graphics.math.cpu.`quat$package`.{*, given}
-  export trivalibs.graphics.math.cpu.`vec2$package`.{
-    Vec2Buffer as _,
-    Vec2dBuffer as _,
-    Vec2Tuple as _,
-    *,
-    given,
-  }
-  export trivalibs.graphics.math.cpu.`vec3$package`.{
-    Vec3Buffer as _,
-    Vec3dBuffer as _,
-    Vec3Tuple as _,
-    *,
-    given,
-  }
-  export trivalibs.graphics.math.cpu.`vec4$package`.{
-    Vec4Buffer as _,
-    Vec4dBuffer as _,
-    Vec4Tuple as _,
-    *,
-    given,
-  }
-  export trivalibs.graphics.math.cpu.`mat2$package`.{
-    Mat2Buffer as _,
-    Mat2Tuple as _,
-    *,
-    given,
-  }
-  export trivalibs.graphics.math.cpu.`mat3$package`.{
-    Mat3Buffer as _,
-    Mat3PaddedBuffer as _,
-    Mat3Tuple as _,
-    *,
-    given,
-  }
-  export trivalibs.graphics.math.cpu.`mat4$package`.{
-    Mat4Buffer as _,
-    Mat4Tuple as _,
-    *,
-    given,
-  }
+  export trivalibs.graphics.math.cpu.`vec2$package`.{Vec2Tuple as _, *, given}
+  export trivalibs.graphics.math.cpu.`vec3$package`.{Vec3Tuple as _, *, given}
+  export trivalibs.graphics.math.cpu.`vec4$package`.{Vec4Tuple as _, *, given}
+  export trivalibs.graphics.math.cpu.`mat2$package`.{Mat2Tuple as _, *, given}
+  export trivalibs.graphics.math.cpu.`mat3$package`.{Mat3Tuple as _, *, given}
+  export trivalibs.graphics.math.cpu.`mat4$package`.{Mat4Tuple as _, *, given}
   export trivalibs.graphics.math.cpu.{
     Vec2,
-    Vec2Buffer,
-    Vec2dBuffer,
     Vec2Tuple,
     Vec3,
-    Vec3Buffer,
-    Vec3dBuffer,
     Vec3Tuple,
     Vec4,
-    Vec4Buffer,
-    Vec4dBuffer,
     Vec4Tuple,
     Mat2,
-    Mat2Buffer,
     Mat2Tuple,
     Mat3,
-    Mat3Buffer,
-    Mat3PaddedBuffer,
     Mat3Tuple,
     Mat4,
-    Mat4Buffer,
     Mat4Tuple,
     Quat,
     QuatImmutableOps,
@@ -194,6 +150,7 @@ object painter:
     InstanceList,
     Bindable,
     BindPair,
+    PanelBinding,
     TextureFormat,
     FilterMode,
     AddressMode,
@@ -204,20 +161,17 @@ object painter:
     BlendOp,
   }
 
-  // `BlendFn`, `BlendState` and `PanelBinding` extend `js.Object`, and an
-  // `export` forwarder for a JS type is rejected by the Scala.js plugin
-  // ("@JSType is for compiler internal use only"). A hand-written type alias
-  // plus an inline accessor for the companion gives the same two names at the
-  // same zero cost. Same treatment for any future `js.Object` class here.
+  // `BlendFn` and `BlendState` extend `js.Object`, and an `export` forwarder
+  // for a JS type is rejected by the Scala.js plugin ("@JSType is for compiler
+  // internal use only"). A hand-written type alias plus an inline accessor for
+  // the companion gives the same two names at the same zero cost. Same
+  // treatment for any future `js.Object` class here.
   type BlendFn = trivalibs.graphics.painter.BlendFn
   inline def BlendFn: trivalibs.graphics.painter.BlendFn.type =
     trivalibs.graphics.painter.BlendFn
   type BlendState = trivalibs.graphics.painter.BlendState
   inline def BlendState: trivalibs.graphics.painter.BlendState.type =
     trivalibs.graphics.painter.BlendState
-  type PanelBinding = trivalibs.graphics.painter.PanelBinding
-  inline def PanelBinding: trivalibs.graphics.painter.PanelBinding.type =
-    trivalibs.graphics.painter.PanelBinding
 
   // Painter targets: surfaces and the offscreen pixel targets. `PixelFrames`
   // and `PixelImage` are `js.Object` traits, so they get the alias treatment.
@@ -268,6 +222,7 @@ object painter:
     Shader,
     ShaderDef,
     WGSLType,
+    F32Type,
     derive,
     layouts,
     VertexUniform,
@@ -304,6 +259,7 @@ object painter:
     TypedAssignAccessor,
     FnRegistry,
     ReturnEmitter,
+    WgslFnData,
   }
 
   // `WgslFn` is aliased rather than exported. An export forwarder for a
@@ -317,24 +273,26 @@ object painter:
   inline def WgslFn: trivalibs.graphics.shader.dsl.WgslFn.type =
     trivalibs.graphics.shader.dsl.WgslFn
 
-  // `js.Object` class — see the BlendFn note above.
-  type WgslFnData = trivalibs.graphics.shader.dsl.WgslFnData
-  inline def WgslFnData: trivalibs.graphics.shader.dsl.WgslFnData.type =
-    trivalibs.graphics.shader.dsl.WgslFnData
-
   // ── trivalibs.graphics.buffers ─────────────────────────────────────────────
-  export trivalibs.graphics.buffers.`attributes$package`.{*, given}
+  export trivalibs.graphics.buffers.`vertices$package`.{*, given}
   export trivalibs.graphics.buffers.`binding$package`.{*, given}
   export trivalibs.graphics.buffers.`uniform_array$package`.{*, given}
+  export trivalibs.graphics.buffers.`f32$package`.{*, given}
   export trivalibs.graphics.buffers.{
     BufferBinding,
-    UniformValue,
-    UniformLayout,
     UniformArray,
-    UniformArrayElem,
-    AttribLayout,
-    AttribLayoutHelper,
+    VertexArray,
+    VertexRef,
+    F32Layout,
+    F32Ref,
+    Vec2Ref,
+    Vec3Ref,
+    Vec4Ref,
   }
+  // `F32Array` is a JS facade class: the alias treatment (see `BlendFn`).
+  type F32Array = trivalibs.graphics.buffers.F32Array
+  inline def F32Array: trivalibs.graphics.buffers.F32Array.type =
+    trivalibs.graphics.buffers.F32Array
 
   // ── the render loop ────────────────────────────────────────────────────────
   export trivalibs.utils.animation.`animate$package`.{*, given}

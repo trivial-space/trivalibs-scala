@@ -12,6 +12,7 @@ import trivalibs.graphics.shader.{*, given}
 import trivalibs.utils.animation.animate
 import trivalibs.utils.js.*
 import trivalibs.utils.numbers.NumExt.given
+import trivalibs.utils.numbers.Pi
 
 import scala.scalajs.js
 import scala.scalajs.js.annotation.*
@@ -45,7 +46,7 @@ def main(): Unit =
     val spokes = allocateAttribs[SpokeAttribs](spokeCount * 3)
     var i = 0
     while i < spokeCount do
-      val a = i.toDouble / spokeCount * 2.0 * math.Pi
+      val a = i.toDouble / spokeCount * 2.0 * Pi
       val half = 0.012
       val warm = i % 2 == 0
       val r = if warm then 1.0 else 0.2
@@ -53,9 +54,9 @@ def main(): Unit =
       val b = if warm then 0.2 else 1.0
       spokes(i * 3).set0(0.0, 0.0)
       spokes(i * 3).set1(r, g, b)
-      spokes(i * 3 + 1).set0(math.cos(a - half) * 0.95, math.sin(a - half) * 0.95)
+      spokes(i * 3 + 1).set0((a - half).cos * 0.95, (a - half).sin * 0.95)
       spokes(i * 3 + 1).set1(r, g, b)
-      spokes(i * 3 + 2).set0(math.cos(a + half) * 0.95, math.sin(a + half) * 0.95)
+      spokes(i * 3 + 2).set0((a + half).cos * 0.95, (a + half).sin * 0.95)
       spokes(i * 3 + 2).set1(r, g, b)
       i += 1
 
@@ -117,14 +118,14 @@ def main(): Unit =
     )
 
     val cam = PerspectiveCamera(
-      fov = math.Pi / 3.0,
+      fov = Pi / 3.0,
       pos = Vec3(0.0, 0.6, 2.4),
       rotV = -0.25,
     )
     p.onResize: (w, h) =>
       cam(aspect = w / h)
 
-    val tilt = Quat.fromRotationX(-math.Pi * 0.42)
+    val tilt = Quat.fromRotationX(-Pi * 0.42)
     val quadTransform = Transform.identity
 
     var t = 0.0

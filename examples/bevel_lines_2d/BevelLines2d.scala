@@ -11,6 +11,7 @@ import trivalibs.graphics.shader.lib.line.*
 import trivalibs.graphics.shader.{*, given}
 import trivalibs.utils.animation.animate
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.Pi
 import trivalibs.utils.random.*
 
 import scala.scalajs.js.annotation.*
@@ -29,7 +30,7 @@ def randWidth(): Double = rand() * 560.0 + 40.0
 def generateGeometry(
     width: Double,
     height: Double,
-): Arr[BufferedGeometry[LineAttribsBuffer]] =
+): Arr[BufferedGeometry[LineAttribs]] =
   // random points spread over 1.5x the canvas, so the stroke runs off-screen
   val line = Line(40.0)
   for _ <- 0 until PointCount do
@@ -52,7 +53,7 @@ def generateGeometry(
 
   subdivided
     .cleanup(0.25, 0.1, 0.1)
-    .splitAtAngle(math.Pi * 3.0 / 4.0)
+    .splitAtAngle(Pi * 3.0 / 4.0)
     .toBufferedGeometries(
       smoothDepth = 4,
       smoothAngleThreshold = 0.001,

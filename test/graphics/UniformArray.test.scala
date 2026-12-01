@@ -1,8 +1,6 @@
 package trivalibs.graphics.buffers
 
 import munit.FunSuite
-import trivalibs.bufferdata.F32
-import trivalibs.bufferdata.StructArray
 import trivalibs.graphics.math.cpu.{*, given}
 import trivalibs.graphics.math.gpu.Expr.*
 import trivalibs.graphics.math.gpu.given
@@ -20,35 +18,37 @@ class UniformArrayTest extends FunSuite:
   // WGSL emission
   // ---------------------------------------------------------------------------
 
+  private def bytes[T](using ft: F32Type[T]): Int = ft.uniformFloats * 4
+
   test("WGSLType emits an array of the element's WGSL type"):
     val t = WGSLType[Stops]
     assertEquals(t.wgslName, "array<vec4<f32>, 4>")
-    assertEquals(t.byteSize, 64)
+    assertEquals(bytes[Stops], 64)
 
   test("Vec3 elements keep the 16-byte uniform stride"):
-    assertEquals(WGSLType[UniformArray[Vec3, 3]].byteSize, 48)
+    assertEquals(bytes[UniformArray[Vec3, 3]], 48)
 
   test("Mat3 elements pad to a 48-byte stride"):
-    assertEquals(WGSLType[UniformArray[Mat3, 2]].byteSize, 96)
+    assertEquals(bytes[UniformArray[Mat3, 2]], 96)
 
   // Sub-16-byte elements are lane-packed into vec4 rows: N still counts
   // elements, and the declared row count is ceil(N / lanes).
   test("scalar elements pack four per vec4 row"):
     val t = WGSLType[UniformArray[Double, 8]]
     assertEquals(t.wgslName, "array<vec4<f32>, 2>")
-    assertEquals(t.byteSize, 32)
+    assertEquals(bytes[UniformArray[Double, 8]], 32)
 
   test("Vec2 elements pack two per vec4 row"):
     val t = WGSLType[UniformArray[Vec2, 4]]
     assertEquals(t.wgslName, "array<vec4<f32>, 2>")
-    assertEquals(t.byteSize, 32)
+    assertEquals(bytes[UniformArray[Vec2, 4]], 32)
 
   test("a capacity that is not a multiple of the lane count rounds up"):
     assertEquals(WGSLType[UniformArray[Double, 6]].wgslName, "array<vec4<f32>, 2>")
-    assertEquals(WGSLType[UniformArray[Double, 6]].byteSize, 32)
-    assertEquals(WGSLType[UniformArray[Double, 7]].byteSize, 32)
+    assertEquals(bytes[UniformArray[Double, 6]], 32)
+    assertEquals(bytes[UniformArray[Double, 7]], 32)
     assertEquals(WGSLType[UniformArray[Vec2, 5]].wgslName, "array<vec4<f32>, 3>")
-    assertEquals(WGSLType[UniformArray[Vec2, 5]].byteSize, 48)
+    assertEquals(bytes[UniformArray[Vec2, 5]], 48)
 
   test("element types without a CPU write path do not compile"):
     // Positive controls — otherwise the negatives below could pass vacuously.
@@ -66,7 +66,7 @@ class UniformArrayTest extends FunSuite:
     )
     assert(
       !typeChecks("summon[WGSLType[UniformArray[Int, 4]]]"),
-      "Int has no UniformValue, so it cannot be an array element",
+      "Int has no F32Type, so it cannot be an array element",
     )
 
   test("a uniform array declares as a var<uniform> of array type"):
@@ -150,28 +150,25 @@ class UniformArrayTest extends FunSuite:
   // CPU-side buffer layout
   // ---------------------------------------------------------------------------
 
-  test("UniformValue reports N rows so the binding allocates the whole array"):
-    val uv = summon[UniformValue[Stops, Vec4Buffer]]
-    assertEquals(uv.rows, 4)
-    assertEquals(uv.rowBytes, 16)
+  private def f32Of[T](using ft: F32Type[T]): F32Array =
+    new F32Array(((ft.uniformFloats + 3) / 4) * 4)
 
-  test("single values still report one row"):
-    assertEquals(summon[UniformValue[Vec4, Vec4Buffer]].rows, 1)
-
-  test("elements are written one row apart and read back"):
-    val rows = StructArray.allocate[Vec4Buffer](4)
-    val uv = summon[UniformValue[Stops, Vec4Buffer]]
-    uv.write(
-      rows(0),
+  test("elements are written one 16-byte row apart and read back"):
+    val ft = F32Type[Stops]
+    val a = f32Of[Stops]
+    assertEquals(a.length, 16)
+    ft.writeUniform(
+      a,
+      0,
       UniformArray[Vec4, 4](Arr(Vec4(1, 2, 3, 4), Vec4(5, 6, 7, 8))),
     )
     // Written through the array…
-    assertEquals(rows(0).x, 1.0)
-    assertEquals(rows(1).y, 6.0)
+    assertEquals(a(0), 1.0)
+    assertEquals(a(5), 6.0)
     // …untouched rows stay zero, which is what a `count` uniform masks off.
-    assertEquals(rows(2).x, 0.0)
+    assertEquals(a(8), 0.0)
 
-    val back = uv.read(rows(0)).values
+    val back = ft.readUniform(a, 0).values
     assertEquals(back.length, 4)
     assertEquals(
       (back(1).x, back(1).y, back(1).z, back(1).w),
@@ -182,43 +179,45 @@ class UniformArrayTest extends FunSuite:
       (0.0, 0.0, 0.0, 0.0),
     )
 
-  test("scalar rows round up to a whole vec4"):
-    val uv = summon[UniformValue[UniformArray[Double, 6], F32 *: EmptyTuple]]
-    assertEquals(uv.rowBytes, 4)
-    // 6 doubles => 2 vec4 rows => 8 F32 rows of allocation
-    assertEquals(uv.rows, 8)
-
-  test("Vec2 rows round up to a whole vec4"):
-    val uv = summon[UniformValue[UniformArray[Vec2, 5], Vec2Buffer]]
-    assertEquals(uv.rowBytes, 8)
-    // 5 vec2s => 3 vec4 rows => 6 Vec2Buffer rows of allocation
-    assertEquals(uv.rows, 6)
-
   test("scalars are written densely, four to a row"):
-    val rows = StructArray.allocate[F32 *: EmptyTuple](8)
-    val uv = summon[UniformValue[UniformArray[Double, 8], F32 *: EmptyTuple]]
-    uv.write(rows(0), UniformArray[Double, 8](Arr(1.0, 2.0, 3.0, 4.0, 5.0)))
-    // element 4 is lane 0 of row 1 — byte 16
-    assertEquals(rows(4).getAt(0).toDouble, 5.0)
-    assertEquals(rows(3).getAt(0).toDouble, 4.0)
-    assertEquals(rows(5).getAt(0).toDouble, 0.0)
-    val back = uv.read(rows(0)).values
+    val ft = F32Type[UniformArray[Double, 8]]
+    val a = f32Of[UniformArray[Double, 8]]
+    assertEquals(a.length, 8)
+    ft.writeUniform(a, 0, UniformArray[Double, 8](Arr(1.0, 2.0, 3.0, 4.0, 5.0)))
+    // element 4 is lane 0 of row 1 — word 4
+    assertEquals(a(4), 5.0)
+    assertEquals(a(3), 4.0)
+    assertEquals(a(5), 0.0)
+    val back = ft.readUniform(a, 0).values
     assertEquals(back.length, 8)
     assertEquals(back(4), 5.0)
 
   test("Vec2s are written densely, two to a row"):
-    val rows = StructArray.allocate[Vec2Buffer](4)
-    val uv = summon[UniformValue[UniformArray[Vec2, 4], Vec2Buffer]]
-    uv.write(rows(0), UniformArray[Vec2, 4](Arr(Vec2(1, 2), Vec2(3, 4))))
-    // element 1 is the .zw half of row 0 — byte 8
-    assertEquals(rows(1).x, 3.0)
-    assertEquals(rows(1).y, 4.0)
+    val ft = F32Type[UniformArray[Vec2, 4]]
+    val a = f32Of[UniformArray[Vec2, 4]]
+    ft.writeUniform(a, 0, UniformArray[Vec2, 4](Arr(Vec2(1, 2), Vec2(3, 4))))
+    // element 1 is the .zw half of row 0 — word 2
+    assertEquals((a(2), a(3)), (3.0, 4.0))
+
+  test("Vec3 and Mat3 pad each element to whole rows"):
+    val v = F32Type[UniformArray[Vec3, 2]]
+    val va = f32Of[UniformArray[Vec3, 2]]
+    v.writeUniform(va, 0, UniformArray[Vec3, 2](Arr(Vec3(1, 2, 3), Vec3(4, 5, 6))))
+    assertEquals((va(4), va(5), va(6)), (4.0, 5.0, 6.0))
+
+    val m = F32Type[Mat3]
+    assertEquals(m.uniformFloats, 12)
+    val ma = new F32Array(12)
+    m.writeUniform(ma, 0, Mat3(1, 2, 3, 4, 5, 6, 7, 8, 9))
+    assertEquals((ma(3), ma(4), ma(8), ma(10)), (0.0, 4.0, 7.0, 9.0))
+    val back = m.readUniform(ma, 0)
+    assertEquals((back.m10, back.m22), (4.0, 9.0))
 
   test("a ragged capacity still rejects an extra value"):
-    val rows = StructArray.allocate[F32 *: EmptyTuple](8)
-    val uv = summon[UniformValue[UniformArray[Double, 7], F32 *: EmptyTuple]]
+    val ft = F32Type[UniformArray[Double, 7]]
+    val a = f32Of[UniformArray[Double, 7]]
     intercept[Exception]:
-      uv.write(rows(0), UniformArray[Double, 7](Arr(1, 2, 3, 4, 5, 6, 7, 8)))
+      ft.writeUniform(a, 0, UniformArray[Double, 7](Arr(1, 2, 3, 4, 5, 6, 7, 8)))
 
   // ---------------------------------------------------------------------------
   // Binding API — an Arr goes in directly
@@ -229,35 +228,34 @@ class UniformArrayTest extends FunSuite:
     val ua: UniformArray[Vec4, 4] = values.asUniform[4]
     assertEquals(ua.values.length, 2)
 
-    // the same bytes as the explicit wrapper
-    val a = StructArray.allocate[Vec4Buffer](4)
-    val b = StructArray.allocate[Vec4Buffer](4)
-    val uv = summon[UniformValue[Stops, Vec4Buffer]]
-    uv.write(a(0), values.asUniform[4])
-    uv.write(b(0), UniformArray[Vec4, 4](values))
-    assertEquals(a(1).y, b(1).y)
+    // the same words as the explicit wrapper
+    val a = f32Of[Stops]
+    val b = f32Of[Stops]
+    F32Type[Stops].writeUniform(a, 0, values.asUniform[4])
+    F32Type[Stops].writeUniform(b, 0, UniformArray[Vec4, 4](values))
+    assertEquals(a(5), b(5))
 
   test("set and := both take a bare Arr on an array binding"):
     assert(
       typeChecks(
-        "(??? : BufferBinding[UniformArray[Vec4, 8], Vec4Buffer]).set(Arr(Vec4(1)))",
+        "(??? : BufferBinding[UniformArray[Vec4, 8]]).set(Arr(Vec4(1)))",
       ),
       "set should take an Arr of the element type",
     )
     assert(
       typeChecks(
-        "(??? : BufferBinding[UniformArray[Vec4, 8], Vec4Buffer]) := Arr(Vec4(1))",
+        "(??? : BufferBinding[UniformArray[Vec4, 8]]) := Arr(Vec4(1))",
       ),
       ":= should accept whatever set accepts",
     )
     assert(
       !typeChecks(
-        "(??? : BufferBinding[UniformArray[Vec4, 8], Vec4Buffer]) := Arr(1.0)",
+        "(??? : BufferBinding[UniformArray[Vec4, 8]]) := Arr(1.0)",
       ),
       ":= must not take an Arr of the wrong element type",
     )
     assert(
-      !typeChecks("(??? : BufferBinding[Vec4, Vec4Buffer]) := Arr(Vec4(1))"),
+      !typeChecks("(??? : BufferBinding[Vec4]) := Arr(Vec4(1))"),
       ":= must not take an Arr on a non-array binding",
     )
 
@@ -272,42 +270,27 @@ class UniformArrayTest extends FunSuite:
     )
 
   test("more values than the capacity throws"):
-    val rows = StructArray.allocate[Vec4Buffer](2)
-    val uv = summon[UniformValue[UniformArray[Vec4, 2], Vec4Buffer]]
+    val ft = F32Type[UniformArray[Vec4, 2]]
+    val a = f32Of[UniformArray[Vec4, 2]]
     intercept[Exception]:
-      uv.write(
-        rows(0),
-        UniformArray[Vec4, 2](Arr(Vec4(1), Vec4(2), Vec4(3))),
-      )
+      ft.writeUniform(a, 0, UniformArray[Vec4, 2](Arr(Vec4(1), Vec4(2), Vec4(3))))
 
   // ---------------------------------------------------------------------------
   // Values-sized buffers — what `panel.bind("name" := arr)` relies on
   // ---------------------------------------------------------------------------
 
-  test("rows round up to a whole vec4 for any lane count"):
-    assertEquals(UniformArray.rowsFor(3, 1), 3)
-    assertEquals(UniformArray.rowsFor(3, 2), 4)
-    assertEquals(UniformArray.rowsFor(3, 4), 4)
-    assertEquals(UniformArray.rowsFor(5, 4), 8)
-    assertEquals(UniformArray.rowsFor(8, 4), 8)
+  test("values-sized arrays round up to whole vec4 rows for any lane count"):
+    assertEquals(UniformArray.floatsFor(3, F32Type[Vec4]), 12)
+    assertEquals(UniformArray.floatsFor(3, F32Type[Vec2]), 8)
+    assertEquals(UniformArray.floatsFor(3, F32Type[Double]), 4)
+    assertEquals(UniformArray.floatsFor(5, F32Type[Double]), 8)
+    assertEquals(UniformArray.floatsFor(2, F32Type[Mat3]), 24)
 
-  test("a values-sized UniformValue allocates and writes for its own length"):
-    val elem = summon[UniformValue[Vec4, Vec4Buffer]]
-    val uv = UniformArray.valuesOnly[Vec4, Vec4Buffer](elem, 2)
-    assertEquals(uv.rows, 2)
-    assertEquals(uv.rowBytes, 16)
-
-    val rows = StructArray.allocate[Vec4Buffer](2)
-    uv.write(rows(0), Arr(Vec4(1, 2, 3, 4), Vec4(5, 6, 7, 8)))
-    assertEquals(rows(1).y, 6.0)
-    assertEquals(uv.read(rows(0)).length, 2)
-
-  test("a values-sized buffer rejects a later, longer array"):
-    val elem = summon[UniformValue[Vec4, Vec4Buffer]]
-    val uv = UniformArray.valuesOnly[Vec4, Vec4Buffer](elem, 2)
-    val rows = StructArray.allocate[Vec4Buffer](2)
-    intercept[Exception]:
-      uv.write(rows(0), Arr(Vec4(1), Vec4(2), Vec4(3)))
+  test("values are written element after element with the uniform stride"):
+    val a = new F32Array(8)
+    UniformArray.writeValues(a, 0, Arr(Vec4(1, 2, 3, 4), Vec4(5, 6, 7, 8)), F32Type[Vec4])
+    assertEquals(a(5), 6.0)
+    assertEquals(UniformArray.readValues(a, 0, 2, F32Type[Vec4])(1).y, 6.0)
 
   // ---------------------------------------------------------------------------
   // Schema-driven adaptation — what `.bind("name" := arr)` relies on

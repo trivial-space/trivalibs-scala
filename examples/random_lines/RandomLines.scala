@@ -2,7 +2,6 @@ package examples.random_lines
 
 import org.scalajs.dom.HTMLCanvasElement
 import org.scalajs.dom.document
-import trivalibs.bufferdata.StructArray
 import trivalibs.graphics.buffers.*
 import trivalibs.graphics.math.cpu.{*, given}
 import trivalibs.graphics.math.gpu.{*, given}
@@ -19,10 +18,7 @@ type Attribs = (position: Vec2)
 type Varyings = EmptyTuple
 type Uniforms = (color: FragmentUniform[Vec3])
 
-/** The buffer layout `allocateAttribs[Attribs]` derives — spelled out because
-  * these vertex arrays are passed around as values.
-  */
-type LineVerts = StructArray[Vec2Buffer *: EmptyTuple]
+type LineVerts = VertexArray[Attribs]
 
 /** One line: `segments` quads (two triangles each) along `start` → `end`. */
 def generateLineGeometry(

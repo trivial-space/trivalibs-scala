@@ -4,6 +4,7 @@ import munit.FunSuite
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.Pi
 
 import scala.scalajs.js.typedarray.Uint16Array
 
@@ -170,7 +171,7 @@ class Line2dTest extends FunSuite:
       1.0,
       Arr(Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(0.0, 1.0)),
     )
-    val fragments = line.splitAtAngle(math.Pi * 3.0 / 4.0)
+    val fragments = line.splitAtAngle(Pi * 3.0 / 4.0)
 
     assertEquals(fragments.length, 2)
     assertEquals(fragments(0).vertCount, 2)
@@ -186,7 +187,7 @@ class Line2dTest extends FunSuite:
       1.0,
       Arr(Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(20.0, 1.0)),
     )
-    val fragments = line.splitAtAngle(math.Pi * 3.0 / 4.0)
+    val fragments = line.splitAtAngle(Pi * 3.0 / 4.0)
     assertEquals(fragments.length, 1)
     assertEquals(fragments(0).vertCount, 3)
 
@@ -196,7 +197,7 @@ class Line2dTest extends FunSuite:
       1.0,
       Arr(Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(0.0, 0.0), Vec2(10.0, 0.0)),
     )
-    val fragments = line.splitAtAngle(math.Pi * 3.0 / 4.0)
+    val fragments = line.splitAtAngle(Pi * 3.0 / 4.0)
     assertEquals(fragments.length, 3)
     assertEqualsDouble(fragments(0).lenOffset, 0.0, 1e-9)
     assertEqualsDouble(fragments(1).lenOffset, 10.0, 1e-9)
@@ -206,12 +207,12 @@ class Line2dTest extends FunSuite:
   // toBufferedGeometry
   // -------------------------------------------------------------------------
 
-  // Field offsets in LineAttribsBuffer, in bytes:
+  // Field offsets in LineAttribs, in bytes:
   // position 0..8, width 8, length 12, uv 16..24, localUv 24..32
   private inline val Stride = 32
 
-  private def readF(g: BufferedGeometry[LineAttribsBuffer], i: Int, off: Int) =
-    g.vertices.dataView.getFloat32(i * Stride + off, true).toDouble
+  private def readF(g: BufferedGeometry[LineAttribs], i: Int, off: Int) =
+    g.vertices.data((i * Stride + off) / 4)
 
   test("toBufferedGeometry emits 2 verts per line vertex plus two caps"):
     val line = Line.fromPoints(
@@ -327,7 +328,7 @@ class Line2dTest extends FunSuite:
       2.0,
       Arr(Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(0.0, 0.0), Vec2(10.0, 0.0)),
     )
-    val fragments = line.splitAtAngle(math.Pi * 3.0 / 4.0)
+    val fragments = line.splitAtAngle(Pi * 3.0 / 4.0)
     assertEquals(fragments.length, 3)
 
     val geoms = fragments.toBufferedGeometries()
@@ -348,7 +349,7 @@ class Line2dTest extends FunSuite:
       2.0,
       Arr(Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(0.0, 0.0), Vec2(10.0, 0.0)),
     )
-    val geoms = line.splitAtAngle(math.Pi * 3.0 / 4.0).toBufferedGeometries()
+    val geoms = line.splitAtAngle(Pi * 3.0 / 4.0).toBufferedGeometries()
     // vertex 2 is the first non-cap top vertex of each fragment
     assertEqualsDouble(readF(geoms(0), 2, 20), 0.0, 1e-6)
     assertEqualsDouble(readF(geoms(1), 2, 20), 1.0, 1e-6)

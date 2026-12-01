@@ -172,13 +172,16 @@ constants — not raw strings.
 
 ## CPU math & buffers
 
-### Buffer types are F32; CPU math is Double
+### GPU buffers are F32; CPU math is Double
 
-`Vec3Buffer`/`Mat4Buffer` (what the GPU sees) are 32-bit floats; the mutable
-`Vec3`/`Mat4` classes and tuples are `Double`. Uniform/attribute upload narrows
-to F32 automatically. **WGSL has no f64 type** (render _or_ compute), so
-anything bound to a shader is F32 — the `…dBuffer` (F64) variants are CPU-side
-only (double-precision packed storage), never uploaded to the GPU.
+Uniform bindings and vertex data are `Float32Array`s; the mutable `Vec3`/`Mat4`
+classes and tuples are `Double`. Writing into a buffer rounds to f32, so what
+comes back out — `binding.get`, the value `binding.update` hands you, a
+`Vec3Ref` into vertex data — is f32-rounded. Keep simulation state that
+accumulates frame over frame in `Double` classes when the rounding matters.
+**WGSL has no f64 type** (render _or_ compute), so anything bound to a shader is
+F32 — the `…dBuffer` (F64) struct layouts in `trivalibs.bufferdata.math` are
+CPU-side only, never uploaded to the GPU.
 
 ### A `panel.bind` array is sized by the values you pass
 

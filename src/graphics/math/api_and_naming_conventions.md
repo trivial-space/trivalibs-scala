@@ -72,25 +72,46 @@ On the CPU side, each vector/matrix type is supported by a set of traits:
 The naming convention aligns with WGSL built-in function names and makes
 allocation vs. mutation visible at the call site:
 
-| Form                  | Trait          | Allocates?        | Works on tuples? | Returns         | Example                                    |
-| --------------------- | -------------- | ----------------- | ---------------- | --------------- | ------------------------------------------ |
-| Present tense (WGSL)  | `ImmutableOps` | yes, via `create` | yes              | new `Mat`/`Vec` | `m.transpose`, `v.normalize`               |
-| Verb + `Self`         | `MutableOps`   | no                | no               | `self`          | `m.transposeSelf`, `v.normalizeSelf`       |
-| Verb + `To(out, ...)` | `MutableOps`   | no                | no               | `out`           | `m.transposeTo(out)`, `v.normalizeTo(out)` |
-| Operator `+=` / `-=`  | `MutableOps`   | no                | no               | `Unit`          | `m += other`                               |
+| Form                   | Trait          | Allocates?        | Works on tuples? | Returns         | Example                                 |
+| ---------------------- | -------------- | ----------------- | ---------------- | --------------- | --------------------------------------- |
+| Present tense (WGSL)   | `ImmutableOps` | yes, via `create` | yes              | new `Mat`/`Vec` | `m.transpose`, `v.normalize`            |
+| Verb + `Self`          | `MutableOps`   | no                | no               | `self`          | `m.transposeSelf`, `v.normalizeSelf`    |
+| Verb + `To(out, ...)`  | `MutableOps`   | no                | no               | `out`           | `m.transposeTo(out)`, `v.addTo(out, b)` |
+| Operator `+= -= *= /=` | `MutableOps`   | no                | no               | `Unit`          | `v += other`, `v *= 0.5`                |
+
+The in-place form of `+ - * /` is the compound operator, not a `…Self` method;
+the target form is `addTo` / `subTo` / `mulTo` / `divTo(out, x)`, overloaded on
+a vector or a scalar `x`. A vector operand of `+ - * /`, of the compound
+operators and of the `To` forms may be of any representation (`vec += ref`,
+`ref - tuple`).
+
+### Operator expressions allocate nothing
+
+`Vec2–4` and `Quat` are `@inline` classes (the Scala.js optimizer hint): an
+instance that does not escape after inlining is replaced by local variables. So
+`a += b * dt`, `a := a.mix(b, t) + b * s` and a local `val v = Vec3(…)` link to
+plain arithmetic on fields; only a value that is stored — in a field, a
+collection, a reassigned `var` — is allocated. Write the operators; the `To`
+forms are for writing into an existing target, not a speed trick.
+
+The f32 refs (`Vec2–4Ref`, `StructRef` of the `*Buffer` layouts) have no values
+of their own; `Vec*RefOps` gives them `+ - * /` and `unary_-` returning the
+class, which is replaced the same way: `pos += vel * dt` on refs is loads and
+stores. For other ops, `Vec3.from(ref)` first.
 
 ### ImmutableOps — WGSL name, returns new value
 
 ```scala
 m.transpose       // -> Mat  (new allocation)
 m.inverse         // -> Mat  (new allocation)
-v.normalize       // -> Vec  (new allocation)
+v.normalize       // -> Vec  (new value; local variables if it does not escape)
 m.rotate(angle)   // -> Mat  (new allocation)
 ```
 
-- Always allocates a new instance through the abstract `create` method
-- Available for immutable types (tuples) and mutable classes; **not** provided
-  for `StructRef` buffer types since those are pre-allocated and only mutated
+- Returns a new instance through the abstract `create` method (allocated only if
+  it escapes, see above)
+- Available for immutable types (tuples) and mutable classes; the refs get the
+  arithmetic operators through `Vec*RefOps`, returning the class
 - Safe to chain: `m.transpose.inverse`
 
 ### MutableOps — `Self` (in-place) and `To` (write to target)
@@ -104,6 +125,8 @@ v.normalizeSelf           // mutates v, returns v
 v.normalizeTo(out)        // writes into out, returns out
 m.rotateSelf(angle)       // mutates m, returns m
 m.rotateTo(out, angle)    // writes into out, returns out
+v.mulTo(out, 0.5)         // writes v * 0.5 into out, returns out
+v += b * dt               // mutates v; the operator is the in-place form
 ```
 
 - Zero allocation — reads source, writes into target, returns target

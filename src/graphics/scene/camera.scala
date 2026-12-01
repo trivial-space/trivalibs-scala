@@ -2,6 +2,8 @@ package trivalibs.graphics.scene
 
 import trivalibs.graphics.math.cpu.{*, given}
 import trivalibs.utils.numbers.NumExt.given
+import trivalibs.utils.numbers.Pi
+import trivalibs.utils.numbers.Tau
 
 // ---------------------------------------------------------------------------
 // PerspectiveCamera — FPS-style orientation with yaw + pitch angles.
@@ -114,11 +116,11 @@ class PerspectiveCamera private (
 
 object PerspectiveCamera:
   private def normalizeH(a: Double): Double =
-    val r = a % (2 * math.Pi)
-    if r < 0 then r + 2 * math.Pi else r
+    val r = a % Tau
+    if r < 0 then r + Tau else r
 
   private def clampV(a: Double): Double =
-    a.clamp(-math.Pi / 2.0, math.Pi / 2.0)
+    a.clamp(-Pi / 2.0, Pi / 2.0)
 
   /** See the class comment: `fov` unchanged at `aspect >= 1`; below it, solved
     * so `tan(fov/2) == tan(fovY/2) * aspect` — the horizontal half-angle this
@@ -130,7 +132,7 @@ object PerspectiveCamera:
     2.0 * ((fov * 0.5).tan / aspect.min(1.0)).atan
 
   def apply(
-      fov: Double = math.Pi / 4.0,
+      fov: Double = Pi / 4.0,
       aspect: Double = 1.0,
       near: Double = 0.1,
       far: Double = 1000.0,

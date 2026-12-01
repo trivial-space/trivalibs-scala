@@ -1,96 +1,20 @@
 package trivalibs.graphics.geometry
 
-import trivalibs.bufferdata.F32
-import trivalibs.bufferdata.StructArray
-import trivalibs.bufferdata.StructRef
-import trivalibs.bufferdata.ValueTuple
-import trivalibs.graphics.math.cpu.Vec2
-import trivalibs.graphics.math.cpu.Vec2Buffer
+import trivalibs.graphics.buffers.F32Array
+import trivalibs.graphics.buffers.F32Layout
+import trivalibs.graphics.buffers.VertexArray
 import trivalibs.graphics.math.cpu.Vec3
-import trivalibs.graphics.math.cpu.Vec3Buffer
-import trivalibs.graphics.math.cpu.Vec4
-import trivalibs.graphics.math.cpu.Vec4Buffer
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.NumExt.given
 
 import scala.NamedTuple.AnyNamedTuple
 import scala.compiletime.erasedValue
-import scala.compiletime.summonFrom
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.Uint16Array
 import scala.scalajs.js.typedarray.Uint32Array
 
 // ===========================================================================
-// FieldWriter — single CPU vec/mat → its buffer-tuple value
-// B is the buffer schema tuple (e.g. Vec3Buffer); the runtime value tuple
-// is weakly typed as Tuple and cast at the use site (matches the structural
-// shape of ValueTuple[B]).
-// ===========================================================================
-
-trait FieldWriter[T, B <: Tuple]:
-  def value(t: T): Tuple
-
-object FieldWriter:
-  given floatWriter: FieldWriter[Float, F32 *: EmptyTuple]:
-    def value(f: Float): Tuple = f *: EmptyTuple
-
-  given doubleWriter: FieldWriter[Double, F32 *: EmptyTuple]:
-    def value(d: Double): Tuple = d *: EmptyTuple
-
-  given vec2Writer: FieldWriter[Vec2, Vec2Buffer]:
-    def value(v: Vec2): Tuple = (v.x, v.y)
-
-  given vec3Writer: FieldWriter[Vec3, Vec3Buffer]:
-    def value(v: Vec3): Tuple = (v.x, v.y, v.z)
-
-  given vec4Writer: FieldWriter[Vec4, Vec4Buffer]:
-    def value(v: Vec4): Tuple =
-      (v.x, v.y, v.z, v.w)
-
-// ===========================================================================
-// VertexLayout — positional walk producing a flat buffer fields tuple F
-// and a matching value tuple. Mirrors AttribLayoutHelper's structure but
-// also carries the runtime value-conversion logic. Both T and F are
-// regular type parameters so implicit search produces concrete F.
-// ===========================================================================
-
-trait VertexLayoutHelper[T, F <: Tuple]:
-  def value(t: T): Tuple
-
-object VertexLayoutHelper:
-  given leaf: [T, B <: Tuple]
-    => FieldWriter[T, B] => VertexLayoutHelper[T, B *: EmptyTuple]:
-    def value(t: T): Tuple = summon[FieldWriter[T, B]].value(t) *: EmptyTuple
-
-  given nil: VertexLayoutHelper[EmptyTuple, EmptyTuple]:
-    def value(t: EmptyTuple): Tuple = EmptyTuple
-
-  given cons: [H, HB <: Tuple, Tail <: Tuple, TF <: Tuple]
-    => FieldWriter[H, HB]
-    => VertexLayoutHelper[Tail, TF] => VertexLayoutHelper[H *: Tail, HB *: TF]:
-    def value(t: H *: Tail): Tuple =
-      summon[FieldWriter[H, HB]].value(t.head)
-        *: summon[VertexLayoutHelper[Tail, TF]].value(t.tail)
-
-trait VertexLayout[T, F <: Tuple]:
-  def value(t: T): Tuple
-
-object VertexLayout:
-  // Direct: T is a leaf or positional tuple — defer to the helper.
-  given direct: [T, F <: Tuple]
-    => VertexLayoutHelper[T, F] => VertexLayout[T, F]:
-    def value(t: T): Tuple = summon[VertexLayoutHelper[T, F]].value(t)
-
-  // Named tuple / case class — strip names and route to the helper.
-  given named: [T <: AnyNamedTuple, F <: Tuple]
-    => VertexLayoutHelper[NamedTuple.DropNames[T], F] => VertexLayout[T, F]:
-    def value(t: T): Tuple =
-      summon[VertexLayoutHelper[NamedTuple.DropNames[T], F]]
-        .value(t.asInstanceOf[NamedTuple.DropNames[T]])
-
-// ===========================================================================
-// WithNormal — append (normal: Vec3) to a named tuple shader-attribs schema.
-// Buffer generation does NOT use this — it operates positionally. This is
-// purely a convenience for the shader-side attribs declaration.
+// WithNormal — append (normal: Vec3) to a vertex schema
 // ===========================================================================
 
 /** Append `(normal: Vec3)` to a vertex-attribs named tuple — the shader-side
@@ -108,21 +32,20 @@ type WithNormal[T <: AnyNamedTuple] =
 // BufferedGeometry + builders
 // ===========================================================================
 
-/** GPU-ready geometry produced by [[toBufferedGeometry]]: a vertex
-  * `StructArray` plus optional index buffer. Pass straight to
+/** GPU-ready geometry produced by [[toBufferedGeometry]]: vertex data of
+  * schema `A` plus an optional index buffer. Pass straight to
   * `painter.form(geometry = …)`.
   */
-class BufferedGeometry[F <: Tuple](
-    val vertices: StructArray[F],
+class BufferedGeometry[A](
+    val vertices: VertexArray[A],
     val indices: Opt[Uint16Array | Uint32Array],
 )
 
 // ---------------------------------------------------------------------------
 // MeshBufferType — phantom-typed strategy tag. The Extra type parameter
-// carries the buffer fields appended on top of the user vertex layout.
-// Both MeshBufferType and the Extra aliases are opaque, so user code cannot
-// construct new values or new Extra shapes. The inline match below is closed
-// in practice by the named vals.
+// says which fields the buffer appends to the vertex schema. Both
+// MeshBufferType and the Extra markers are opaque, so user code cannot
+// construct new values; the inline match below is closed by the named vals.
 // ---------------------------------------------------------------------------
 
 /** How [[toBufferedGeometry]] turns a [[Mesh]] into vertex + index buffers.
@@ -133,7 +56,7 @@ opaque type MeshBufferType[Extra <: Tuple] = Int
 
 object MeshBufferType:
   opaque type NoExtra <: Tuple = EmptyTuple
-  opaque type WithNormal <: Tuple = Vec3Buffer *: EmptyTuple
+  opaque type WithNormal <: Tuple = Vec3 *: EmptyTuple
 
   /** One vertex per face-corner (faces don't share vertices); indexed by
     * triangulating each face. The common default. */
@@ -149,326 +72,293 @@ object MeshBufferType:
   /** [[CompactVertices]] plus a per-vertex normal. */
   val CompactVerticesWithNormal: MeshBufferType[WithNormal] = 4
 
+/** Writes one vertex `T` at a word offset of the array. A JS function: built
+  * at the call site, where the schema is known, so its body is plain stores.
+  */
+type VertexWriter[T] = js.Function3[T, F32Array, Int, Unit]
+
+/** [[VertexWriter]] that also writes a normal after the vertex's own fields. */
+type VertexNormalWriter[T] = js.Function4[T, Vec3, F32Array, Int, Unit]
+
+/** The vertex schema of `T` with a `normal: Vec3` appended: [[WithNormal]] for
+  * a named tuple, a plain tuple otherwise.
+  */
+type NormalSchema[T] = T match
+  case Tuple => Tuple.Append[T & Tuple, Vec3]
+  case _     => T *: Vec3 *: EmptyTuple
+
 // ---------------------------------------------------------------------------
-// Public entry point — transparent inline so F is concrete at every call
-// site, allowing StructArray.allocate[F] to evaluate constValue[TupleSize[F]].
-// Extra drives the field-tuple shape and writer choice at compile time;
-// the runtime if then picks among the build* functions in that branch.
+// Public entry point
 // ---------------------------------------------------------------------------
 
 /** Convert a [[Mesh]] of `Quad`/`Triangle` faces into a [[BufferedGeometry]]
-  * (typed vertex `StructArray` + index buffer) ready for
-  * `painter.form(geometry = …)`. This is the idiomatic path for 3D geometry;
-  * `bufferType` picks the vertex strategy and optional generated normals (see
-  * [[MeshBufferType]]). The vertex type `T` must have a `Position` (any named
-  * tuple with a `position: Vec3` field qualifies):
+  * (vertex data + index buffer) ready for `painter.form(geometry = …)`. This
+  * is the idiomatic path for 3D geometry; `bufferType` picks the vertex
+  * strategy and optional generated normals (see [[MeshBufferType]]). The
+  * vertex type `T` must have a `Position` (any named tuple with a
+  * `position: Vec3` field qualifies):
   * {{{
   * type V = (position: Vec3, uv: Vec2)
   * val mesh = Mesh(box.faces((c, uvw) => (position = c, uv = uvw.xy)))
   * val form = painter.form(geometry =
   *   toBufferedGeometry(mesh, MeshBufferType.FaceVertices))
   * }}}
+  * Each vertex is written field by field at compile-time offsets; nothing is
+  * allocated per vertex.
   */
 transparent inline def toBufferedGeometry[T: Position, Extra <: Tuple](
     mesh: Mesh[T],
     bufferType: MeshBufferType[Extra],
 ): Any =
-  summonFrom:
-    case vl: VertexLayout[T, f] =>
-      inline erasedValue[Extra] match
-        case _: MeshBufferType.NoExtra =>
-          val write: WriteOne[T, f] =
-            (v, ref) => ref.set(vl.value(v).asInstanceOf[ValueTuple[f]])
-          if bufferType == MeshBufferType.FaceVertices then
-            buildFaceVertices[T, f](mesh, write)
-          else buildCompactVertices[T, f](mesh, write)
+  inline erasedValue[Extra] match
+    case _: MeshBufferType.NoExtra =>
+      val write: VertexWriter[T] = (v, a, off) => F32Layout.write[T](a, off, v)
+      val stride = F32Layout.stride[T]
+      if bufferType == MeshBufferType.FaceVertices then
+        buildFaceVertices[T, T](mesh, stride, write)
+      else buildCompactVertices[T, T](mesh, stride, write)
 
-        case _: MeshBufferType.WithNormal =>
-          type FN = Tuple.Concat[f, Vec3Buffer *: EmptyTuple]
-          val writeN: WriteOneN[T, FN] = (v, n, ref) =>
-            val nVal = (n.x, n.y, n.z)
-            ref.set(
-              (vl.value(v) ++ (nVal *: EmptyTuple))
-                .asInstanceOf[ValueTuple[FN]],
-            )
-          if bufferType == MeshBufferType.FaceVerticesWithFaceNormal then
-            buildFaceVerticesWithFaceNormal[T, FN](mesh, writeN)
-          else if bufferType == MeshBufferType.FaceVerticesWithVertexNormal then
-            buildFaceVerticesWithVertexNormal[T, FN](mesh, writeN)
-          else buildCompactVerticesWithNormal[T, FN](mesh, writeN)
+    case _: MeshBufferType.WithNormal =>
+      val own = F32Layout.stride[T]
+      val write: VertexNormalWriter[T] = (v, n, a, off) =>
+        F32Layout.write[T](a, off, v)
+        a(off + own) = n.x
+        a(off + own + 1) = n.y
+        a(off + own + 2) = n.z
+      inline erasedValue[T] match
+        case _: AnyNamedTuple =>
+          buildWithNormal[T, WithNormal[T & AnyNamedTuple]](
+            mesh,
+            bufferType,
+            own + 3,
+            write,
+          )
+        case _ =>
+          buildWithNormal[T, NormalSchema[T]](mesh, bufferType, own + 3, write)
+
+/** Triangulate a list of [[Quad]]s / [[Triangle]]s straight into a
+  * [[BufferedGeometry]] for `painter.form(geometry = …)` — the
+  * [[MeshBufferType.FaceVertices]] layout, without a [[Mesh]]. Unlike
+  * [[toBufferedGeometry]] the vertex type needs no [[Position]]: any vertex
+  * schema works, including a bare `Vec2` for 2D drawing. For a single face use
+  * `quad.toBufferedGeometry` / `triangle.toBufferedGeometry`.
+  * {{{
+  * val quads: Arr[Quad[Vec2]] = …
+  * val form = painter.form(geometry = facesToBufferedGeometry(quads))
+  * }}}
+  */
+inline def facesToBufferedGeometry[T](
+    faces: Arr[? <: Arr[T]],
+): BufferedGeometry[T] =
+  buildFaceList[T, T](
+    faces,
+    F32Layout.stride[T],
+    (v, a, off) => F32Layout.write[T](a, off, v),
+  )
 
 // ---------------------------------------------------------------------------
-// Strategy implementations
+// Strategy implementations — plain functions; only the writer is inlined at
+// the call site.
 // ---------------------------------------------------------------------------
 
-private type WriteOne[T, F <: Tuple] = (T, StructRef[F]) => Unit
-private type WriteOneN[T, F <: Tuple] = (T, Vec3, StructRef[F]) => Unit
-
-transparent inline def buildFaceVertices[T: Position, F <: Tuple](
+/** [[MeshBufferType.FaceVertices]]: one vertex per face corner. */
+def buildFaceVertices[T: Position, A](
     mesh: Mesh[T],
-    write: WriteOne[T, F],
-): BufferedGeometry[F] =
-  buildFaceList[T, F](mesh.faces.asInstanceOf[Arr[Arr[T]]], write)
+    stride: Int,
+    write: VertexWriter[T],
+): BufferedGeometry[A] =
+  buildFaceList[T, A](mesh.faces.asInstanceOf[Arr[Arr[T]]], stride, write)
 
 /** The [[MeshBufferType.FaceVertices]] strategy over a plain face list — no
   * [[Mesh]], so no [[Position]] needed. One vertex per face corner; triangles
   * only → no index buffer, any quad → every face indexed (a quad as two
   * triangles `0-1-2`, `0-2-3`).
   */
-transparent inline def buildFaceList[T, F <: Tuple](
+def buildFaceList[T, A](
     faces: Arr[? <: Arr[T]],
-    write: WriteOne[T, F],
-): BufferedGeometry[F] =
-  var vertexCount = 0
-  var hasQuads = false
+    stride: Int,
+    write: VertexWriter[T],
+): BufferedGeometry[A] =
+  val vertexCount = countCorners(faces)
+  val data = new F32Array(vertexCount * stride)
+  var vi = 0
   var fi = 0
   while fi < faces.length do
-    val n = faces(fi).length
-    vertexCount += n
-    if n == 4 then hasQuads = true
+    val arr = faces(fi)
+    var si = 0
+    while si < arr.length do
+      write(arr(si), data, vi * stride)
+      vi += 1
+      si += 1
     fi += 1
+  BufferedGeometry(
+    new VertexArray[A](data, vertexCount),
+    faceIndices(faces, vertexCount),
+  )
 
-  val verts = StructArray.allocate[F](vertexCount)
-  var vi = 0
-
-  if !hasQuads then
-    fi = 0
-    while fi < faces.length do
-      val arr = faces(fi)
-      var si = 0
-      while si < arr.length do
-        write(arr(si), verts(vi))
-        vi += 1
-        si += 1
-      fi += 1
-    BufferedGeometry(verts, null)
-  else
-    val idxBuf = Arr[Int]()
-    var base = 0
-    fi = 0
-    while fi < faces.length do
-      val arr = faces(fi)
-      val n = arr.length
-      var si = 0
-      while si < n do
-        write(arr(si), verts(vi))
-        vi += 1
-        si += 1
-      if n == 3 then idxBuf.push(base, base + 1, base + 2)
-      else
-        idxBuf.push(base, base + 1, base + 2)
-        idxBuf.push(base, base + 2, base + 3)
-      base += n
-      fi += 1
-    BufferedGeometry(verts, makeIndexArray(idxBuf, vertexCount))
-
-/** Triangulate a list of [[Quad]]s / [[Triangle]]s straight into a
-  * [[BufferedGeometry]] for `painter.form(geometry = …)` — the
-  * [[MeshBufferType.FaceVertices]] layout, without a [[Mesh]]. Unlike
-  * [[toBufferedGeometry]] the vertex type needs no [[Position]]: anything with
-  * a vertex layout works, including a bare `Vec2` for 2D drawing. For a single
-  * face use `quad.toBufferedGeometry` / `triangle.toBufferedGeometry`.
-  * {{{
-  * val quads: Arr[Quad[Vec2]] = …
-  * val form = painter.form(geometry = facesToBufferedGeometry(quads))
-  * }}}
-  */
-transparent inline def facesToBufferedGeometry[T](faces: Arr[? <: Arr[T]]): Any =
-  summonFrom:
-    case vl: VertexLayout[T, f] =>
-      val write: WriteOne[T, f] =
-        (v, ref) => ref.set(vl.value(v).asInstanceOf[ValueTuple[f]])
-      buildFaceList[T, f](faces, write)
-
-transparent inline def buildFaceVerticesWithFaceNormal[T: Position, F <: Tuple](
+/** The three `…WithNormal` strategies, picked by `bufferType`. */
+def buildWithNormal[T: Position, A](
     mesh: Mesh[T],
-    write: WriteOneN[T, F],
-): BufferedGeometry[F] =
+    bufferType: MeshBufferType[MeshBufferType.WithNormal],
+    stride: Int,
+    write: VertexNormalWriter[T],
+): BufferedGeometry[A] =
+  if bufferType == MeshBufferType.FaceVerticesWithFaceNormal then
+    buildFaceVerticesWithFaceNormal[T, A](mesh, stride, write)
+  else if bufferType == MeshBufferType.FaceVerticesWithVertexNormal then
+    buildFaceVerticesWithVertexNormal[T, A](mesh, stride, write)
+  else buildCompactVerticesWithNormal[T, A](mesh, stride, write)
+
+/** [[MeshBufferType.FaceVerticesWithFaceNormal]]. */
+def buildFaceVerticesWithFaceNormal[T: Position, A](
+    mesh: Mesh[T],
+    stride: Int,
+    write: VertexNormalWriter[T],
+): BufferedGeometry[A] =
   mesh.ensureFaceNormals()
-
-  var vertexCount = 0
-  var hasQuads = false
-  var fi = 0
-  while fi < mesh.faces.length do
-    val n = mesh.faces(fi).asInstanceOf[Arr[T]].length
-    vertexCount += n
-    if n == 4 then hasQuads = true
-    fi += 1
-
-  val verts = StructArray.allocate[F](vertexCount)
+  val faces = mesh.faces.asInstanceOf[Arr[Arr[T]]]
+  val vertexCount = countCorners(faces)
+  val data = new F32Array(vertexCount * stride)
   var vi = 0
+  var fi = 0
+  while fi < faces.length do
+    val arr = faces(fi)
+    val normal = mesh.faceData(fi).normal.get
+    var si = 0
+    while si < arr.length do
+      write(arr(si), normal, data, vi * stride)
+      vi += 1
+      si += 1
+    fi += 1
+  BufferedGeometry(
+    new VertexArray[A](data, vertexCount),
+    faceIndices(faces, vertexCount),
+  )
 
-  if !hasQuads then
-    fi = 0
-    while fi < mesh.faces.length do
-      val arr = mesh.faces(fi).asInstanceOf[Arr[T]]
-      val normal = mesh.faceData(fi).normal.get
-      var si = 0
-      while si < arr.length do
-        write(arr(si), normal, verts(vi))
-        vi += 1
-        si += 1
-      fi += 1
-    BufferedGeometry(verts, null)
-  else
-    val idxBuf = Arr[Int]()
-    var base = 0
-    fi = 0
-    while fi < mesh.faces.length do
-      val arr = mesh.faces(fi).asInstanceOf[Arr[T]]
-      val n = arr.length
-      val normal = mesh.faceData(fi).normal.get
-      var si = 0
-      while si < n do
-        write(arr(si), normal, verts(vi))
-        vi += 1
-        si += 1
-      if n == 3 then idxBuf.push(base, base + 1, base + 2)
-      else
-        idxBuf.push(base, base + 1, base + 2)
-        idxBuf.push(base, base + 2, base + 3)
-      base += n
-      fi += 1
-    BufferedGeometry(verts, makeIndexArray(idxBuf, vertexCount))
-
-transparent inline def buildFaceVerticesWithVertexNormal[
-    T: Position,
-    F <: Tuple,
-](
+/** [[MeshBufferType.FaceVerticesWithVertexNormal]]. */
+def buildFaceVerticesWithVertexNormal[T: Position, A](
     mesh: Mesh[T],
-    write: WriteOneN[T, F],
-): BufferedGeometry[F] =
+    stride: Int,
+    write: VertexNormalWriter[T],
+): BufferedGeometry[A] =
   mesh.ensureFaceNormals()
-
-  var vertexCount = 0
-  var hasQuads = false
-  var fi = 0
-  while fi < mesh.faces.length do
-    val n = mesh.faces(fi).asInstanceOf[Arr[T]].length
-    vertexCount += n
-    if n == 4 then hasQuads = true
-    fi += 1
-
-  val verts = StructArray.allocate[F](vertexCount)
+  val faces = mesh.faces.asInstanceOf[Arr[Arr[T]]]
+  val vertexCount = countCorners(faces)
+  val data = new F32Array(vertexCount * stride)
   var vi = 0
+  var fi = 0
+  while fi < faces.length do
+    val arr = faces(fi)
+    val section = mesh.faceData(fi).section
+    var si = 0
+    while si < arr.length do
+      val v = arr(si)
+      write(v, calcVertexNormal(mesh, v.pos, section), data, vi * stride)
+      vi += 1
+      si += 1
+    fi += 1
+  BufferedGeometry(
+    new VertexArray[A](data, vertexCount),
+    faceIndices(faces, vertexCount),
+  )
 
-  if !hasQuads then
-    fi = 0
-    while fi < mesh.faces.length do
-      val arr = mesh.faces(fi).asInstanceOf[Arr[T]]
-      val section = mesh.faceData(fi).section
-      var si = 0
-      while si < arr.length do
-        val v = arr(si)
-        val normal = calcVertexNormal(mesh, v.pos, section)
-        write(v, normal, verts(vi))
-        vi += 1
-        si += 1
-      fi += 1
-    BufferedGeometry(verts, null)
-  else
-    val idxBuf = Arr[Int]()
-    var base = 0
-    fi = 0
-    while fi < mesh.faces.length do
-      val arr = mesh.faces(fi).asInstanceOf[Arr[T]]
-      val n = arr.length
-      val section = mesh.faceData(fi).section
-      var si = 0
-      while si < n do
-        val v = arr(si)
-        val normal = calcVertexNormal(mesh, v.pos, section)
-        write(v, normal, verts(vi))
-        vi += 1
-        si += 1
-      if n == 3 then idxBuf.push(base, base + 1, base + 2)
-      else
-        idxBuf.push(base, base + 1, base + 2)
-        idxBuf.push(base, base + 2, base + 3)
-      base += n
-      fi += 1
-    BufferedGeometry(verts, makeIndexArray(idxBuf, vertexCount))
-
-transparent inline def buildCompactVertices[T: Position, F <: Tuple](
+/** [[MeshBufferType.CompactVertices]]: one vertex per distinct position. */
+def buildCompactVertices[T: Position, A](
     mesh: Mesh[T],
-    write: WriteOne[T, F],
-): BufferedGeometry[F] =
+    stride: Int,
+    write: VertexWriter[T],
+): BufferedGeometry[A] =
   val vertexCount = mesh.positions.length
-  val verts = StructArray.allocate[F](vertexCount)
-
+  val data = new F32Array(vertexCount * stride)
   var pi = 0
-  while pi < mesh.positions.length do
-    val vp = mesh.positions(pi)
-    val ref = vp.faces(0)
+  while pi < vertexCount do
+    val ref = mesh.positions(pi).faces(0)
     val v = mesh.faces(ref.faceIndex).asInstanceOf[Arr[T]](ref.vertexSlot)
-    write(v, verts(pi))
+    write(v, data, pi * stride)
     pi += 1
+  BufferedGeometry(
+    new VertexArray[A](data, vertexCount),
+    compactIndices(mesh, vertexCount),
+  )
 
-  val idxBuf = Arr[Int]()
-  var fi = 0
-  while fi < mesh.faces.length do
-    val arr = mesh.faces(fi).asInstanceOf[Arr[T]]
-    val n = arr.length
-    if n == 3 then
-      idxBuf.push(
-        mesh.positionMap(posKey(arr(0).pos)),
-        mesh.positionMap(posKey(arr(1).pos)),
-        mesh.positionMap(posKey(arr(2).pos)),
-      )
-    else
-      val i0 = mesh.positionMap(posKey(arr(0).pos))
-      val i1 = mesh.positionMap(posKey(arr(1).pos))
-      val i2 = mesh.positionMap(posKey(arr(2).pos))
-      val i3 = mesh.positionMap(posKey(arr(3).pos))
-      idxBuf.push(i0, i1, i2)
-      idxBuf.push(i0, i2, i3)
-    fi += 1
-
-  BufferedGeometry(verts, makeIndexArray(idxBuf, vertexCount))
-
-transparent inline def buildCompactVerticesWithNormal[T: Position, F <: Tuple](
+/** [[MeshBufferType.CompactVerticesWithNormal]]. */
+def buildCompactVerticesWithNormal[T: Position, A](
     mesh: Mesh[T],
-    write: WriteOneN[T, F],
-): BufferedGeometry[F] =
+    stride: Int,
+    write: VertexNormalWriter[T],
+): BufferedGeometry[A] =
   mesh.ensureFaceNormals()
   val vertexCount = mesh.positions.length
-  val verts = StructArray.allocate[F](vertexCount)
-
+  val data = new F32Array(vertexCount * stride)
   var pi = 0
-  while pi < mesh.positions.length do
+  while pi < vertexCount do
     val vp = mesh.positions(pi)
     val ref = vp.faces(0)
     val v = mesh.faces(ref.faceIndex).asInstanceOf[Arr[T]](ref.vertexSlot)
     val normal =
       calcVertexNormal(mesh, vp.position, mesh.faceData(ref.faceIndex).section)
-    write(v, normal, verts(pi))
+    write(v, normal, data, pi * stride)
     pi += 1
-
-  val idxBuf = Arr[Int]()
-  var fi = 0
-  while fi < mesh.faces.length do
-    val arr = mesh.faces(fi).asInstanceOf[Arr[T]]
-    val n = arr.length
-    if n == 3 then
-      idxBuf.push(
-        mesh.positionMap(posKey(arr(0).pos)),
-        mesh.positionMap(posKey(arr(1).pos)),
-        mesh.positionMap(posKey(arr(2).pos)),
-      )
-    else
-      val i0 = mesh.positionMap(posKey(arr(0).pos))
-      val i1 = mesh.positionMap(posKey(arr(1).pos))
-      val i2 = mesh.positionMap(posKey(arr(2).pos))
-      val i3 = mesh.positionMap(posKey(arr(3).pos))
-      idxBuf.push(i0, i1, i2)
-      idxBuf.push(i0, i2, i3)
-    fi += 1
-
-  BufferedGeometry(verts, makeIndexArray(idxBuf, vertexCount))
+  BufferedGeometry(
+    new VertexArray[A](data, vertexCount),
+    compactIndices(mesh, vertexCount),
+  )
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+private def countCorners(faces: Arr[? <: Arr[?]]): Int =
+  var count = 0
+  var fi = 0
+  while fi < faces.length do
+    count += faces(fi).length
+    fi += 1
+  count
+
+/** Triangles only → no index buffer; any quad → every face indexed, a quad as
+  * two triangles `0-1-2`, `0-2-3`.
+  */
+private def faceIndices(
+    faces: Arr[? <: Arr[?]],
+    vertexCount: Int,
+): Opt[Uint16Array | Uint32Array] =
+  var hasQuads = false
+  var fi = 0
+  while fi < faces.length do
+    if faces(fi).length == 4 then hasQuads = true
+    fi += 1
+  if !hasQuads then null
+  else
+    val idxBuf = Arr[Int]()
+    var base = 0
+    fi = 0
+    while fi < faces.length do
+      val n = faces(fi).length
+      if n == 3 then idxBuf.push(base, base + 1, base + 2)
+      else
+        idxBuf.push(base, base + 1, base + 2)
+        idxBuf.push(base, base + 2, base + 3)
+      base += n
+      fi += 1
+    makeIndexArray(idxBuf, vertexCount)
+
+private def compactIndices[T: Position](
+    mesh: Mesh[T],
+    vertexCount: Int,
+): Opt[Uint16Array | Uint32Array] =
+  val idxBuf = Arr[Int]()
+  var fi = 0
+  while fi < mesh.faces.length do
+    val arr = mesh.faces(fi).asInstanceOf[Arr[T]]
+    val i0 = mesh.positionMap.at(posKey(arr(0).pos))
+    val i1 = mesh.positionMap.at(posKey(arr(1).pos))
+    val i2 = mesh.positionMap.at(posKey(arr(2).pos))
+    idxBuf.push(i0, i1, i2)
+    if arr.length == 4 then
+      idxBuf.push(i0, i2, mesh.positionMap.at(posKey(arr(3).pos)))
+    fi += 1
+  makeIndexArray(idxBuf, vertexCount)
 
 private def calcVertexNormal[T: Position](
     mesh: Mesh[T],
@@ -491,11 +381,11 @@ private def calcVertexNormal[T: Position](
           sy += n.y
           sz += n.z
       i += 1
-  val len = math.sqrt(sx * sx + sy * sy + sz * sz)
+  val len = (sx * sx + sy * sy + sz * sz).sqrt
   if len < 1e-10 then Vec3(0, 0, 0)
   else Vec3(sx / len, sy / len, sz / len)
 
-private def makeIndexArray(
+private[geometry] def makeIndexArray(
     idxBuf: Arr[Int],
     vertexCount: Int,
 ): Opt[Uint16Array | Uint32Array] =

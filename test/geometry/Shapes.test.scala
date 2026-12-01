@@ -5,6 +5,7 @@ import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.Vec3
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.NumExt.given
 
 class ShapesTest extends FunSuite:
 
@@ -268,7 +269,7 @@ class ShapesTest extends FunSuite:
       var s = 0
       while s < arr.length do
         val len = arr(s).length
-        if math.abs(len - 1.0) > 1e-6 then allOnSphere = false
+        if (len - 1.0).abs > 1e-6 then allOnSphere = false
         s += 1
       i += 1
     assert(allOnSphere)

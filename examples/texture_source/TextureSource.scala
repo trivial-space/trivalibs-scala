@@ -123,10 +123,10 @@ def main(): Unit =
       shapes = Arr(left, right),
     )
 
-    var proj = Mat4.perspective(math.Pi / 3.5, 1.0, 0.1, 50.0)
+    var proj = Mat4.perspective(Pi / 3.5, 1.0, 0.1, 50.0)
     val view = Mat4.lookAt(0.0, 0.0, 3.6, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
     p.onResize: (w, h) =>
-      proj = Mat4.perspective(math.Pi / 3.5, w / h, 0.1, 50.0)
+      proj = Mat4.perspective(Pi / 3.5, w / h, 0.1, 50.0)
 
     status.textContent =
       "left: 16×16 PixelImage, nearest, re-uploaded every second · right: 2D canvas, mips, trilinear"

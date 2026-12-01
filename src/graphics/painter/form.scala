@@ -1,6 +1,6 @@
 package trivalibs.graphics.painter
 
-import trivalibs.bufferdata.StructArray
+import trivalibs.graphics.buffers.VertexArray
 import trivalibs.graphics.geometry.BufferedGeometry
 import trivalibs.graphics.painter.*
 import trivalibs.utils.js.*
@@ -64,7 +64,7 @@ class Form private[painter] (private[painter] val painter: Painter):
     * provided args change.
     *
     * Geometry comes as either a `BufferedGeometry` (from the geometry/mesh
-    * helpers, may include indices) or a raw `StructArray` of vertices (from
+    * helpers, may include indices) or a raw `VertexArray` (from
     * `allocateAttribs`), singly or as an `Arr` of buffers drawn in sequence.
     * The plural forms win over the singular ones, and buffers left over from a
     * previous, longer upload become inactive.
@@ -72,11 +72,11 @@ class Form private[painter] (private[painter] val painter: Painter):
     * A vertex-only upload (`vertices` / `verticesAll`) clears the index buffer
     * of the buffers it writes — vertices and indices are always set together.
     */
-  def set[F <: Tuple](
-      geometry: Maybe[BufferedGeometry[F]] = Maybe.Not,
-      vertices: Maybe[StructArray[F]] = Maybe.Not,
-      geometries: Maybe[Arr[BufferedGeometry[F]]] = Maybe.Not,
-      verticesAll: Maybe[Arr[StructArray[F]]] = Maybe.Not,
+  def set[A](
+      geometry: Maybe[BufferedGeometry[A]] = Maybe.Not,
+      vertices: Maybe[VertexArray[A]] = Maybe.Not,
+      geometries: Maybe[Arr[BufferedGeometry[A]]] = Maybe.Not,
+      verticesAll: Maybe[Arr[VertexArray[A]]] = Maybe.Not,
       topology: Maybe[PrimitiveTopology] = Maybe.Not,
       frontFace: Maybe[FrontFace] = Maybe.Not,
   ): this.type =
@@ -128,9 +128,9 @@ class Form private[painter] (private[painter] val painter: Painter):
       i += 1
     indexFormat = format
 
-  private def upload[F <: Tuple](
+  private def upload[A](
       index: Int,
-      verts: StructArray[F],
+      verts: VertexArray[A],
       indices: Opt[Uint16Array | Uint32Array],
       widenTo32: Boolean,
   ): Unit =
@@ -142,11 +142,11 @@ class Form private[painter] (private[painter] val painter: Painter):
       b.indexCount = 0
       b.indexBufferCurrentSize = 0
 
-  private def uploadVertices[F <: Tuple](
+  private def uploadVertices[A](
       b: FormBuffers,
-      verts: StructArray[F],
+      verts: VertexArray[A],
   ): Unit =
-    val data = verts.arrayBuffer
+    val data = verts.data.buffer
     val size = data.byteLength
     val padded = paddedBufferSize(size)
     if b.vertexBuffer == null || b.vertexBufferMaxSize < padded then

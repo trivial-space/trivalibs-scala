@@ -4,7 +4,6 @@ import org.scalajs.dom
 import org.scalajs.dom.HTMLCanvasElement
 import org.scalajs.dom.document
 import trivalibs.graphics.buffers.*
-import trivalibs.graphics.math.cpu.Mat2Buffer.given
 import trivalibs.graphics.math.cpu.{*, given}
 import trivalibs.graphics.math.gpu.{*, given}
 import trivalibs.graphics.painter.*

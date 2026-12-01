@@ -42,11 +42,11 @@ class Mesh[T: Position]:
     while slot < n do
       val v = arr(slot)
       val key = posKey(v.pos)
-      if js.Object.hasProperty(positionMap.asInstanceOf[js.Object], key) then
-        positions(positionMap(key)).faces.push(PositionFaceRef(faceIdx, slot))
+      if positionMap.has(key) then
+        positions(positionMap.at(key)).faces.push(PositionFaceRef(faceIdx, slot))
       else
         val idx = positions.length
-        positionMap(key) = idx
+        positionMap.set(key, idx)
         positions.push(
           VertexPosition(v.pos, Arr(PositionFaceRef(faceIdx, slot))),
         )
@@ -59,8 +59,8 @@ class Mesh[T: Position]:
     var slot = 0
     while slot < n do
       val key = posKey(arr(slot).pos)
-      if js.Object.hasProperty(positionMap.asInstanceOf[js.Object], key) then
-        val vp = positions(positionMap(key))
+      if positionMap.has(key) then
+        val vp = positions(positionMap.at(key))
         var i = 0
         while i < vp.faces.length do
           val ref = vp.faces(i)
@@ -77,8 +77,8 @@ class Mesh[T: Position]:
       var ls = 0
       while ls < lN do
         val key = posKey(lastArr(ls).pos)
-        if js.Object.hasProperty(positionMap.asInstanceOf[js.Object], key) then
-          val vp = positions(positionMap(key))
+        if positionMap.has(key) then
+          val vp = positions(positionMap.at(key))
           var i = 0
           while i < vp.faces.length do
             val ref = vp.faces(i)
@@ -94,8 +94,8 @@ class Mesh[T: Position]:
 
   def getPosition(v: Vec3): Opt[VertexPosition[T]] =
     val key = posKey(v)
-    if js.Object.hasProperty(positionMap.asInstanceOf[js.Object], key) then
-      positions(positionMap(key))
+    if positionMap.has(key) then
+      positions(positionMap.at(key))
     else null
 
   def adjacentFaces(v: Vec3): Arr[Face[T]] =

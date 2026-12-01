@@ -2,6 +2,7 @@ package trivalibs.graphics.scene
 
 import trivalibs.graphics.math.cpu.{*, given}
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.NumExt.given
 
 // ---------------------------------------------------------------------------
 // Transform — TRS (Translation, Rotation, Scale) stored separately.
@@ -214,7 +215,7 @@ private def lookRotation(back: Vec3, upHint: Vec3): Quat =
   else
     // up is parallel to back — pick any orthogonal vector
     rx =
-      if Math.abs(bz.x) < 0.9 then Vec3.X.cross(bz).normalize
+      if bz.x.abs < 0.9 then Vec3.X.cross(bz).normalize
       else Vec3.Y.cross(bz).normalize
 
   val ry = bz.cross(rx)

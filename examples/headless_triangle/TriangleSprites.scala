@@ -85,7 +85,7 @@ def main(): Unit =
 
         val view = Mat4.lookAt(0.0, 0.0, 9.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
         def updateProj(w: Double, h: Double): Unit =
-          viewProj := Mat4.perspective(math.Pi / 3.0, w / h, 0.1, 50.0) * view
+          viewProj := Mat4.perspective(Pi / 3.0, w / h, 0.1, 50.0) * view
         updateProj(p.width, p.height)
         p.onResize(updateProj)
 
@@ -93,12 +93,12 @@ def main(): Unit =
         animate: tpf =>
           t += tpf * 0.0004
           for i <- 0 until count do
-            val a = t + i * 2.0 * math.Pi / count
-            val radius = 2.2 + 1.2 * math.sin(t * 3.0 + i)
+            val a = t + i * 2.0 * Pi / count
+            val radius = 2.2 + 1.2 * (t * 3.0 + i).sin
             val model = Mat4.fromTranslation(
-              radius * math.cos(a),
-              radius * math.sin(a),
-              math.sin(a * 2.0),
+              radius * a.cos,
+              radius * a.sin,
+              (a * 2.0).sin,
             ) * Mat4.fromRotationZ(-a * 2.0) *
               Mat4.fromScale(0.4 + 0.6 * ((i % 4) / 3.0), 0.4 + 0.6 * ((i % 4) / 3.0), 1.0)
             shape.instances(i).bind("model" := model)

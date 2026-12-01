@@ -160,6 +160,7 @@ trait Mat4ImmutableOps[Mat]:
       m30: Double, m31: Double, m32: Double, m33: Double,
   ): Mat
 
+  @inline
   def from[Mat4_](other: Mat4_)(using Mat4Base[Mat4_]): Mat =
     create(
       other.m00, other.m01, other.m02, other.m03,
@@ -199,7 +200,7 @@ trait Mat4ImmutableOps[Mat]:
     * @param fovY vertical field of view in radians
     */
   def perspective(fovY: Double, aspect: Double, near: Double, far: Double): Mat =
-    val f    = 1.0 / math.tan(fovY * 0.5)
+    val f    = 1.0 / (fovY * 0.5).tan
     val rInv = 1.0 / (near - far)
     create(
       f / aspect, 0.0,        0.0,               0.0,
@@ -218,7 +219,7 @@ trait Mat4ImmutableOps[Mat]:
     var fx = cx - ex
     var fy = cy - ey
     var fz = cz - ez
-    val fl = math.sqrt(fx*fx + fy*fy + fz*fz)
+    val fl = (fx*fx + fy*fy + fz*fz).sqrt
     fx /= fl
     fy /= fl
     fz /= fl
@@ -226,7 +227,7 @@ trait Mat4ImmutableOps[Mat]:
     var rx = fy*upZ - fz*upY
     var ry = fz*upX - fx*upZ
     var rz = fx*upY - fy*upX
-    val rl = math.sqrt(rx*rx + ry*ry + rz*rz)
+    val rl = (rx*rx + ry*ry + rz*rz).sqrt
     rx /= rl
     ry /= rl
     rz /= rl
@@ -402,6 +403,7 @@ trait Mat4ImmutableOps[Mat]:
 trait Mat4MutableOps[Mat]:
 
   extension (m: Mat)(using mb: Mat4Mutable[Mat])
+    @inline
     def set[Mat4_](other: Mat4_)(using Mat4Base[Mat4_]): Unit =
       m.m00 = other.m00
       m.m01 = other.m01
@@ -419,6 +421,7 @@ trait Mat4MutableOps[Mat]:
       m.m31 = other.m31
       m.m32 = other.m32
       m.m33 = other.m33
+    @inline
     def :=[Mat4_](other: Mat4_)(using Mat4Base[Mat4_]): Unit =
       m.set(other)
 

@@ -1,6 +1,7 @@
 package trivalibs.bufferdata
 
 import munit.FunSuite
+import trivalibs.utils.numbers.NumExt.given
 
 import scala.scalajs.js.typedarray.ArrayBuffer
 import scala.scalajs.js.typedarray.DataView
@@ -567,7 +568,7 @@ class BufferDataTest extends FunSuite:
       delta: Float,
   ): Unit =
     assert(
-      math.abs(actual - expected) <= delta,
+      (actual - expected).abs <= delta,
       s"Expected ~$expected within $delta, got $actual",
     )
 
@@ -577,7 +578,7 @@ class BufferDataTest extends FunSuite:
       delta: Double,
   ): Unit =
     assert(
-      math.abs(actual - expected) <= delta,
+      (actual - expected).abs <= delta,
       s"Expected ~$expected within $delta, got $actual",
     )
 

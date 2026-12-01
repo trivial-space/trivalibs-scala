@@ -2,7 +2,6 @@ package examples.deferred
 
 import org.scalajs.dom.HTMLCanvasElement
 import org.scalajs.dom.document
-import trivalibs.bufferdata.*
 import trivalibs.graphics.buffers.*
 import trivalibs.graphics.math.cpu.{*, given}
 import trivalibs.graphics.math.gpu.{*, given}
@@ -11,6 +10,7 @@ import trivalibs.graphics.shader.dsl.{*, given}
 import trivalibs.graphics.shader.{*, given}
 import trivalibs.utils.animation.animate
 import trivalibs.utils.js.*
+import trivalibs.utils.numbers.NumExt.given
 
 import scala.scalajs.js
 import scala.scalajs.js.annotation.*
@@ -180,8 +180,8 @@ def main(): Unit =
     animate: tpf =>
       time += tpf
 
-      val lx = Math.cos(time * 0.5)
-      val lz = Math.sin(time * 0.5)
+      val lx = (time * 0.5).cos
+      val lz = (time * 0.5).sin
       lightLayer.bind("lightDir" := Vec3(lx, 0.7, lz))
 
       painter.paint(gBuffer)

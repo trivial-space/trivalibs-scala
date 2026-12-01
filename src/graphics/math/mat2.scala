@@ -70,6 +70,7 @@ trait Mat2ImmutableOps[Mat]:
 
   def create(m00: Double, m01: Double, m10: Double, m11: Double): Mat
 
+  @inline
   def from[Mat2_](other: Mat2_)(using Mat2Base[Mat2_]): Mat =
     create(other.m00, other.m01, other.m10, other.m11)
 
@@ -123,11 +124,13 @@ trait Mat2ImmutableOps[Mat]:
 trait Mat2MutableOps[Mat]:
 
   extension (m: Mat)(using mb: Mat2Mutable[Mat])
+    @inline
     def set[Mat2_](other: Mat2_)(using Mat2Base[Mat2_]): Unit =
       m.m00 = other.m00
       m.m01 = other.m01
       m.m10 = other.m10
       m.m11 = other.m11
+    @inline
     def :=[Mat2_](other: Mat2_)(using Mat2Base[Mat2_]): Unit =
       m.set(other)
 

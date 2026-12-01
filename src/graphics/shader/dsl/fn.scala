@@ -15,11 +15,11 @@ import scala.compiletime.*
 // WgslFnData — runtime carrier (zero Scala boxing)
 // ---------------------------------------------------------------------------
 
-class WgslFnData(
+final class WgslFnData(
     val name: String,
     val src: String,
     val deps: Arr[WgslFnData] = Arr(),
-) extends scala.scalajs.js.Object
+)
 
 // ---------------------------------------------------------------------------
 // FnRegistry — collects WgslFns called inside a scope (a Program body or a
