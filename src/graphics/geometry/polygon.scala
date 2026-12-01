@@ -15,8 +15,11 @@ import trivalibs.utils.numbers.NumExt.given
 opaque type Triangle[T] <: Arr[T] = Arr[T]
 
 object Triangle:
+  // Polygon constructors are @noinline: a polygon is always stored, so
+  // inlining one only multiplies the optimizer's rollbacks on the vertex
+  // literals passed in (see the `@inline` value classes in CLAUDE.md).
   /** A triangle from three vertices, in CCW (front-facing) order. */
-  def apply[T](a: T, b: T, c: T): Triangle[T] = Arr(a, b, c)
+  @noinline def apply[T](a: T, b: T, c: T): Triangle[T] = Arr(a, b, c)
 
   extension [T](tri: Triangle[T])
     def a: T = tri(0)
@@ -68,7 +71,8 @@ object QuadCorner:
 object Quad:
   /** A quad from its four corners in CCW order: top-left, bottom-left,
     * bottom-right, top-right. */
-  def apply[T](tl: T, bl: T, br: T, tr: T): Quad[T] = Arr(tl, bl, br, tr)
+  @noinline def apply[T](tl: T, bl: T, br: T, tr: T): Quad[T] =
+    Arr(tl, bl, br, tr)
 
   /** Dimensioned construction with the in-plane orientation **inferred** from
     * world up (swapping the reference to `-Z` when the normal is near-vertical

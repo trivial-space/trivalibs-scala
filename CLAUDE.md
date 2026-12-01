@@ -332,6 +332,21 @@ Shader-side and CPU-side helpers are judged by different costs:
   objects (`given Vec3MutableOps[Vec3]()`). New ops follow the same pattern;
   large ops (`inverse`, matrix products, quaternion ops, Bézier) stay plain
   functions. `bun run check:link` lists op functions that still dispatch.
+- **Value classes are `@inline`** (`Vec2–4`, `Quat`): an instance that does not
+  escape after inlining becomes local variables, so operator expressions
+  (`a += b * dt`, also on the f32 refs through `Vec*RefOps`) allocate nothing.
+  In-place is the compound operator, into a target `addTo(out, x)` etc.
+  (`src/graphics/math/api_and_naming_conventions.md`). Library code writes the
+  operators too; a scratch target is not faster.
+- **Each scalar replacement is speculative.** The optimizer tries it per
+  `new Vec3`, tuple and `Arr(...)` literal, and rolls back when the value
+  escapes; nested escaping literals roll back once per level, re-running the
+  inner ones. Past a fixed per-method limit (not configurable) the whole method
+  is silently re-optimized without closure inlining or scalar replacement. A
+  call with a `Vec*`/`Quat`/tuple argument is inlined unless the callee is
+  `@noinline`, so the callee's literals count against the caller. Constructors
+  whose result always escapes therefore stay `@noinline` (`Quad.apply`,
+  `Triangle.apply`).
 
 Note: `Arr(...)` literals are safe in library code too — `Arr.apply` has
 concrete-arity `inline` overloads (0..12) that compile to native `js.Array(...)`

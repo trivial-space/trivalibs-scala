@@ -138,9 +138,11 @@ trait Vec4ImmutableOps[Vec]:
     create(other.x, other.y, other.z, other.w)
 
   extension (v: Vec)(using Vec4Base[Vec])
+    // The vector operand of `+ - * /` may be of any representation (a ref, a
+    // tuple); the result has the receiver's.
     @scala.annotation.targetName("addVec")
     @inline
-    def +(other: Vec): Vec =
+    def +[Vec4_](other: Vec4_)(using Vec4Base[Vec4_]): Vec =
       create(v.x + other.x, v.y + other.y, v.z + other.z, v.w + other.w)
     @scala.annotation.targetName("addScalar")
     @inline
@@ -151,7 +153,7 @@ trait Vec4ImmutableOps[Vec]:
     def unary_- : Vec = create(-v.x, -v.y, -v.z, -v.w)
     @scala.annotation.targetName("subVec")
     @inline
-    def -(other: Vec): Vec =
+    def -[Vec4_](other: Vec4_)(using Vec4Base[Vec4_]): Vec =
       create(v.x - other.x, v.y - other.y, v.z - other.z, v.w - other.w)
     @scala.annotation.targetName("subScalar")
     @inline
@@ -159,7 +161,7 @@ trait Vec4ImmutableOps[Vec]:
       create(v.x - scalar, v.y - scalar, v.z - scalar, v.w - scalar)
     @scala.annotation.targetName("mulVec")
     @inline
-    def *(other: Vec): Vec =
+    def *[Vec4_](other: Vec4_)(using Vec4Base[Vec4_]): Vec =
       create(v.x * other.x, v.y * other.y, v.z * other.z, v.w * other.w)
     @scala.annotation.targetName("mulScalar")
     @inline
@@ -167,7 +169,7 @@ trait Vec4ImmutableOps[Vec]:
       create(v.x * scalar, v.y * scalar, v.z * scalar, v.w * scalar)
     @scala.annotation.targetName("divVec")
     @inline
-    def /(other: Vec): Vec =
+    def /[Vec4_](other: Vec4_)(using Vec4Base[Vec4_]): Vec =
       create(v.x / other.x, v.y / other.y, v.z / other.z, v.w / other.w)
     @scala.annotation.targetName("divScalar")
     @inline
@@ -322,97 +324,112 @@ trait Vec4MutableOps[Vec]:
     def :=[Vec4_](other: Vec4_)(using Vec4Base[Vec4_]): Unit =
       v.set(other)
 
+    /** `v op other` written into `out`, which is returned; componentwise for a
+      * vector of any representation, broadcast for a scalar. `out` may be `v`
+      * or `other`. In place, use the operators (`+=`, `*=`, …).
+      */
+    @scala.annotation.targetName("addVecTo")
     @inline
-    def add(other: Vec, out: Vec = v): Vec =
+    def addTo[Vec4_](out: Vec, other: Vec4_)(using Vec4Base[Vec4_]): Vec =
       out.x = v.x + other.x
       out.y = v.y + other.y
       out.z = v.z + other.z
       out.w = v.w + other.w
       out
+    @scala.annotation.targetName("addScalarTo")
     @inline
-    def sub(other: Vec, out: Vec = v): Vec =
-      out.x = v.x - other.x
-      out.y = v.y - other.y
-      out.z = v.z - other.z
-      out.w = v.w - other.w
-      out
-    @inline
-    def mul(other: Vec, out: Vec = v): Vec =
-      out.x = v.x * other.x
-      out.y = v.y * other.y
-      out.z = v.z * other.z
-      out.w = v.w * other.w
-      out
-    @inline
-    def div(other: Vec, out: Vec = v): Vec =
-      out.x = v.x / other.x
-      out.y = v.y / other.y
-      out.z = v.z / other.z
-      out.w = v.w / other.w
-      out
-
-    @inline
-    def addS(scalar: Double, out: Vec = v): Vec =
+    def addTo(out: Vec, scalar: Double): Vec =
       out.x = v.x + scalar
       out.y = v.y + scalar
       out.z = v.z + scalar
       out.w = v.w + scalar
       out
+    @scala.annotation.targetName("subVecTo")
     @inline
-    def subS(scalar: Double, out: Vec = v): Vec =
+    def subTo[Vec4_](out: Vec, other: Vec4_)(using Vec4Base[Vec4_]): Vec =
+      out.x = v.x - other.x
+      out.y = v.y - other.y
+      out.z = v.z - other.z
+      out.w = v.w - other.w
+      out
+    @scala.annotation.targetName("subScalarTo")
+    @inline
+    def subTo(out: Vec, scalar: Double): Vec =
       out.x = v.x - scalar
       out.y = v.y - scalar
       out.z = v.z - scalar
       out.w = v.w - scalar
       out
+    @scala.annotation.targetName("mulVecTo")
     @inline
-    def mulS(scalar: Double, out: Vec = v): Vec =
+    def mulTo[Vec4_](out: Vec, other: Vec4_)(using Vec4Base[Vec4_]): Vec =
+      out.x = v.x * other.x
+      out.y = v.y * other.y
+      out.z = v.z * other.z
+      out.w = v.w * other.w
+      out
+    @scala.annotation.targetName("mulScalarTo")
+    @inline
+    def mulTo(out: Vec, scalar: Double): Vec =
       out.x = v.x * scalar
       out.y = v.y * scalar
       out.z = v.z * scalar
       out.w = v.w * scalar
       out
+    @scala.annotation.targetName("divVecTo")
     @inline
-    def divS(scalar: Double, out: Vec = v): Vec =
+    def divTo[Vec4_](out: Vec, other: Vec4_)(using Vec4Base[Vec4_]): Vec =
+      out.x = v.x / other.x
+      out.y = v.y / other.y
+      out.z = v.z / other.z
+      out.w = v.w / other.w
+      out
+    @scala.annotation.targetName("divScalarTo")
+    @inline
+    def divTo(out: Vec, scalar: Double): Vec =
       out.x = v.x / scalar
       out.y = v.y / scalar
       out.z = v.z / scalar
       out.w = v.w / scalar
       out
 
+    /** In place; the vector operand may be of any representation, so
+      * `pos += vel * dt` works on refs too. A temporary like `vel * dt` is
+      * replaced by locals where it does not escape, so this allocates nothing.
+      */
     @scala.annotation.targetName("addVecAssign")
     @inline
-    def +=(other: Vec): Unit =
-      v.add(other)
+    def +=[Vec4_](other: Vec4_)(using Vec4Base[Vec4_]): Unit =
+      v.addTo(v, other)
     @scala.annotation.targetName("addScalarAssign")
     @inline
     def +=(scalar: Double): Unit =
-      v.addS(scalar)
+      v.addTo(v, scalar)
     @scala.annotation.targetName("subVecAssign")
     @inline
-    def -=(other: Vec): Unit =
-      v.sub(other)
+    def -=[Vec4_](other: Vec4_)(using Vec4Base[Vec4_]): Unit =
+      v.subTo(v, other)
     @scala.annotation.targetName("subScalarAssign")
     @inline
     def -=(scalar: Double): Unit =
-      v.subS(scalar)
+      v.subTo(v, scalar)
+    @scala.annotation.targetName("mulVecAssign")
+    @inline
+    def *=[Vec4_](other: Vec4_)(using Vec4Base[Vec4_]): Unit =
+      v.mulTo(v, other)
     @scala.annotation.targetName("mulScalarAssign")
     @inline
     def *=(scalar: Double): Unit =
-      v.mulS(scalar)
+      v.mulTo(v, scalar)
+    @scala.annotation.targetName("divVecAssign")
+    @inline
+    def /=[Vec4_](other: Vec4_)(using Vec4Base[Vec4_]): Unit =
+      v.divTo(v, other)
     @scala.annotation.targetName("divScalarAssign")
     @inline
     def /=(scalar: Double): Unit =
-      v.divS(scalar)
-    @scala.annotation.targetName("mulComponentwiseAssign")
-    @inline
-    def *=(other: Vec): Unit =
-      v.mul(other)
-    @scala.annotation.targetName("divComponentwiseAssign")
-    @inline
-    def /=(other: Vec): Unit =
-      v.div(other)
+      v.divTo(v, scalar)
 
     @inline
-    def normalizeTo(out: Vec): Vec = v.divS(v.length, out)
+    def normalizeTo(out: Vec): Vec = v.divTo(out, v.length)
     inline def normalizeSelf: Vec = v.normalizeTo(v)

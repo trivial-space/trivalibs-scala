@@ -5,6 +5,9 @@ import trivalibs.bufferdata.F64
 import trivalibs.bufferdata.StructRef
 import trivalibs.graphics.math.*
 import trivalibs.graphics.math.cpu.QuatMutableOps
+import trivalibs.graphics.math.cpu.Vec2RefOps
+import trivalibs.graphics.math.cpu.Vec3RefOps
+import trivalibs.graphics.math.cpu.Vec4RefOps
 
 // =============================================================================
 // The math ops on StructArray elements — opt in
@@ -35,6 +38,7 @@ object Vec2Buffer:
       @inline def y_=(value: Double) = v.setAt(1)(value.toFloat)
 
   given vec2MutableOpsBuffer: Vec2MutableOps[StructRef[Vec2Buffer]]()
+  given vec2RefOpsBuffer: Vec2RefOps[StructRef[Vec2Buffer]]()
 
 type Vec2dBuffer = (F64, F64)
 
@@ -47,6 +51,7 @@ object Vec2dBuffer:
       @inline def y_=(value: Double) = v.setAt(1)(value)
 
   given vec2MutableOpsDBuffer: Vec2MutableOps[StructRef[Vec2dBuffer]]()
+  given vec2RefOpsDBuffer: Vec2RefOps[StructRef[Vec2dBuffer]]()
 
 /** Struct layout of a 3-component vector (3×`f32`); the `…dBuffer` variant is
   * `f64`. Its `StructRef` has the mutable `Vec3` ops.
@@ -64,6 +69,7 @@ object Vec3Buffer:
       @inline def z_=(value: Double) = v.setAt(2)(value.toFloat)
 
   given vec3MutableOpsBuffer: Vec3MutableOps[StructRef[Vec3Buffer]]()
+  given vec3RefOpsBuffer: Vec3RefOps[StructRef[Vec3Buffer]]()
 
 type Vec3dBuffer = (F64, F64, F64)
 
@@ -78,6 +84,7 @@ object Vec3dBuffer:
       @inline def z_=(value: Double) = v.setAt(2)(value)
 
   given vec3MutableOpsDBuffer: Vec3MutableOps[StructRef[Vec3dBuffer]]()
+  given vec3RefOpsDBuffer: Vec3RefOps[StructRef[Vec3dBuffer]]()
 
 type Vec4Buffer = (F32, F32, F32, F32)
 
@@ -94,6 +101,7 @@ object Vec4Buffer:
       @inline def w_=(value: Double) = v.setAt(3)(value.toFloat)
 
   given vec4MutableOpsBuffer: Vec4MutableOps[StructRef[Vec4Buffer]]()
+  given vec4RefOpsBuffer: Vec4RefOps[StructRef[Vec4Buffer]]()
 
 type Vec4dBuffer = (F64, F64, F64, F64)
 
@@ -110,6 +118,7 @@ object Vec4dBuffer:
       @inline def w_=(value: Double) = v.setAt(3)(value)
 
   given vec4MutableOpsDBuffer: Vec4MutableOps[StructRef[Vec4dBuffer]]()
+  given vec4RefOpsDBuffer: Vec4RefOps[StructRef[Vec4dBuffer]]()
 
 type Mat2Buffer = (F32, F32, F32, F32)
 

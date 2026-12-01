@@ -109,9 +109,12 @@ class F32LayoutTest extends FunSuite:
     val v = allocateAttribs[Attribs](1)
     val pos = v(0)(0)
     pos := Vec3(1, 2, 3)
-    pos.addS(1.0)
-    pos.mulS(2.0)
+    pos += 1.0
+    pos *= 2.0
     assertEquals((pos.x, pos.y, pos.z), (4.0, 6.0, 8.0))
+    val vel = v(0)(0)
+    pos += vel * 0.5 - 1
+    assertEquals((pos.x, pos.y, pos.z), (5.0, 8.0, 11.0))
     v(0)(3).b = 0.5
     assertEquals(v.data(8), 0.5)
     val w = v(0)(1)

@@ -190,8 +190,11 @@ trait QuatMutableOps[Q]:
   * `.rotate(vec3)`, `.conjugate`, `.inverse`, `.slerp`, `.normalize`,
   * `.toMat4`. Note: WGSL has no quaternion type — upload a rotation
   * `Mat3`/`Mat4` to shaders. Sibling: `Vec4Tuple` (with the quaternion ops).
+  *
+  * `@inline`: a `Quat` that does not escape is replaced by local variables
+  * when linked.
   */
-final class Quat(
+@inline final class Quat(
     var x: Double = 0.0,
     var y: Double = 0.0,
     var z: Double = 0.0,

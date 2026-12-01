@@ -159,16 +159,35 @@ a compile error. Nothing is allocated: the vertex data is one `Float32Array` and
 
 The same data can be simulated on the CPU in place — CPU particles uploaded as
 vertices. `verts(i)(k)` is field `k` as a `Vec3Ref` (`Vec2Ref`, `Vec4Ref`) with
-the mutable vector ops, and `for v <- verts do …` is a plain loop:
+the vector operators, and `for v <- verts do …` is a plain loop:
 
 ```scala
 type P = (pos: Vec3, vel: Vec3)
 val ps = allocateAttribs[P](count)
 for p <- ps do
-  p(1).mulS(0.99)
-  p(0) += p(1)
+  p(1) *= 0.99
+  p(1) += gravity
+  p(0) += p(1) * dt
 form.set(vertices = ps)
 ```
+
+Write it this way: operator expressions on vectors allocate nothing. `p(1) * dt`
+is a `Vec3` that never escapes, so it links to three local numbers, and the loop
+to loads and stores on the array — on refs as on `Vec3` values. Only a vector
+that is stored (in a field, a collection, a reassigned `var`) is allocated.
+
+The fastest form, for a loop over many elements every frame where it matters:
+compute a value once and write it once. Reading an array element right after
+writing it (`p(1)` after `p(1) *= 0.99`) costs up to 1.3× on Safari's engine;
+
+```scala
+for p <- ps do
+  val vel = p(1) * 0.99 + gravity
+  p(1) := vel
+  p(0) += vel * dt
+```
+
+runs at the speed of a hand-written `Float32Array` loop on both engines.
 
 Reach for the `Mesh` path (2a) as soon as the geometry is non-trivial.
 

@@ -21,10 +21,15 @@ object Vec2Tuple extends Vec2ImmutableOps[Vec2Tuple]:
       inline def y = v._2
 
 /** Mutable 2D vector. `Vec2(x, y)`; `+ - * /`, `.dot`, `.length`, `.normalize`,
-  * `.mix`, in-place variants, swizzles; companion `zero`/`one`/`X`/`Y`.
-  * Siblings: `Vec2Tuple` (immutable), `Vec2Ref` (a field in vertex data).
+  * `.mix`, in place `+= -= *= /=`, into a target `.addTo(out, …)`, swizzles;
+  * companion `zero`/`one`/`X`/`Y`. Siblings: `Vec2Tuple` (immutable), `Vec2Ref`
+  * (a field in vertex data).
+  *
+  * `@inline`: a `Vec2` that does not escape is replaced by local variables
+  * when linked, so operator expressions allocate only the values that are
+  * stored.
   */
-final class Vec2(var x: Double = 0.0, var y: Double = 0.0)
+@inline final class Vec2(var x: Double = 0.0, var y: Double = 0.0)
 
 object Vec2 extends Vec2ImmutableOps[Vec2]:
   inline def create(x: Double, y: Double) = new Vec2(x, y)
@@ -41,8 +46,8 @@ object Vec2 extends Vec2ImmutableOps[Vec2]:
   given lerpInstance: LerpBy[Vec2, Double]:
     extension (a: Vec2) inline def lerp(b: Vec2, t: Double): Vec2 = a.mix(b, t)
 
-  def apply(x: Double, y: Double): Vec2 = new Vec2(x, y)
-  def apply(scalar: Double): Vec2 = new Vec2(scalar, scalar)
+  @inline def apply(x: Double, y: Double): Vec2 = new Vec2(x, y)
+  @inline def apply(scalar: Double): Vec2 = new Vec2(scalar, scalar)
 
   def zero: Vec2 = new Vec2(0.0, 0.0)
   def one: Vec2 = new Vec2(1.0, 1.0)
@@ -60,3 +65,43 @@ object Vec2 extends Vec2ImmutableOps[Vec2]:
 
   given Conversion[Vec2, Vec2Tuple] = _.toTuple
   given Conversion[Vec2Tuple, Vec2] = _.toVec2
+
+/** Operators for a mutable representation without values of its own — the f32
+  * refs (`Vec2Ref`, `StructRef[Vec2Buffer]`). Each returns a [[Vec2]], which is
+  * replaced by locals where it does not escape, so `pos += vel * dt` on refs
+  * links to array loads and stores. Vector operands may be of any
+  * representation. For other ops, `Vec2.from(ref)` first, equally free.
+  */
+trait Vec2RefOps[R]:
+  extension (v: R)(using Vec2Base[R])
+    @scala.annotation.targetName("refAddVec")
+    @inline
+    def +[Vec2_](other: Vec2_)(using Vec2Base[Vec2_]): Vec2 =
+      Vec2(v.x + other.x, v.y + other.y)
+    @scala.annotation.targetName("refAddScalar")
+    @inline
+    def +(scalar: Double): Vec2 = Vec2(v.x + scalar, v.y + scalar)
+    @scala.annotation.targetName("refSubVec")
+    @inline
+    def -[Vec2_](other: Vec2_)(using Vec2Base[Vec2_]): Vec2 =
+      Vec2(v.x - other.x, v.y - other.y)
+    @scala.annotation.targetName("refSubScalar")
+    @inline
+    def -(scalar: Double): Vec2 = Vec2(v.x - scalar, v.y - scalar)
+    @scala.annotation.targetName("refMulVec")
+    @inline
+    def *[Vec2_](other: Vec2_)(using Vec2Base[Vec2_]): Vec2 =
+      Vec2(v.x * other.x, v.y * other.y)
+    @scala.annotation.targetName("refMulScalar")
+    @inline
+    def *(scalar: Double): Vec2 = Vec2(v.x * scalar, v.y * scalar)
+    @scala.annotation.targetName("refDivVec")
+    @inline
+    def /[Vec2_](other: Vec2_)(using Vec2Base[Vec2_]): Vec2 =
+      Vec2(v.x / other.x, v.y / other.y)
+    @scala.annotation.targetName("refDivScalar")
+    @inline
+    def /(scalar: Double): Vec2 = Vec2(v.x / scalar, v.y / scalar)
+    @scala.annotation.targetName("refNegate")
+    @inline
+    def unary_- : Vec2 = Vec2(-v.x, -v.y)

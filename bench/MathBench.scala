@@ -62,18 +62,28 @@ def mixInPlaceClass(n: Int): Double =
   val tmp = new Vec3()
   var i = 0
   while i < n do
-    a.mulS(0.999)
-    b.mulS(0.001, tmp)
+    a *= 0.999
+    b.mulTo(tmp, 0.001)
     a += tmp
+    i += 1
+  a.x + a.y + a.z
+
+@JSExportTopLevel("mixInPlaceOps", moduleID = "math_bench")
+def mixInPlaceOps(n: Int): Double =
+  val a = Vec3(1.0, 2.0, 3.0)
+  val b = Vec3(4.0, 5.0, 6.0)
+  var i = 0
+  while i < n do
+    a *= 0.999
+    a += b * 0.001
     i += 1
   a.x + a.y + a.z
 
 @JSExportTopLevel("mixInPlaceStructRef", moduleID = "math_bench")
 def mixInPlaceStructRef(n: Int): Double =
-  val arr = StructArray.allocate[Vec3Buffer](3)
+  val arr = StructArray.allocate[Vec3Buffer](2)
   val a = arr(0)
   val b = arr(1)
-  val tmp = arr(2)
   a.x = 1.0
   a.y = 2.0
   a.z = 3.0
@@ -82,9 +92,8 @@ def mixInPlaceStructRef(n: Int): Double =
   b.z = 6.0
   var i = 0
   while i < n do
-    a.mulS(0.999)
-    b.mulS(0.001, tmp)
-    a += tmp
+    a *= 0.999
+    a += b * 0.001
     i += 1
   a.x + a.y + a.z
 
@@ -153,10 +162,22 @@ def particlesClass(n: Int): Double =
   var k = 0
   while k < n do
     val p = particleObjs(k % Particles)
-    p.vel.mulS(0.99)
+    p.vel *= 0.99
     p.vel += gravityDt
-    p.vel.mulS(0.016, tmp)
+    p.vel.mulTo(tmp, 0.016)
     p.pos += tmp
+    k += 1
+  particleObjs(0).pos.y
+
+/** `n` particle updates, in place on the class, operator form. */
+@JSExportTopLevel("particlesClassInPlaceOps", moduleID = "math_bench")
+def particlesClassInPlaceOps(n: Int): Double =
+  var k = 0
+  while k < n do
+    val p = particleObjs(k % Particles)
+    p.vel *= 0.99
+    p.vel += gravityDt
+    p.pos += p.vel * 0.016
     k += 1
   particleObjs(0).pos.y
 
@@ -183,7 +204,6 @@ private val packed: StructArray[PackedParticle] =
     i += 1
   a
 
-private val packedTmp = StructArray.allocate[Vec3Buffer](1)(0)
 private val packedGravity =
   val g = StructArray.allocate[Vec3Buffer](1)(0)
   g.y = -9.81 * 0.016
@@ -197,10 +217,9 @@ def particlesPacked(n: Int): Double =
     val p = packed(k % Particles)
     val pos = p(0)
     val vel = p(1)
-    vel.mulS(0.99)
+    vel *= 0.99
     vel += packedGravity
-    vel.mulS(0.016, packedTmp)
-    pos += packedTmp
+    pos += vel * 0.016
     k += 1
   packed(0)(0).y
 
@@ -230,10 +249,24 @@ def particlesVertexArray(n: Int): Double =
     val p = verts(k % Particles)
     val pos = p(0)
     val vel = p(1)
-    vel.mulS(0.99)
+    vel *= 0.99
     vel += vertsGravity
-    vel.mulS(0.016, vertsScaled)
+    vel.mulTo(vertsScaled, 0.016)
     pos += vertsScaled
+    k += 1
+  verts(0)(0).y
+
+/** As above, operator form. */
+@JSExportTopLevel("particlesVertexArrayOps", moduleID = "math_bench")
+def particlesVertexArrayOps(n: Int): Double =
+  var k = 0
+  while k < n do
+    val p = verts(k % Particles)
+    val pos = p(0)
+    val vel = p(1)
+    vel *= 0.99
+    vel += vertsGravity
+    pos += vel * 0.016
     k += 1
   verts(0)(0).y
 
@@ -246,12 +279,63 @@ def particlesVertexArrayForeach(n: Int): Double =
   while k < n do
     for p <- verts do
       val vel = p(1)
-      vel.mulS(0.99)
+      vel *= 0.99
       vel += gravity
-      vel.mulS(0.016, scaled)
+      vel.mulTo(scaled, 0.016)
       p(0) += scaled
     k += Particles
   verts(0)(0).y
+
+/** As above, operator form, in place. */
+@JSExportTopLevel("particlesVertexArrayForeachOps", moduleID = "math_bench")
+def particlesVertexArrayForeachOps(n: Int): Double =
+  val gravity = vertsGravity
+  var k = 0
+  while k < n do
+    for p <- verts do
+      val vel = p(1)
+      vel *= 0.99
+      vel += gravity
+      p(0) += vel * 0.016
+    k += Particles
+  verts(0)(0).y
+
+/** As above, operator form, the velocity computed once and written once. */
+@JSExportTopLevel("particlesVertexArrayForeachOnce", moduleID = "math_bench")
+def particlesVertexArrayForeachOnce(n: Int): Double =
+  val gravity = vertsGravity
+  var k = 0
+  while k < n do
+    for p <- verts do
+      val vel = p(1) * 0.99 + gravity
+      p(1) := vel
+      p(0) += vel * 0.016
+    k += Particles
+  verts(0)(0).y
+
+/** The `verts` layout by hand through the `F32Array` facade, as library code
+  * writes it (no `Math.fround`).
+  */
+@JSExportTopLevel("particlesHandF32Array", moduleID = "math_bench")
+def particlesHandF32Array(n: Int): Double =
+  val a = verts.data
+  val gy = -9.81 * 0.016
+  var k = 0
+  while k < n do
+    var o = 0
+    while o < Particles * 6 do
+      val vx = a(o + 3) * 0.99
+      val vy = a(o + 4) * 0.99 + gy
+      val vz = a(o + 5) * 0.99
+      a(o + 3) = vx
+      a(o + 4) = vy
+      a(o + 5) = vz
+      a(o) = a(o) + vx * 0.016
+      a(o + 1) = a(o + 1) + vy * 0.016
+      a(o + 2) = a(o + 2) + vz * 0.016
+      o += 6
+    k += Particles
+  a(1)
 
 private val packedF32 = new Float32Array(packed.arrayBuffer)
 private val packedDv = packed.dataView

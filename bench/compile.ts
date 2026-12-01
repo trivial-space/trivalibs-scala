@@ -36,7 +36,8 @@ const trace = own.includes('--trace')
 
 const dir = 'bench/compile'
 const out = join(dir, 'out')
-const work = join(out, 'work')
+// Hidden, so the IDE build (scala-cli over `.`) skips the copies.
+const work = join(out, '.work')
 mkdirSync(work, { recursive: true })
 
 /** Inputs and the number of calls each makes. */

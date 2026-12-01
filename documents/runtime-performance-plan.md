@@ -1,6 +1,6 @@
 # Runtime performance — inline math, F32 buffers, lean linked output
 
-**Status: phases 0–2 done (2026-11-30), phases 3–6 and 9 done (2026-12-01);
+**Status: phases 0–2 done (2026-11-30), phases 3–6, 9 and 10 done (2026-12-01);
 phases 7 and 8 open.** Takes over the roadmap from the ClojureScript research
 repo (`documents/research/scala-math-buffer-analysis.md` there, with its
 benchmark code under `experiments/scala-math/`) and extends it with a second
@@ -898,8 +898,8 @@ shared generator outweighs the inlined code it replaces. The jar-compiled
 `rooms/columns` link: 1272 → 1119 KB raw, 137 → 125 KB gzip; its sketch code
 alone 667 → 507 KB.
 
-In the consumer's `sketch:watch`, a `Columns.scala` edit now rebuilds in
-1.8–2.2 s, dev link included (2.8–3.45 s before, §2.0).
+In the consumer's `sketch:watch`, a `Columns.scala` edit now rebuilds in 1.8–2.2
+s, dev link included (2.8–3.45 s before, §2.0).
 
 Checks:
 
@@ -913,10 +913,274 @@ Checks:
   among several — each a compile error with its intended message, plus positive
   controls.
 
+### Phase 10 — allocation-free operator expressions
+
+Moved here from "Later, not planned". The operator forms are the clearest way to
+write vector math, and today they allocate: `a += b * 0.001` links to a
+`new Vec3` for `b * 0.001` whose fields `+=` then reads. The allocation-free
+alternative, `b.mulS(0.001, tmp); a += tmp` with a scratch target, is a gotcha
+that is easy to overlook. Goal: the operator forms compile to the code of the
+in-place form, on every representation, so that the clear form is also the fast
+one.
+
+- **`@inline final class Vec2–4`, `Quat`.** The Scala.js optimizer hint on a
+  class: an instance that does not escape after inlining is replaced by local
+  variables. The same mechanism already scalar-replaces tuples (phase 2) and the
+  `@inline` refs (phase 5). Matrices stay as they are (phase 8).
+- **Naming.** In place: the compound operators (`+=`, `-=`, `*=`, `/=`, vector
+  and scalar). Into a target: `addTo`, `subTo`, `mulTo`, `divTo(out, x)`,
+  overloaded on `x: Vec` and `x: Double`, `out` first — the "verb + `To`" row of
+  `api_and_naming_conventions.md`, as `normalizeTo(out)`. `add` / `sub` / `mul`
+  / `div(other, out = v)` and `addS` / `subS` / `mulS` / `divS` go: one name
+  covered both rows through the `out = v` default, and the `S` suffix existed
+  only because Scala forbids default arguments on two overloads.
+- **Operands of any representation.** The compound operators and the `To` forms
+  take `other: V2` with a `VecNBase[V2]`, as `:=` already does, so `ref += v`
+  and `v += ref` work.
+- **Operators on refs.** `Vec2–4Ref` (and the opt-in `StructRef` givens in
+  `trivalibs.bufferdata.math`) get allocating operators through explicit
+  extensions: one CPU trait per dimension whose ops take a receiver of any
+  representation and return the class (`Vec3`), with an instance in each ref
+  companion. The returned class is scalar-replaced like any other temporary.
+- **Bench.** The in-place workloads move to operator form; the scratch-target
+  forms stay as comparison, renamed to `mulTo`. A hand-written baseline through
+  the `F32Array` facade joins the existing one, which goes through Scala.js's
+  `Float32Array` and so pays a `Math.fround` per store that library code never
+  emits.
+- **Guides.** Operators are the form to write. On refs, where a value is
+  modified and then read again in a loop over many elements, the fastest form
+  computes the value once and writes it once:
+  `val v = vel * 0.99 + g; vel := v; pos += v * dt`. The in-place chain
+  (`vel *= 0.99; vel += g; pos += vel * dt`) costs up to 1.3× on JSC there —
+  acceptable everywhere else, so the guides recommend the clearest form and name
+  the trick for the loops where it matters.
+- Exit: `a += b * s` and `pos += vel * dt` (class and ref) link to field / array
+  arithmetic with no `new` in the loop; operator forms within noise of the
+  scratch-target forms or faster; `check:link` and bundle sizes against phase 9;
+  all tests under `full` and the dev linker; the consumer's sketches compile.
+
+#### Findings (spike, 2026-12-01)
+
+Done on a scratch copy of `src`: `@inline` on `Vec2–4` and `Quat`, the widened
+`Vec3` compound operators, and a `Vec3RefOps` trait given in `Vec3Ref`'s
+companion. Nothing in the repo changed.
+
+- **`@inline` with `var` fields works.** `a += b * 0.001` links to
+  `a.x = a.x + 0.001 * b.x` per component; `a := a.mix(b, t) + b * s` on a local
+  `val a` keeps `a` itself in locals. A scratch `val tmp = new Vec3()` is
+  replaced too. The replaced fields show up as `var x$1 = 0.0; x$1 = x` copies
+  (the field default, then the argument); they made no measurable difference.
+- **A reassigned `var` still allocates.** In
+  `var a = …; a = a.mix(b, t) + b * s` the intermediates are gone, but the value
+  stored into the `var` is allocated once per iteration. Same in `vec2Ops`.
+- **`Conversion[Vec3Ref, Vec3]` is out.** `r.x` / `r.y` become ambiguous between
+  the ref's own extension and the conversion, as `Vec3Tuple` did in phase 1.
+  Explicit extensions (`Vec3RefOps[R]`, `+` / `*` with a `Vec3Base` operand and
+  a `Double` overload, returning `Vec3`) work: `pos += vel * 0.016` on refs
+  links to array loads and stores only.
+- **Overload resolution of the wider operands** is as intended: `a += b`,
+  `a += 0.5`, `a += 1`, `a *= 2`, `a *= b`, `a += ref`, `ref += a`, `ref += 1`
+  each pick the right variant.
+
+Bench, ns per iteration, best of 20, workloads alternated in one process, bun
+(JSC) / node (V8):
+
+| Workload                                           | Before            | After       |
+| -------------------------------------------------- | ----------------- | ----------- |
+| mix, `a *= 0.999; a += b * 0.001`                  | 4.0–5.2 / 4.4–4.9 | 1.7 / 1.7   |
+| mix, scratch target (`mulS(0.001, tmp)`)           | 5.6–7.4 / 4.4–4.8 | 1.7 / 1.7   |
+| mix, hand-written                                  | 2.6 / 2.6         | 2.6 / 2.6   |
+| `mat4 * vec4`                                      | 12.6–17.5 / 13–15 | 1.5 / 1.5   |
+| particles, `VertexArray` indexed, scratch ref      | 10.5 / 16.9       | same        |
+| — operators                                        | —                 | 10.8 / 11.9 |
+| particles, `VertexArray` `foreach`, scratch ref    | 4.5 / 9.8         | same        |
+| — operators, in-place chain                        | —                 | 5.7 / 7.5   |
+| — operators, computed once (`val v = …; vel := v`) | —                 | 2.9 / 4.6   |
+| — hand-written over `F32Array`                     | —                 | 2.8 / 4.4   |
+
+- `mat4 * vec4`: the `Vec4` the product returns is now scalar-replaced. Phase 8
+  reruns its numbers on top of this; `mat4 * mat4` and `inverse` did not move.
+- The in-place chain on refs is 1.3× slower than the scratch-ref form on JSC
+  (faster on V8). Traced by editing the linked JS: reading back a `Float32Array`
+  element right after writing it (`vel` after `vel += g`) is the cost. Using the
+  computed value instead of the reload closes the gap on JSC and is fastest on
+  V8; the source form of that is "compute once, write once". The optimizer does
+  not forward array stores, and must not here: the reload reads the f32-rounded
+  value.
+- No regression beyond noise in `sway`, camera, matrices, sphere
+  `toBufferedGeometry`, `line2d`, after repeated alternating runs.
+- Not measured yet: code size (implementation exit).
+
+#### Findings (implementation, done 2026-12-01)
+
+What changed:
+
+- `@inline final class` on `Vec2–4` and `Quat`; the companions' `apply`s are
+  `@inline` too.
+- `Vec2–4MutableOps`: `add` / `sub` / `mul` / `div(other, out = v)` and `addS` /
+  `subS` / `mulS` / `divS` are gone. In place is `+= -= *= /=`; into a target
+  `addTo` / `subTo` / `mulTo` / `divTo(out, x)`, `x` a vector of any
+  representation or a scalar. `normalizeTo` goes through `divTo`.
+- Beyond the plan: the vector variants of `+ - * /` in `Vec2–4ImmutableOps` take
+  any representation too (`vec - ref`, `vec + tuple`), so operands mix freely in
+  both directions; the result has the receiver's representation. No clash with
+  the CPU / GPU interop overloads (`Vec3 + Vec3Expr`): `CpuVecInterop` passes
+  unchanged.
+- `Vec2RefOps` / `Vec3RefOps` / `Vec4RefOps` (`math/cpu`): `+ - * /` (vector of
+  any representation, or scalar) and `unary_-` for a receiver of any
+  representation, returning the class. Given in the companions of `Vec2–4Ref`
+  and, opt-in, for the `StructRef` layouts in `trivalibs.bufferdata.math`. Other
+  ops on a ref go through `Vec3.from(ref)`, equally free.
+- Callers: the bench, one test. No example and no sketch called the removed
+  names; the consumer workspace compiles (Metals `compile-full`).
+- Tests: `test/math/MutableOps.test.scala` (compound operators with each operand
+  kind, `Int` literals, the `To` forms with `out` aliasing `v` or `other`, ref
+  and `StructRef` operators, the removed names not compiling). All 42 suites
+  pass under `full` and the dev linker.
+- Docs: `api_and_naming_conventions.md` (naming table, "operator expressions
+  allocate nothing"), the sketch-authoring guide's CPU-particle section (the
+  operator form, and compute-once for heavy loops), `CLAUDE.md`.
+- Bench: the scratch-target workloads use `mulTo`; new are the operator forms
+  (`mixInPlaceOps`, `particlesClassInPlaceOps`, `particlesVertexArrayOps`,
+  `particlesVertexArrayForeachOps`), the compute-once form
+  (`particlesVertexArrayForeachOnce`) and a hand-written loop over `F32Array`
+  (`particlesHandF32Array`). `mixInPlaceStructRef` and `particlesPacked` are in
+  operator form now (no scratch `StructRef`).
+- Unrelated, found on the way: `bench:compile` wrote its working copies to
+  `bench/compile/out/work/`, inside the IDE build's `.` input, so Metals saw
+  every package object twice and indexed nothing. They go to `out/.work/` now
+  (scala-cli skips hidden directories). The consumer excludes `trivalibs/bench`
+  like `test` and `examples`.
+
+Emitted JS (bench link, `full`): no `new` and no out-of-line call left in the
+loops of the operator workloads (class, `Vec3Ref`, `StructRef`, `mat4 * vec4`);
+the one loop that allocates is `mixOps`, whose result goes to a reassigned
+`var`. Allocation sites in the whole bench link: `Vec2` 57 → 32, `Vec3` 36 → 17,
+`Vec4` 4 → 0.
+
+Bench, ns per iteration, best of 9, git HEAD and the change linked side by side
+and alternated in one process, bun (JSC) / node (V8):
+
+| Workload                               | Before      | After       |
+| -------------------------------------- | ----------- | ----------- |
+| mix, operators into a `var`            | 8.5 / 10.3  | 7.5 / 7.9   |
+| mix, hand-written                      | 3.0 / 3.1   | 2.6 / 3.1   |
+| mix, scratch target (`mulTo`)          | 5.9 / 4.5   | 1.8 / 2.0   |
+| mix, `a *= 0.999; a += b * 0.001`      | —           | 1.8 / 2.0   |
+| mix, `StructRef` (scratch → operators) | 6.0 / 11.7  | 8.5 / 9.5   |
+| vec4 `:=`                              | 0.9 / 5.0   | 0.5 / 3.6   |
+| particles, class, scratch target       | 12.0 / 12.3 | 11.0 / 10.4 |
+| — in-place operators                   | —           | 11.1 / 10.4 |
+| particles, `StructArray` (→ operators) | 14.6 / 22.4 | 12.5 / 17.3 |
+| particles, `VertexArray`, scratch ref  | 11.0 / 19.6 | 11.0 / 19.7 |
+| — operators                            | —           | 9.3 / 14.7  |
+| particles, `foreach`, scratch ref      | 4.7 / 11.0  | 4.8 / 11.2  |
+| — operators, in-place chain            | —           | 5.0 / 9.2   |
+| — operators, computed once             | —           | 3.6 / 5.5   |
+| — hand-written over `F32Array`         | —           | 2.9 / 4.6   |
+| `mat4 * vec4`                          | 13.3 / 12.6 | 1.5 / 1.5   |
+| `mat4 * mat4`, `inverse`, sway, camera | same        | same        |
+
+`meshToBuffered` and `line2d` looked 7–13 % slower in the full run; run alone
+with 25 rounds they are even or faster (`line2d` on V8 37–39 → 30–31 ms), so
+that was heap state from the workloads before them. The `StructRef` mix on JSC
+pays the same read-after-write reload as the in-place chain on refs.
+
+Size (raw / gzip):
+
+| Link                              | Before          | After           |
+| --------------------------------- | --------------- | --------------- |
+| examples, per class               | 1949 / 208.4 KB | 1943 / 211.9 KB |
+| `geometry3d_scene`, shipped       | 446.8 / 62.3 KB | 446.7 / 62.3 KB |
+| `painter_typed_bindings`, shipped | 320.6 / 48.7 KB | 321.4 / 48.6 KB |
+| `blur`, shipped                   | 415.5 / 57.7 KB | 416.2 / 57.7 KB |
+| `instances`, shipped              | 340.1 / 52.6 KB | 340.9 / 52.6 KB |
+
+`check:link` on the examples is otherwise unchanged: two dispatching op
+functions (the quaternion ones), no `RTLong`, no new `scala.*` module.
+
+Phase 8 starts from these numbers: `mat4 * vec4` no longer allocates its result;
+`mat4 * mat4` and `inverse` did not move.
+
+#### Findings (consumer sketches, 2026-12-01)
+
+All 22 sketches of the consumer repo, linked `full` against the library before
+and after, in `fewestmodules` and `smallestmodules`.
+
+The rollback budget. The optimizer tries several things tentatively: replacing
+an `@inline` class instance (`Vec2–4`, `Quat`, Scala.js' own `Tuple2`) by
+locals, virtualizing a `js.Array` literal (`Arr(…)`), inlining a closure. When
+the value escapes, it rolls back to where the attempt started and re-optimizes
+from there. Past `MaxRollbacksPerMethod` (256, `OptimizerCore`) the whole method
+is re-optimized without these optimistic optimizations: no closure inlining
+(`for … until` allocates a `Range` and a lambda, `foreach` a lambda), no scalar
+replacement. Closures written inside the method share its budget, and a helper
+with a vector parameter is inlined at every call site
+(`shouldInlineBecauseOfArgs`), its rollbacks with it.
+
+The expensive shape is a nested literal that escapes as a whole: mesh geometry,
+`Arr(Quad(vertex(…), …))` with each vertex a `(position, uv)` tuple of fresh
+vectors, passed to `Mesh` / `p.form`. Every level is a tentative attempt; the
+outer one fails first, and each failure re-runs the levels nested inside it,
+which fail in turn. The vectors being `@inline` added a level. One wall quad of
+`rooms/canvases` costs about 94 rollbacks: 26 for the outer `Arr`, 24 each for
+`Quad.apply` (`Arr(tl, bl, br, tr)`) and the vertex tuples, 8 each for the
+`Vec3` and `Vec2`. Its `mkWall(center: Vec3, …)` was inlined four times into the
+sketch's one 600-line setup closure, 435 rollbacks in all. Only canvases crossed
+the budget. Its main method went from 2 to 48 lambdas and 3 `Range`s, and the
+frame closure allocated 2 extra closures per frame.
+
+Measured with a patched linker: a copy of `OptimizerCore` that reports the
+rollback count per method and the source position of each rollback, run before
+the stock linker on a `scala-cli run` classpath. Without it, a sentinel
+`for k <- 0 until 2` in the method shows the fallback: a `Range` in the output.
+
+Fix in the sketch: `mkWall(rotY, width, centerDistance)`. A wall of the box room
+is determined by its facing; the normal and center follow from it. With only
+scalar parameters it is no longer inlined: main 67 rollbacks, `mkWall` its own
+method at 183. Back to 2 lambdas and no `Range`, the frame allocating only the
+`Mat4` it uploads; Oxc gzip 49.7 KB (before the phase 48.7). Moving the frame,
+the shades and bakers, or the loops into `def`s did nothing: the walls were the
+cost. Marking `Quad.apply` `@noinline` brings the unchanged sketch from 435 to
+243, too close to the limit to rely on alone.
+
+Everywhere else the frame paths allocate the same or less (`base-triangle`,
+`tests/texture-bake`: 2 `Vec3` fewer per frame). Allocation sites drop in every
+sketch (columns 189 → 136). Bundle growth comes from two sources, both in setup
+code: the replacement boilerplate (`var f = 0.0;` plus a copy per field), and
+helpers that take or return a `Vec3` now inlined at each call site so the
+replacement continues through them (`sketchlib.utils.room`: `Walls.corner` at 4
+sites, `BeamAtlas.face` / `facesOutOfPlan` into `band`; grid-ceiling's main
+method 106 → 128 KB).
+
+Size, `fewestmodules`, minified with Oxc (Vite 8's default), gzip KB:
+
+| Sketch                                      | Before | After | Δ     |
+| ------------------------------------------- | ------ | ----- | ----- |
+| textures (4), bloom, pillar                 | 22–24  | same  | ±0.2% |
+| base-triangle, line2d tests, texture-bake   | 22–29  |       | ≤1.0% |
+| rooms/base, strokes study, tile-strokes     | 29–43  |       | ≤0.8% |
+| gradients, open-space, one-line             | 31–51  |       | ≤2.7% |
+| rooms/canvases (with the fix)               | 48.7   | 49.7  | 2.1%  |
+| room templates (grid-canvases, hex, l-room) | 53–54  | 55–57 | ~5.3% |
+| grid-ceiling                                | 44.7   | 47.5  | 6.3%  |
+| rooms/columns                               | 60.7   | 66.0  | 8.7%  |
+
+terser (`compress.passes: 2`) removes more of the boilerplate than Oxc, but not
+enough to switch: the whole deploy goes 808 → 790 KB gzip (2%), columns to 62.2
+KB, and it needs `compress.sequences: false` to get around a terser crash on
+Rolldown output. The consumer stays on Oxc.
+
+Not tried yet: `@noinline` on the large setup helpers in `sketchlib.utils.room`
+(`Walls.corner`, `BeamAtlas.face`, `facesOutOfPlan`) to stop the duplication
+there. Their `Vec3` arguments would allocate again, which is fine in setup code;
+measure the size before deciding. The same for `Quad.apply` (and the other
+polygon constructors), which takes a level out of every mesh literal; check the
+rollback counts of the room templates and grid-ceiling with the patched linker
+alongside.
+
 ### Later, not planned
 
-- An inline expression form for in-place updates (`pos += vel * dt` without a
-  temporary): the remaining 3× to hand-written code.
 - Fused writers into uniform refs (`setTRS(t, q, s)`).
 - A compute-shader buffer API, which brings back a general struct layout.
 
@@ -936,6 +1200,7 @@ Checks:
 | 7     | none                                              | no per-draw strings / bind groups                                     | bind-group invalidation rules (`CLAUDE.md`) |
 | 8     | maybe none                                        | up to 2.4–3.4× on `mat4 * vec4`                                       | to be measured                              |
 | 9     | none                                              | consumer rebuild time: 68 % of scalac is this                         | derivation errors must stay readable        |
+| 10    | `add`/`mulS`/… → operators and `addTo`/`mulTo`/…  | operator expressions allocation-free; `mat4 * vec4` 13 → 1.5 ns       | code size of inlined constructors           |
 
 Every phase ends with `bun run check`, `bun run test`, the examples build and
 the link check. Phases 4–6 change types that downstream code names; they land
