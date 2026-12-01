@@ -136,12 +136,17 @@ with minimal low-level overhead.
   for path — see "Lib helpers: three layers" below.
 - `src/graphics/shader/` — `ShaderDef` with 7 type parameters. Named tuple type
   params → compile-time WGSL structs + WebGPU layouts. Key files: `types.scala`
-  (WGSLType type class), `derive.scala` (WGSL generation), `layouts.scala`
+  (`WGSLType` and `F32Type`, the one place that knows each value type's f32
+  sizes, padding and writers), `derive.scala` (WGSL generation), `layouts.scala`
   (vertex/bind group layouts), `builtins.scala`. `shader/lib/` holds reusable
   WGSL function libraries (`noise/` simplex / extended (psrdnoise) / worley,
   `color`, `coords`, `random/hash`, `blur`, `line`).
-- `src/graphics/buffers/` — `BufferBinding[T, F]` (CPU↔GPU uniform sync),
-  `AttribLayout` + `allocateAttribs` (typed vertex data).
+- `src/graphics/buffers/` — every GPU buffer the painter writes is f32 data in
+  an `F32Array` (`Float32Array` with `Double` elements): `BufferBinding[T]`
+  (CPU↔GPU uniform sync, `UniformArray`), `VertexArray[A]` from
+  `allocateAttribs[A]` with `@inline` refs (`v(i).set0(…)`, `v(i)(k)` as a
+  `Vec3Ref` with the mutable vector ops), `F32Layout` (compile-time vertex
+  offsets).
 - `src/graphics/geometry/` — mesh / plane / grid / polygon / shape geometry.
 - `src/graphics/scene/` — transform / camera / scene graph.
 - `src/graphics/painter/` — the Painter abstraction. `webgpu.scala` holds the
@@ -156,8 +161,10 @@ with minimal low-level overhead.
     bump `bindVersion` when the slot's reference changes. Never assign
     `bindings` / `panelBindings` entries directly.
 - `src/utils/` — generic JS helpers: `bufferdata.scala`
-  (`StructArray`/`StructRef`, zero-cost typed binary buffers), `numbers.scala`
-  (numeric extensions), `js.scala` (interop helpers), `animate.scala`
+  (`StructArray`/`StructRef`, typed binary buffers of mixed field types — a
+  general utility the painter does not use; vector / matrix ops on its refs are
+  opt-in via `trivalibs.bufferdata.math.given`), `numbers.scala` (numeric
+  extensions), `js.scala` (interop helpers), `animate.scala`
   (`requestAnimationFrame` lifecycle), `misc.scala`, `random.scala`.
 - `src/preact/` — type-safe Preact bindings with signals and HTML DSL; the
   interactive DOM layer that integrates with and drives the graphics layers.
@@ -177,14 +184,26 @@ tuple position = layout index, field name = WGSL variable name, type = WGSLType
 mapping.
 
 **Named tuple aliases don't reduce in match types**: The compiler can't prove a
-type alias is a `NamedTuple`. Use `given` chains (implicit search) instead of
-match types — implicit search unfolds aliases correctly. See
-`src/graphics/buffers/attributes.scala` for the pattern.
+type alias is a `NamedTuple`. Walk the schema with an
+`inline erasedValue[T] match`
+(`case _: AnyNamedTuple => …NamedTuple.DropNames[T & AnyNamedTuple]`), which
+runs after the alias is substituted, or use `given` chains (implicit search) —
+both unfold aliases correctly. See `F32Layout` in
+`src/graphics/buffers/vertices.scala`.
 
-**`transparent inline` + `summonFrom`**: When a function must return a concrete
-`StructArray[F]` derived from a type class, declare return type `Any` with
-`transparent inline`. The compiler substitutes the concrete type at each call
-site. Used in `allocateAttribs`.
+**Literal type members out of a given**: `summonFrom` patterns cannot bind a
+type variable inside a refinement (`F32Type[T] { type Floats = n }`). A given
+parameter can: `F32Layout.FloatsOf[T, N]` is derived from
+`F32Type[T] { type Floats = N }` and then matched as
+`case _: FloatsOf[T, n] => constValue[n]`. Such a value is a constant for the
+optimizer, not for `inline if` (it expands to a block); check sizes at compile
+time by summoning the witness with the expected literal instead
+(`summonInline[FloatsOf[T, 3]]`).
+
+**Linker-inlined writers**: a given object with `@inline` methods, reached as
+`summonInline[F32Type[Mat4]]` where the type is known, links to plain stores
+(`binding.set(mat)` is sixteen array stores). Prefer that to Scala `inline` when
+the body is runtime code: it costs nothing in the caller's compile.
 
 ### Design Documents
 

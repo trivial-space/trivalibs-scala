@@ -3,8 +3,8 @@ package trivalibs.graphics.math.cpu
 // Swizzles: consecutive sub-vector splits + full-arity reverse.
 // Available on the mutable Vec class and the Tuple variants. Each receiver
 // type's swizzles preserve its own family (Vec → Vec*; Tuple → Vec*Tuple).
-// Buffer types are not covered — buffer slots are read out by component
-// before swizzling.
+// Refs into vertex data (`Vec3Ref`, …) are not covered — read them out by
+// component before swizzling.
 //
 // Import via `trivalibs.graphics.math.cpu.*`.
 

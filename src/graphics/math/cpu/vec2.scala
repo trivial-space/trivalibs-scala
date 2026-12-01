@@ -1,38 +1,8 @@
 package trivalibs.graphics.math.cpu
 
-import trivalibs.bufferdata.F32
-import trivalibs.bufferdata.F64
-import trivalibs.bufferdata.StructRef
 import trivalibs.graphics.math.*
 
 // === implementations for common vector types ===
-
-// ==== Buffer types ====
-// Note: Vec2Buffer uses F32 (for GPU upload), Vec2dBuffer uses F64
-
-type Vec2Buffer = (F32, F32)
-
-object Vec2Buffer:
-  given vec2MutableBuffer: Vec2Mutable[StructRef[Vec2Buffer]]:
-    extension (v: StructRef[Vec2Buffer])
-      inline def x = v.getAt(0): Double
-      inline def y = v.getAt(1): Double
-      inline def x_=(value: Double) = v.setAt(0)(value.toFloat)
-      inline def y_=(value: Double) = v.setAt(1)(value.toFloat)
-
-  given vec2MutableOpsBuffer: Vec2MutableOps[StructRef[Vec2Buffer]]()
-
-type Vec2dBuffer = (F64, F64)
-
-object Vec2dBuffer:
-  given vec2MutableDBuffer: Vec2Mutable[StructRef[Vec2dBuffer]]:
-    extension (v: StructRef[Vec2dBuffer])
-      inline def x = v.getAt(0): Double
-      inline def y = v.getAt(1): Double
-      inline def x_=(value: Double) = v.setAt(0)(value)
-      inline def y_=(value: Double) = v.setAt(1)(value)
-
-  given vec2MutableOpsDBuffer: Vec2MutableOps[StructRef[Vec2dBuffer]]()
 
 // ===== Tuple and class types =====
 
@@ -52,7 +22,7 @@ object Vec2Tuple extends Vec2ImmutableOps[Vec2Tuple]:
 
 /** Mutable 2D vector. `Vec2(x, y)`; `+ - * /`, `.dot`, `.length`, `.normalize`,
   * `.mix`, in-place variants, swizzles; companion `zero`/`one`/`X`/`Y`.
-  * Siblings: `Vec2Tuple` (immutable), `Vec2Buffer` (GPU).
+  * Siblings: `Vec2Tuple` (immutable), `Vec2Ref` (a field in vertex data).
   */
 final class Vec2(var x: Double = 0.0, var y: Double = 0.0)
 

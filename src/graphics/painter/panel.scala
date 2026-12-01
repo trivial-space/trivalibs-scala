@@ -1,16 +1,14 @@
 package trivalibs.graphics.painter
 
 import trivalibs.graphics.buffers.BufferBinding
-import trivalibs.graphics.buffers.UniformArray
-import trivalibs.graphics.buffers.UniformArrayElem
-import trivalibs.graphics.buffers.UniformValue
 import trivalibs.graphics.math.cpu.Vec4
 import trivalibs.graphics.painter.*
+import trivalibs.graphics.shader.F32Type
 import trivalibs.utils.js.*
 import trivalibs.utils.numbers.IntExt.given
 import trivalibs.utils.numbers.NumExt.given
 
-import scala.compiletime.summonFrom
+import scala.compiletime.summonInline
 import scala.scalajs.js
 
 /** RGBA clear color for a render pass. A `(r, g, b, a)` tuple converts
@@ -53,7 +51,7 @@ final class PanelBinding(
     val depth: Boolean = false,
 )
 
-type PanelBindingValue = BufferBinding[?, ?] | GPUSampler | Panel | PanelBinding
+type PanelBindingValue = BufferBinding[?] | GPUSampler | Panel | PanelBinding
 
 /** A render target: owns one or more GPU textures and renders its ordered
   * [[shapes]] then ordered [[layers]] into them when passed to
@@ -431,7 +429,7 @@ class Panel private[painter] (val painter: Painter):
     inline pair.value match
       case sampler: GPUSampler =>
         runtimeBindings.set(pair.name, sampler)
-      case bb: BufferBinding[?, ?] =>
+      case bb: BufferBinding[?] =>
         runtimeBindings.set(pair.name, bb)
       case pb: PanelBinding =>
         runtimeBindings.set(pair.name, pb)
@@ -442,38 +440,36 @@ class Panel private[painter] (val painter: Painter):
       // the values: the array must be the full length the consuming shades
       // declare. Bind `values.asUniform[N]` instead to fill fewer than N.
       case values: Arr[t] =>
-        summonFrom:
-          case elem: UniformValue[`t`, f] =>
-            summonFrom:
-              case e: UniformArrayElem[`t`] =>
-                val uv = UniformArray.valuesOnly[t, f](
-                  elem,
-                  UniformArray.rowsFor(values.length, e.lanes),
-                )
-                val existing = runtimeBindings.at(pair.name)
-                // `:=`, not `set` — with T an Arr itself, the Arr overload of
-                // `set` would win and then fail its UniformArray evidence.
-                if runtimeBindings.has(pair.name)
-                  && existing.isInstanceOf[BufferBinding[?, ?]]
-                then existing.asInstanceOf[BufferBinding[Arr[t], ?]] := values
-                else
-                  val bb = BufferBinding[Arr[t], f](painter.device)(using uv)
-                  bb := values
-                  runtimeBindings.set(pair.name, bb)
+        val elem = summonInline[F32Type[t]]
+        val existing = runtimeBindings.at(pair.name)
+        if runtimeBindings.has(pair.name)
+          && existing.isInstanceOf[BufferBinding[?]]
+        then
+          BufferBinding.writeValues(
+            existing.asInstanceOf[BufferBinding[Arr[t]]],
+            values,
+            elem,
+          )
+        else
+          runtimeBindings.set(
+            pair.name,
+            BufferBinding.forValues(painter.device, values, elem),
+          )
       case rawValue =>
         if runtimeBindings.has(pair.name)
-          && runtimeBindings.at(pair.name).isInstanceOf[BufferBinding[?, ?]]
+          && runtimeBindings.at(pair.name).isInstanceOf[BufferBinding[?]]
         then
           runtimeBindings
             .at(pair.name)
-            .asInstanceOf[BufferBinding[V, ?]]
+            .asInstanceOf[BufferBinding[V]]
             .set(rawValue)
         else
-          summonFrom:
-            case uv: UniformValue[V, f] =>
-              val bb =
-                BufferBinding[V, f](painter.device, rawValue)(using uv)
-              runtimeBindings.set(pair.name, bb)
+          runtimeBindings.set(
+            pair.name,
+            BufferBinding[V](painter.device, rawValue)(using
+              summonInline[F32Type[V]],
+            ),
+          )
 
   /** Bind values shared by all of this panel's shapes/layers, by uniform/panel
     * field name: `panel.bind("name" := value, …)`. Values may be a

@@ -1,6 +1,5 @@
 package trivalibs.graphics.shader
 
-import trivalibs.bufferdata.StructArray
 import trivalibs.graphics.painter.GPUBindGroupLayout
 import trivalibs.graphics.painter.GPUDevice
 import trivalibs.graphics.painter.GPUPipelineLayout

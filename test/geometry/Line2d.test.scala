@@ -207,12 +207,12 @@ class Line2dTest extends FunSuite:
   // toBufferedGeometry
   // -------------------------------------------------------------------------
 
-  // Field offsets in LineAttribsBuffer, in bytes:
+  // Field offsets in LineAttribs, in bytes:
   // position 0..8, width 8, length 12, uv 16..24, localUv 24..32
   private inline val Stride = 32
 
-  private def readF(g: BufferedGeometry[LineAttribsBuffer], i: Int, off: Int) =
-    g.vertices.dataView.getFloat32(i * Stride + off, true).toDouble
+  private def readF(g: BufferedGeometry[LineAttribs], i: Int, off: Int) =
+    g.vertices.data((i * Stride + off) / 4)
 
   test("toBufferedGeometry emits 2 verts per line vertex plus two caps"):
     val line = Line.fromPoints(

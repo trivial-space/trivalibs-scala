@@ -2,7 +2,6 @@ package trivalibs.graphics.shader
 
 import trivalibs.graphics.buffers.BufferBinding
 import trivalibs.graphics.buffers.UniformArray
-import trivalibs.graphics.buffers.UniformValue
 import trivalibs.graphics.math.gpu.Expr.Sampler
 import trivalibs.graphics.painter.GPUDevice
 import trivalibs.utils.js.Arr
@@ -295,9 +294,9 @@ object derive:
     */
   inline def bindUniformFieldValue[Name <: String, V, U](
       device: GPUDevice,
-      existing: BufferBinding[?, ?] | Null,
+      existing: BufferBinding[?] | Null,
       value: V,
-  ): BufferBinding[?, ?] =
+  ): BufferBinding[?] =
     inline erasedValue[U] match
       case _: AnyNamedTuple =>
         bindFieldValueImpl[
@@ -314,9 +313,9 @@ object derive:
       Types <: Tuple,
   ](
       device: GPUDevice,
-      existing: BufferBinding[?, ?] | Null,
+      existing: BufferBinding[?] | Null,
       value: V,
-  ): BufferBinding[?, ?] =
+  ): BufferBinding[?] =
     inline (erasedValue[Names], erasedValue[Types]) match
       case (_: EmptyTuple, _) =>
         error("Binding name not found in Uniforms type")
@@ -337,9 +336,9 @@ object derive:
     */
   private inline def bindAsField[Expected, V](
       device: GPUDevice,
-      existing: BufferBinding[?, ?] | Null,
+      existing: BufferBinding[?] | Null,
       value: V,
-  ): BufferBinding[?, ?] =
+  ): BufferBinding[?] =
     inline erasedValue[Expected] match
       case _: UniformArray[t, n] =>
         summonFrom:
@@ -355,19 +354,16 @@ object derive:
   /** Write into the binding already in the slot, or allocate one for it. */
   private inline def storeUniformValue[A](
       device: GPUDevice,
-      existing: BufferBinding[?, ?] | Null,
+      existing: BufferBinding[?] | Null,
       value: A,
-  ): BufferBinding[?, ?] =
+  ): BufferBinding[?] =
     if existing != null then
-      existing.asInstanceOf[BufferBinding[A, ?]].set(value)
+      existing.asInstanceOf[BufferBinding[A]].set(value)
       existing
-    else
-      summonFrom:
-        case uv: UniformValue[A, f] =>
-          BufferBinding[A, f](device, value)(using uv)
+    else BufferBinding[A](device, value)(using summonInline[F32Type[A]])
 
   /** Compile-time check that V matches the expected type for field Name in U. V
-    * can be the raw type T or a BufferBinding[T, ?] — both are accepted.
+    * can be the raw type T or a BufferBinding[T] — both are accepted.
     */
   inline def checkUniformFieldType[Name <: String, V, U]: Unit =
     inline erasedValue[U] match
@@ -394,7 +390,7 @@ object derive:
             type Expected = UnwrapUniform[head]
             summonFrom:
               case _: (V =:= Expected)                   => ()
-              case _: (V <:< BufferBinding[Expected, ?]) => ()
+              case _: (V <:< BufferBinding[Expected]) => ()
               case _                                     =>
                 checkAdaptableFieldType[Expected, V]
           case _ =>
@@ -419,7 +415,7 @@ object derive:
           case _: (Expected =:= Float) =>
             summonFrom:
               case _: (V =:= Double)                   => ()
-              case _: (V <:< BufferBinding[Double, ?]) => ()
+              case _: (V <:< BufferBinding[Double]) => ()
               case _                                   =>
                 error(
                   "Binding type mismatch: value type does not match uniform field type",
@@ -427,7 +423,7 @@ object derive:
           case _: (Expected =:= Double) =>
             summonFrom:
               case _: (V =:= Float)                   => ()
-              case _: (V <:< BufferBinding[Float, ?]) => ()
+              case _: (V <:< BufferBinding[Float]) => ()
               case _                                  =>
                 error(
                   "Binding type mismatch: value type does not match uniform field type",

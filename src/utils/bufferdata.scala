@@ -1,15 +1,49 @@
 package trivalibs.bufferdata
 
 import scala.scalajs.js
+import scala.scalajs.js.annotation.JSBracketAccess
 import scala.scalajs.js.typedarray.ArrayBuffer
 import scala.scalajs.js.typedarray.DataView
+import scala.scalajs.js.typedarray.Float32Array
 import scala.scalajs.js.typedarray.Uint8Array
 
 // =============================================================================
-// BufferView - js.Object wrapper for DataView + offset, direct property access
+// BufferView - DataView + offset (+ a Float32Array over the same buffer)
 // =============================================================================
 
-class BufferView(val dv: DataView, var off: Int) extends js.Object
+/** The runtime form of every array, ref and view here: the `DataView`, a byte
+  * offset (an element count for a [[StructArray]]), and — when the buffer
+  * allows it — a `Float32Array` over the same bytes, shared by an array and
+  * every ref taken from it.
+  *
+  * `F32` fields at a 4-byte aligned offset are read and written through that
+  * view: 2–4× faster than `DataView.getFloat32` / `setFloat32`, and no
+  * `Math.fround` on read. Typed arrays use the platform's byte order, which is
+  * little-endian on every platform WebGPU runs on — the same order the
+  * `DataView` calls here use.
+  *
+  * A plain `@inline` class: the optimizer removes a ref where it does not
+  * escape, so `arr(i)(0) := 1f` allocates nothing.
+  */
+@inline final class BufferView(
+    val dv: DataView,
+    var off: Int,
+    val f32: Float32Array | Null = null,
+)
+
+/** A `Float32Array` over the whole buffer of `dv`, when `dv` starts at byte 0
+  * and spans a multiple of 4 bytes; `null` otherwise.
+  */
+private def f32ViewOf(dv: DataView): Float32Array | Null =
+  if dv.byteOffset == 0 && (dv.byteLength & 3) == 0 then
+    new Float32Array(dv.buffer, 0, dv.byteLength >> 2)
+  else null
+
+/** Float32Array writes that take any JS value — see [[NarrowingDataView]]. */
+@js.native
+private trait NarrowingFloat32Array extends js.Object:
+  @JSBracketAccess
+  def update(index: Int, value: Any): Unit = js.native
 
 // =============================================================================
 // Primitive Types as Scala 3 Enum with compile-time size information
@@ -224,9 +258,12 @@ private trait NarrowingDataView extends js.Object:
 private inline def getPrimitiveValue[T](
     view: DataView,
     offset: Int,
+    f32: Float32Array | Null = null,
 ): ValueType[T] =
   inline erasedValue[T] match
-    case _: F32 => view.getFloat32(offset, littleEndian = true)
+    case _: F32 =>
+      if f32 != null && (offset & 3) == 0 then f32(offset >> 2)
+      else view.getFloat32(offset, littleEndian = true)
     case _: F64 => view.getFloat64(offset, littleEndian = true)
     case _: U8  => view.getUint8(offset)
     case _: U16 => view.getUint16(offset, littleEndian = true)
@@ -239,10 +276,14 @@ private inline def setPrimitiveValue[T](
     view: DataView,
     offset: Int,
     value: Any,
+    f32: Float32Array | Null = null,
 ): Unit =
   val raw = view.asInstanceOf[NarrowingDataView]
   inline erasedValue[T] match
-    case _: F32 => raw.setFloat32(offset, value, littleEndian = true)
+    case _: F32 =>
+      if f32 != null && (offset & 3) == 0 then
+        f32.asInstanceOf[NarrowingFloat32Array](offset >> 2) = value
+      else raw.setFloat32(offset, value, littleEndian = true)
     case _: F64 => raw.setFloat64(offset, value, littleEndian = true)
     case _: U8  => raw.setUint8(offset, value)
     case _: U16 => raw.setUint16(offset, value, littleEndian = true)
@@ -330,14 +371,15 @@ object StructArray:
   /** Allocate a new struct array with compile-time known stride */
   inline def allocate[Fields <: Tuple](count: Int): StructArray[Fields] =
     val stride = constValue[TupleSize[Fields]]
-    val buffer = new ArrayBuffer(stride * count)
-    BufferView(new DataView(buffer), count)
+    val dv = new DataView(new ArrayBuffer(stride * count))
+    BufferView(dv, count, f32ViewOf(dv))
 
   /** Wrap an existing ArrayBuffer */
   inline def wrap[Fields <: Tuple](buffer: ArrayBuffer): StructArray[Fields] =
     val stride = constValue[TupleSize[Fields]]
     val count = if stride == 0 then 0 else buffer.byteLength / stride
-    BufferView(new DataView(buffer), count)
+    val dv = new DataView(buffer)
+    BufferView(dv, count, f32ViewOf(dv))
 
   extension [Fields <: Tuple](arr: StructArray[Fields])
     inline def length: Int = arr.off
@@ -349,7 +391,7 @@ object StructArray:
     /** Access element at index - no bounds check, relies on DataView for errors
       */
     inline def apply(index: Int): StructRef[Fields] =
-      StructRef[Fields](arr.dv, index * constValue[TupleSize[Fields]])
+      BufferView(arr.dv, index * constValue[TupleSize[Fields]], arr.f32)
 
     /** Returns a Range of valid indices for this array. Enables idiomatic
       * index-based iteration for maximum performance.
@@ -438,6 +480,7 @@ object StructRef:
   /** Recursively set all fields from a value tuple */
   private inline def setFields[Fields <: Tuple](
       view: DataView,
+      f32: Float32Array | Null,
       baseOffset: Int,
       values: Any,
       valueIndex: Int,
@@ -450,19 +493,25 @@ object StructRef:
         val nestedOffset = constValue[FieldOffset[Fields, 0]]
         val nestedValues =
           values.asInstanceOf[Product].productElement(valueIndex)
-        setFields[h *: t](view, baseOffset + nestedOffset, nestedValues, 0)
+        setFields[h *: t](
+          view,
+          f32,
+          baseOffset + nestedOffset,
+          nestedValues,
+          0,
+        )
         // Process tail fields - offset advances by size of first field
         val tailOffset = baseOffset + constValue[FieldSize[h *: t]]
-        setFields[tail](view, tailOffset, values, valueIndex + 1)
+        setFields[tail](view, f32, tailOffset, values, valueIndex + 1)
 
       case _: (head *: tail) =>
         // Primitive field - set it at current valueIndex
         val fieldOffset = constValue[FieldOffset[Fields, 0]]
         val value = values.asInstanceOf[Product].productElement(valueIndex)
-        setPrimitiveValue[head](view, baseOffset + fieldOffset, value)
+        setPrimitiveValue[head](view, baseOffset + fieldOffset, value, f32)
         // Process tail fields - offset advances by size of first field
         val tailOffset = baseOffset + constValue[FieldSize[head]]
-        setFields[tail](view, tailOffset, values, valueIndex + 1)
+        setFields[tail](view, f32, tailOffset, values, valueIndex + 1)
 
   extension [Fields <: Tuple](s: StructRef[Fields])
     inline def dataView: DataView = s.dv
@@ -477,14 +526,16 @@ object StructRef:
     ): FieldAccess[Tuple.Elem[Fields, n.type]] =
       inline erasedValue[Tuple.Elem[Fields, n.type]] match
         case _: (h *: t) =>
-          StructRef[Tuple.Elem[Fields, n.type] & Tuple](
+          BufferView(
             s.dv,
             s.off + constValue[FieldOffset[Fields, n.type]],
-          )
+            s.f32,
+          ): StructRef[Tuple.Elem[Fields, n.type] & Tuple]
         case _ =>
-          PrimitiveRef[Tuple.Elem[Fields, n.type]](
+          PrimitiveRef.withView[Tuple.Elem[Fields, n.type]](
             s.dv,
             s.off + constValue[FieldOffset[Fields, n.type]],
+            s.f32,
           )
 
     /** Zero-alloc field get - reads primitive field N directly from the
@@ -497,6 +548,7 @@ object StructRef:
       getPrimitiveValue[Tuple.Elem[Fields, n.type]](
         s.dv,
         s.off + constValue[FieldOffset[Fields, n.type]],
+        s.f32,
       )
 
     /** Zero-alloc field set - writes primitive field N directly to the DataView
@@ -510,6 +562,7 @@ object StructRef:
         s.dv,
         s.off + constValue[FieldOffset[Fields, n.type]],
         value,
+        s.f32,
       )
 
     /** Zero-alloc nested struct field set - writes a tuple value to a nested
@@ -522,6 +575,7 @@ object StructRef:
     )(values: ValueTuple[Tuple.Elem[Fields, n.type] & Tuple]): Unit =
       setFields[Tuple.Elem[Fields, n.type] & Tuple](
         s.dv,
+        s.f32,
         s.off + constValue[FieldOffset[Fields, n.type]],
         values,
         0,
@@ -589,7 +643,7 @@ object StructRef:
       * }}}
       */
     inline def set(values: ValueTuple[Fields]): Unit =
-      setFields[Fields](s.dv, s.off, values, 0)
+      setFields[Fields](s.dv, s.f32, s.off, values, 0)
 
     /** Assignment operator alias for set. Provides cleaner syntax with fewer
       * parentheses:
@@ -615,25 +669,23 @@ object PrimitiveRef:
   inline def apply[T](view: DataView, offset: Int): PrimitiveRef[T] =
     BufferView(view, offset)
 
+  /** A ref that shares an array's `Float32Array` view (see [[BufferView]]). */
+  private[bufferdata] inline def withView[T](
+      view: DataView,
+      offset: Int,
+      f32: Float32Array | Null,
+  ): PrimitiveRef[T] = BufferView(view, offset, f32)
+
   extension [T](f: PrimitiveRef[T])
     inline def view: DataView = f.dv
     inline def offset: Int = f.off
 
     /** Get the value - type is determined by T */
-    inline def get: ValueType[T] =
-      inline erasedValue[T] match
-        case _: F32 => f.dv.getFloat32(f.off, littleEndian = true)
-        case _: F64 => f.dv.getFloat64(f.off, littleEndian = true)
-        case _: U8  => f.dv.getUint8(f.off)
-        case _: U16 => f.dv.getUint16(f.off, littleEndian = true)
-        case _: U32 => f.dv.getUint32(f.off, littleEndian = true)
-        case _: I8  => f.dv.getInt8(f.off)
-        case _: I16 => f.dv.getInt16(f.off, littleEndian = true)
-        case _: I32 => f.dv.getInt32(f.off, littleEndian = true)
+    inline def get: ValueType[T] = getPrimitiveValue[T](f.dv, f.off, f.f32)
 
     /** Set the value - type is determined by T */
     inline def set(value: ValueType[T]): Unit =
-      setPrimitiveValue[T](f.dv, f.off, value)
+      setPrimitiveValue[T](f.dv, f.off, value, f.f32)
 
     /** Assignment operator alias for set */
     inline def :=(value: ValueType[T]): Unit = set(value)

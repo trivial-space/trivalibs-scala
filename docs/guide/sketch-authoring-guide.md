@@ -153,6 +153,23 @@ verts(0).set1(1.0, 0.2, 0.2)   // field 1 = color
 val form = p.form(vertices = verts)
 ```
 
+Each `setN` takes as many numbers as field `N` has components; a wrong count is
+a compile error. Nothing is allocated: the vertex data is one `Float32Array` and
+`verts(i)` is a ref the optimizer removes.
+
+The same data can be simulated on the CPU in place — CPU particles uploaded as
+vertices. `verts(i)(k)` is field `k` as a `Vec3Ref` (`Vec2Ref`, `Vec4Ref`) with
+the mutable vector ops, and `for v <- verts do …` is a plain loop:
+
+```scala
+type P = (pos: Vec3, vel: Vec3)
+val ps = allocateAttribs[P](count)
+for p <- ps do
+  p(1).mulS(0.99)
+  p(0) += p(1)
+form.set(vertices = ps)
+```
+
 Reach for the `Mesh` path (2a) as soon as the geometry is non-trivial.
 
 ### 2a″. Several buffers in one form, and per-frame updates
@@ -164,10 +181,10 @@ fragments at its sharp corners:
 
 ```scala
 val form = p.form(
-  geometries = fragments,                      // Arr[BufferedGeometry[F]]
+  geometries = fragments,                      // Arr[BufferedGeometry[LineAttribs]]
   topology   = PrimitiveTopology.TriangleStrip,
 )
-// raw-vertex sibling: p.form(verticesAll = arrOfStructArrays)
+// raw-vertex sibling: p.form(verticesAll = arrOfVertexArrays)
 ```
 
 Reassigning geometry (`form.set(...)`, same params) is cheap enough to do per
@@ -278,8 +295,9 @@ val noise = p.panel(source = PixelImage(256, 256, halfFloats))  // rgba16float
 ## 3. Bindings
 
 `p.binding[T]` (or `p.binding(initialValue)`) makes a uniform buffer; update it
-with `b.set(v)` / `b := v` / `b.update(ref => …)`. Attach values by **field
-name** with `"name" := value`:
+with `b.set(v)` / `b := v`, or in place with `b.update(v => v.r = 0.5)` (`v` is
+the current value as its own type). Attach values by **field name** with
+`"name" := value`:
 
 ```scala
 shape.bind("mvp" := mvp, "tint" := Vec3(1, 0.5, 0.2))   // raw value auto-boxes

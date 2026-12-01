@@ -1,11 +1,9 @@
 package trivalibs.graphics.geometry
 
-import trivalibs.bufferdata.F32
-import trivalibs.bufferdata.StructArray
-import trivalibs.bufferdata.StructRef
+import trivalibs.graphics.buffers.F32Array
+import trivalibs.graphics.buffers.VertexArray
 import trivalibs.graphics.math.*
 import trivalibs.graphics.math.cpu.Vec2
-import trivalibs.graphics.math.cpu.Vec2Buffer
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
 import trivalibs.utils.numbers.NumExt.given
@@ -374,13 +372,6 @@ type LineAttribs = (
     localUv: Vec2,
 )
 
-/** The buffer-field tuple `LineAttribs` derives — spelled out so
-  * `toBufferedGeometry` can name its return type.
-  */
-type LineAttribsBuffer =
-  Vec2Buffer *: (F32 *: EmptyTuple) *: (F32 *: EmptyTuple) *: Vec2Buffer *:
-    Vec2Buffer *: EmptyTuple
-
 private def normalOf(dir: Vec2): Vec2 = Vec2(dir.y, -dir.x)
 
 /** What `toBufferedGeometry` does where the line turns tighter than its width
@@ -655,8 +646,10 @@ private def smoothEdgesPaired[T: Lerp](
 
 private def cross2d(a: Vec2, b: Vec2): Double = a.x * b.y - a.y * b.x
 
+/** One [[LineAttribs]] vertex — eight words — at word `o`. */
 private def writeLineVert(
-    ref: StructRef[LineAttribsBuffer],
+    a: F32Array,
+    o: Int,
     pos: Vec2,
     width: Double,
     length: Double,
@@ -664,11 +657,14 @@ private def writeLineVert(
     uvY: Double,
     localUvX: Double,
 ): Unit =
-  ref.set0((pos.x, pos.y))
-  ref.set1(Tuple1(width.toFloat))
-  ref.set2(Tuple1(length.toFloat))
-  ref.set3((uvX, uvY))
-  ref.set4((localUvX, uvY))
+  a(o) = pos.x
+  a(o + 1) = pos.y
+  a(o + 2) = width
+  a(o + 3) = length
+  a(o + 4) = uvX
+  a(o + 5) = uvY
+  a(o + 6) = localUvX
+  a(o + 7) = uvY
 
 object Line:
   def apply(defaultWidth: Double): Line[Unit] =
@@ -732,7 +728,7 @@ object Line:
         nextDirection: Opt[Vec2] = null,
         swapTextureOrientation: Boolean = false,
         foldTreatment: FoldTreatment = FoldTreatment.Leave,
-    ): BufferedGeometry[LineAttribsBuffer] =
+    ): BufferedGeometry[LineAttribs] =
       val clampInner = foldTreatment.id == FoldTreatment.ClampInner.id
 
       // The two outlines of the stroke. Their vertex data carries the
@@ -856,7 +852,7 @@ object Line:
       val localLength = line.plannedLength.getOr(line.totalLength)
       val ribCount = topLine.vertCount
       val vertCount = ribCount * 2
-      val out = StructArray.allocate[LineAttribsBuffer](vertCount)
+      val out = new F32Array(vertCount * 8)
       val indices = Arr[Int]()
 
       // The width the geometry actually produced — measured across the rib
@@ -897,7 +893,8 @@ object Line:
           if swapTextureOrientation then 1.0 - bv.data.y else bv.data.y
 
         writeLineVert(
-          out(r * 2),
+          out,
+          r * 16,
           tv.pos,
           width,
           tv.data.x,
@@ -906,7 +903,8 @@ object Line:
           (tv.data.x - line.lenOffset) / localLength,
         )
         writeLineVert(
-          out(r * 2 + 1),
+          out,
+          r * 16 + 8,
           bv.pos,
           width,
           bv.data.x,
@@ -918,7 +916,10 @@ object Line:
         indices.push(r * 2 + 1)
         r += 1
 
-      BufferedGeometry(out, makeIndexArray(indices, vertCount))
+      BufferedGeometry(
+        new VertexArray[LineAttribs](out, vertCount),
+        makeIndexArray(indices, vertCount),
+      )
 
   extension [T](lines: Arr[Line[T]])
     /** Expand stroke fragments (typically from [[Line.splitAtAngle]]) into one
@@ -939,7 +940,7 @@ object Line:
         smoothMinLength: Double = 3.0,
         totalLength: Opt[Double] = null,
         foldTreatment: FoldTreatment = FoldTreatment.Leave,
-    ): Arr[BufferedGeometry[LineAttribsBuffer]] =
+    ): Arr[BufferedGeometry[LineAttribs]] =
       var total = 0.0
       if totalLength != null then total = totalLength
       else
@@ -948,7 +949,7 @@ object Line:
           total += lines(i).totalLength
           i += 1
 
-      val out = Arr[BufferedGeometry[LineAttribsBuffer]]()
+      val out = Arr[BufferedGeometry[LineAttribs]]()
       var i = 0
       while i < lines.length do
         val prevDir: Opt[Vec2] = if i == 0 then null else lines(i - 1).last.dir

@@ -1,47 +1,8 @@
 package trivalibs.graphics.math.cpu
 
-import trivalibs.bufferdata.F32
-import trivalibs.bufferdata.F64
-import trivalibs.bufferdata.StructRef
 import trivalibs.graphics.math.*
 
 // === implementations for common vector types ===
-
-// ==== Buffer types ====
-// Note: Vec3Buffer uses F32 (for GPU upload), Vec3dBuffer uses F64
-
-/** GPU buffer layout for a 3-component vector (3×`f32`) — the form the GPU
-  * sees, used by `StructRef`/`StructArray`. The `…dBuffer` variant is `f64`.
-  * One of the three `Vec3` representations (mutable [[Vec3]] class, immutable
-  * [[Vec3Tuple]], buffer type); they share method names and convert via givens.
-  */
-type Vec3Buffer = (F32, F32, F32)
-
-object Vec3Buffer:
-  given vec3MutableBuffer: Vec3Mutable[StructRef[Vec3Buffer]]:
-    extension (v: StructRef[Vec3Buffer])
-      inline def x = v.getAt(0): Double
-      inline def y = v.getAt(1): Double
-      inline def z = v.getAt(2): Double
-      inline def x_=(value: Double) = v.setAt(0)(value.toFloat)
-      inline def y_=(value: Double) = v.setAt(1)(value.toFloat)
-      inline def z_=(value: Double) = v.setAt(2)(value.toFloat)
-
-  given vec3MutableOpsBuffer: Vec3MutableOps[StructRef[Vec3Buffer]]()
-
-type Vec3dBuffer = (F64, F64, F64)
-
-object Vec3dBuffer:
-  given vec3MutableDBuffer: Vec3Mutable[StructRef[Vec3dBuffer]]:
-    extension (v: StructRef[Vec3dBuffer])
-      inline def x = v.getAt(0): Double
-      inline def y = v.getAt(1): Double
-      inline def z = v.getAt(2): Double
-      inline def x_=(value: Double) = v.setAt(0)(value)
-      inline def y_=(value: Double) = v.setAt(1)(value)
-      inline def z_=(value: Double) = v.setAt(2)(value)
-
-  given vec3MutableOpsDBuffer: Vec3MutableOps[StructRef[Vec3dBuffer]]()
 
 // ===== Tuple and class types =====
 
@@ -65,7 +26,7 @@ object Vec3Tuple extends Vec3ImmutableOps[Vec3Tuple]:
   * `+ - * /` (vector or scalar), `.dot`, `.cross`, `.length`, `.normalize`,
   * `.mix`, in-place variants (`.addSelf`, `.normalizeSelf`, …), and swizzles.
   * Companion has `zero`, `one`, `X`/`Y`/`Z`. Two sibling representations exist:
-  * [[Vec3Tuple]] (immutable) and [[Vec3Buffer]] (GPU).
+  * [[Vec3Tuple]] (immutable) and `Vec3Ref` (a field in vertex data).
   */
 final class Vec3(var x: Double = 0.0, var y: Double = 0.0, var z: Double = 0.0)
 

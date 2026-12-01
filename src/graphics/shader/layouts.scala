@@ -21,50 +21,22 @@ object layouts:
   // Vertex Buffer Layout Derivation
   // ===========================================================================
 
-  /** Get vertex format strings for each field in a named tuple */
-  inline def fieldVertexFormats[T]: Arr[String] =
+  /** The [[F32Type]] of every field of a vertex schema, in order. One walk
+    * over the schema; formats, sizes and offsets are read from the result at
+    * runtime, where they are plain values on the givens.
+    */
+  inline def fieldF32Types[T]: Arr[F32Type[?]] =
     inline erasedValue[T] match
       case _: EmptyTuple    => Arr()
       case _: AnyNamedTuple =>
-        fieldVertexFormatsImpl[NamedTuple.DropNames[T & AnyNamedTuple]]
+        fieldF32TypesImpl[NamedTuple.DropNames[T & AnyNamedTuple]]
 
-  private inline def fieldVertexFormatsImpl[T <: Tuple]: Arr[String] =
+  private inline def fieldF32TypesImpl[T <: Tuple]: Arr[F32Type[?]] =
     inline erasedValue[T] match
       case _: EmptyTuple     => Arr()
       case _: (head *: rest) =>
-        Arr(
-          summonInline[WGSLType[head]].vertexFormat,
-        ) ++ fieldVertexFormatsImpl[rest]
-
-  /** Get byte sizes for each field in a named tuple */
-  inline def fieldByteSizes[T]: Arr[Int] =
-    inline erasedValue[T] match
-      case _: EmptyTuple    => Arr()
-      case _: AnyNamedTuple =>
-        fieldByteSizesImpl[NamedTuple.DropNames[T & AnyNamedTuple]]
-
-  private inline def fieldByteSizesImpl[T <: Tuple]: Arr[Int] =
-    inline erasedValue[T] match
-      case _: EmptyTuple     => Arr()
-      case _: (head *: rest) =>
-        Arr(summonInline[WGSLType[head]].byteSize) ++ fieldByteSizesImpl[
-          rest,
-        ]
-
-  /** Calculate field offsets from byte sizes */
-  private def calculateOffsets(sizes: Arr[Int]): Arr[Int] =
-    val offsets = Arr[Int]()
-    var currentOffset = 0
-    for size <- sizes do
-      offsets.push(currentOffset)
-      currentOffset += size
-    offsets
-
-  /** Calculate total stride (sum of all field sizes) */
-  private def calculateStride(sizes: Arr[Int]): Int =
-    var total = 0
-    for size <- sizes do total += size
-    total
+        Arr[F32Type[?]](summonInline[F32Type[head]]) ++
+          fieldF32TypesImpl[rest]
 
   /** Derive WebGPU vertex buffer layout descriptor from shader Attribs type.
     *
@@ -78,27 +50,30 @@ object layouts:
     *   ]
     * }
     * }}}
+    * Offsets and stride are the packed sizes the vertex writers use
+    * ([[trivalibs.graphics.buffers.F32Layout]]), from the same givens.
     */
   inline def vertexBufferLayout[Attribs]: js.Dynamic =
-    val formats = fieldVertexFormats[Attribs]
-    val sizes = fieldByteSizes[Attribs]
-    val offsets = calculateOffsets(sizes)
-    val stride = calculateStride(sizes)
+    vertexBufferLayoutOf(fieldF32Types[Attribs])
 
+  /** [[vertexBufferLayout]] from the field types of a schema. */
+  def vertexBufferLayoutOf(fields: Arr[F32Type[?]]): js.Dynamic =
     val attributes = Arr[js.Dynamic]()
+    var offset = 0
     var i = 0
-    while i < formats.length do
+    while i < fields.length do
+      val f = fields(i)
       attributes.push(
         Obj.literal(
           shaderLocation = i,
-          offset = offsets(i),
-          format = formats(i),
+          offset = offset * 4,
+          format = f.vertexFormat,
         ),
       )
+      offset += f.floats
       i += 1
-
     Obj.literal(
-      arrayStride = stride,
+      arrayStride = offset * 4,
       attributes = attributes,
     )
 

@@ -5,10 +5,13 @@ package bench
 // live and the measurement is the loop, not the JS → Scala call.
 //
 // The file links every math representation on purpose (class, tuple,
-// `StructRef`), as a large program does: that is the situation in which shared
-// op functions stop being monomorphic (runtime-performance-plan.md §1).
+// `StructRef`, `Vec3Ref`), as a large program does: that is the situation in
+// which shared op functions stop being monomorphic
+// (runtime-performance-plan.md §1).
 
 import trivalibs.bufferdata.*
+import trivalibs.bufferdata.math.given
+import trivalibs.bufferdata.math.{Mat4Buffer, Vec3Buffer, Vec4Buffer}
 import trivalibs.graphics.buffers.{*, given}
 import trivalibs.graphics.geometry.{*, given}
 import trivalibs.graphics.math.cpu.{*, given}
@@ -201,6 +204,55 @@ def particlesPacked(n: Int): Double =
     k += 1
   packed(0)(0).y
 
+type ParticleAttribs = (pos: Vec3, vel: Vec3)
+
+private val verts: VertexArray[ParticleAttribs] =
+  val a = VertexArray.allocate[ParticleAttribs](Particles)
+  var i = 0
+  while i < Particles do
+    a(i).set0(i, 0.0, 0.0)
+    a(i).set1(1.0, 2.0, i * 0.01)
+    i += 1
+  a
+
+private val vertsTmp =
+  val a = VertexArray.allocate[Vec3](2)
+  a(0).set0(0.0, -9.81 * 0.016, 0.0)
+  a
+private val vertsGravity = vertsTmp(0)(0)
+private val vertsScaled = vertsTmp(1)(0)
+
+/** `n` particle updates through `VertexArray` element and field refs. */
+@JSExportTopLevel("particlesVertexArray", moduleID = "math_bench")
+def particlesVertexArray(n: Int): Double =
+  var k = 0
+  while k < n do
+    val p = verts(k % Particles)
+    val pos = p(0)
+    val vel = p(1)
+    vel.mulS(0.99)
+    vel += vertsGravity
+    vel.mulS(0.016, vertsScaled)
+    pos += vertsScaled
+    k += 1
+  verts(0)(0).y
+
+/** `n` particle updates, whole passes over the `VertexArray` with `foreach`. */
+@JSExportTopLevel("particlesVertexArrayForeach", moduleID = "math_bench")
+def particlesVertexArrayForeach(n: Int): Double =
+  val gravity = vertsGravity
+  val scaled = vertsScaled
+  var k = 0
+  while k < n do
+    for p <- verts do
+      val vel = p(1)
+      vel.mulS(0.99)
+      vel += gravity
+      vel.mulS(0.016, scaled)
+      p(0) += scaled
+    k += Particles
+  verts(0)(0).y
+
 private val packedF32 = new Float32Array(packed.arrayBuffer)
 private val packedDv = packed.dataView
 
@@ -278,10 +330,11 @@ def mat4Inverse(n: Int): Double =
   s
 
 private val swayCam = PerspectiveCamera(pos = Vec3(0.0, 1.6, 4.0))
-private val swayUniform = StructArray.allocate[Mat4Buffer](1)(0)
+private val swayUniform = new F32Array(16)
 
 /** 64 swaying paintings per iteration: a transform per painting, its model
-  * matrix, model-view-projection, written to a uniform buffer.
+  * matrix, model-view-projection, written to a uniform buffer the way
+  * `BufferBinding.set` writes it.
   */
 @JSExportTopLevel("sway64", moduleID = "math_bench")
 def sway64(n: Int): Double =
@@ -296,7 +349,7 @@ def sway64(n: Int): Double =
       t.translation = Vec3(i % 8, i / 8, 0.0)
       t.rotation = Quat.fromRotationZ(angle)
       val mvp = vp * t.matrix
-      swayUniform := mvp
+      F32Type[Mat4].writeUniform(swayUniform, 0, mvp)
       s += mvp.m30
       i += 1
     k += 1
@@ -328,7 +381,7 @@ def vertexFill(n: Int): Double =
     r.set0(i * 0.001, 1.0, 2.0)
     r.set1(0.5, i * 0.0001)
     i += 1
-  v(n - 1)(1)(1)()
+  v(n - 1)(1).y
 
 type SphereVertex = (position: Vec3, uv: Vec2)
 

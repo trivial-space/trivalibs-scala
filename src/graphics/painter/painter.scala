@@ -1,7 +1,6 @@
 package trivalibs.graphics.painter
 
 import org.scalajs.dom.HTMLCanvasElement
-import trivalibs.bufferdata.StructArray
 import trivalibs.graphics.buffers.*
 import trivalibs.graphics.geometry.BufferedGeometry
 import trivalibs.graphics.math.*
@@ -797,17 +796,17 @@ class Painter private[painter] (
 
   /** Create a [[Form]] (vertex buffers + topology). Provide geometry as either
     * a `BufferedGeometry` (from the geometry/mesh helpers, supports indices) or
-    * a raw `StructArray` of vertices (from `allocateAttribs`). `geometries` /
-    * `verticesAll` take an `Arr` of those instead: several geometry buffers
-    * drawn in sequence as one shape (see [[Form]]). `topology` defaults to
-    * triangle-list and `frontFace` to CCW. Reassign later with `form.set(...)`,
-    * which reuses the GPU buffers while the new data fits.
+    * a raw `VertexArray` (from `allocateAttribs`). `geometries` / `verticesAll`
+    * take an `Arr` of those instead: several geometry buffers drawn in
+    * sequence as one shape (see [[Form]]). `topology` defaults to triangle-list
+    * and `frontFace` to CCW. Reassign later with `form.set(...)`, which reuses
+    * the GPU buffers while the new data fits.
     */
-  def form[F <: Tuple](
-      geometry: Maybe[BufferedGeometry[F]] = Maybe.Not,
-      vertices: Maybe[StructArray[F]] = Maybe.Not,
-      geometries: Maybe[Arr[BufferedGeometry[F]]] = Maybe.Not,
-      verticesAll: Maybe[Arr[StructArray[F]]] = Maybe.Not,
+  def form[A](
+      geometry: Maybe[BufferedGeometry[A]] = Maybe.Not,
+      vertices: Maybe[VertexArray[A]] = Maybe.Not,
+      geometries: Maybe[Arr[BufferedGeometry[A]]] = Maybe.Not,
+      verticesAll: Maybe[Arr[VertexArray[A]]] = Maybe.Not,
       topology: Maybe[PrimitiveTopology] = Maybe.Not,
       frontFace: Maybe[FrontFace] = Maybe.Not,
   ): Form = Form(this).set(
@@ -824,20 +823,18 @@ class Painter private[painter] (
   // =========================================================================
 
   /** Create a uniform `BufferBinding` pre-set to `value` (e.g.
-    * `painter.binding(Vec3(1, 0, 0))`, `painter.binding(0.0f)`). Update later
-    * with `b.set(v)` / `b := v` / `b.update(ref => …)`; "const-ness" is by
-    * convention. Supports any `T` with a `UniformLayout` (Float, Double,
-    * Vec2-4, Mat2-4).
+    * `painter.binding(Vec3(1, 0, 0))`, `painter.binding(0.5)`). Update later
+    * with `b.set(v)` / `b := v`; "const-ness" is by convention. Supports any
+    * `T` with an [[F32Type]] (Float, Double, Vec2-4, Mat2-4, UniformArrays of
+    * those).
     */
-  inline def binding[T: UniformLayout as ul](
-      value: T,
-  ): BufferBinding[T, ul.Fields] =
+  inline def binding[T: F32Type](value: T): BufferBinding[T] =
     BufferBinding[T](device, value)
 
-  /** Create an uninitialised uniform `BufferBinding` of type `T`, e.g.
+  /** Create a zero-filled uniform `BufferBinding` of type `T`, e.g.
     * `painter.binding[Mat4]`. Set its value before first render.
     */
-  inline def binding[T: UniformLayout as ul]: BufferBinding[T, ul.Fields] =
+  inline def binding[T: F32Type]: BufferBinding[T] =
     BufferBinding[T](device)
 
   // =========================================================================
@@ -1582,7 +1579,7 @@ class Painter private[painter] (
       bindings: BindingSlots,
       inst: Opt[Instance[?, ?]],
       runtime: Opt[Dict[PanelBindingValue]],
-  ): BufferBinding[?, ?] | GPUSampler | Null =
+  ): BufferBinding[?] | GPUSampler | Null =
     val fromInst =
       if inst != null && i < inst.bindings.length then inst.bindings(i)
       else null
@@ -1593,7 +1590,7 @@ class Painter private[painter] (
       else if runtime != null && runtime.has(shade.uniformNames(i)) then
         runtime
           .at(shade.uniformNames(i))
-          .asInstanceOf[BufferBinding[?, ?] | GPUSampler]
+          .asInstanceOf[BufferBinding[?] | GPUSampler]
       else null
 
   // A panel slot's explicit binding, from the instance or the shape / layer.
@@ -1774,10 +1771,10 @@ class Painter private[painter] (
 
   private def bindingEntry(
       i: Int,
-      b: BufferBinding[?, ?] | GPUSampler,
+      b: BufferBinding[?] | GPUSampler,
   ): js.Dynamic =
-    if b.isInstanceOf[BufferBinding[?, ?]] then
-      val buffer = b.asInstanceOf[BufferBinding[?, ?]]
+    if b.isInstanceOf[BufferBinding[?]] then
+      val buffer = b.asInstanceOf[BufferBinding[?]]
       Obj.literal(
         binding = i,
         resource = Obj.literal(buffer = buffer.gpuBuffer),

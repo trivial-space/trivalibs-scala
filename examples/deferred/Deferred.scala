@@ -2,7 +2,6 @@ package examples.deferred
 
 import org.scalajs.dom.HTMLCanvasElement
 import org.scalajs.dom.document
-import trivalibs.bufferdata.*
 import trivalibs.graphics.buffers.*
 import trivalibs.graphics.math.cpu.{*, given}
 import trivalibs.graphics.math.gpu.{*, given}

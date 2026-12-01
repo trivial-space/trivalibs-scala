@@ -1,7 +1,7 @@
 # Runtime performance — inline math, F32 buffers, lean linked output
 
-**Status: phases 0–2 done (2026-11-30); phases 3–9 open.** Takes over the
-roadmap from the ClojureScript research repo
+**Status: phases 0–2 done (2026-11-30), phases 3–6 done (2026-12-01); phases 7–9
+open.** Takes over the roadmap from the ClojureScript research repo
 (`documents/research/scala-math-buffer-analysis.md` there, with its benchmark
 code under `experiments/scala-math/`) and extends it with a second pass over the
 linked JS of a large program. The research measured against trivalibs at
@@ -19,11 +19,11 @@ are most of what a consumer waits for when a file recompiles (§2.5, phase 9).
 - [math-ops-specialization-analysis.md](math-ops-specialization-analysis.md) —
   inline traits vs. `@inline` vs. `inline`; its recommendation (2) is phase 2
   here.
-- [f32-array-plan.md](f32-array-plan.md) — the earlier `FloatArray` / `FN` leaf
-  type design. **Superseded by §3.2**: same motivation (Float32Array instead of
-  DataView), but the layout knowledge moves onto `WGSLType` instead of a second
-  set of leaf types. Move it to `done/` as a historical record when phase 3
-  lands.
+- [done/f32-array-plan.md](done/f32-array-plan.md) — the earlier `FloatArray` /
+  `FN` leaf type design. **Superseded by §3.2**: same motivation (Float32Array
+  instead of DataView), but the layout knowledge moved onto `WGSLType`
+  (`F32Type`) instead of a second set of leaf types. Kept as a historical
+  record.
 - [done/js-compiled-output-performance-analysis.md](done/js-compiled-output-performance-analysis.md)
   — the first pass over emitted JS (A1–A3, B1, B2 done). §2.4 below revisits
   what it left open.
@@ -570,6 +570,40 @@ The `StructArray` paths and vertex fill on V8 are still dominated by the
 - Nothing uses it yet. Exit: tests green; a sketch-sized write shows direct
   stores in the emitted JS.
 
+#### Findings (phase 3, done 2026-12-01)
+
+Phases 3–6 landed as one change; the numbers for all four are in phase 6's
+findings.
+
+- `F32Type[T] extends WGSLType[T]` (`shader/types.scala`): one given object per
+  value type (`Float`, `Double`, `Vec2–4`, `Mat2–4`, and a conditional one for
+  `UniformArray[T, N]`). Plain values `floats` (packed), `uniformFloats`
+  (padded: `Vec3` 4, `Mat3` 12) and `lanes` (4 / 2 / 1), and `@inline` writers /
+  readers `write`, `writeUniform`, `read`, `readUniform` over an `F32Array`.
+  `WGSLType` keeps only `wgslName`, `vertexFormat` and the resource flags.
+  `Mat3` as a uniform is now 48 bytes, as WGSL lays it out.
+- Deviation from §3.2: only the packed size is a literal type (`type Floats`),
+  because only vertex offsets must be compile-time constants. `UniformFloats`,
+  `UniformAlign` and `Lanes` stayed values: each uniform is its own binding
+  (`var<uniform> name: T`), so there is no struct to align, and array sizes are
+  computed once per binding.
+- A `summonFrom` pattern cannot bind a type variable inside a refinement
+  (`F32Type[T] { type Floats = n }`), but a given parameter can.
+  `F32Layout.FloatsOf[T, N]` is that witness; `floatsOf[T]` reads it with
+  `constValue`. It folds for the optimizer, not for `inline if`, so the vertex
+  setters check their arity by summoning `FloatsOf[FieldType, 3]` (a compile
+  error with a readable message on mismatch).
+- `F32Array` is a native facade class for `Float32Array` with `Double` elements.
+  Stores need no `.toFloat`, and the conversions to and from the standard facade
+  are casts between JS types, so they hold under the dev linker.
+- Spike result: a named-tuple vertex written field by field through
+  `summonInline[F32Type[h]].write` links to plain stores at constant offsets;
+  even the user's tuple value is scalar-replaced (`productElement` disappears).
+- Tests: `test/graphics/F32Layout.test.scala` (sizes, padding, column-major
+  matrices, f32 rounding, offsets, setters, arity errors, field refs,
+  `foreach`), plus the rewritten CPU-layout section of
+  `UniformArray.test.scala`.
+
 ### Phase 4 — uniform bindings on Float32Array
 
 - `BufferBinding[T]` (the `F` parameter goes) holds an `F32Array` sized from
@@ -584,6 +618,24 @@ The `StructArray` paths and vertex fill on V8 are still dominated by the
 - Exit: `painter_typed_bindings` and `uniform_array_gradient` build and run;
   `UniformArray` and headless painter tests green; the emitted
   `binding.set(mat4)` is 16 stores and one upload.
+
+#### Findings (phase 4, done 2026-12-01)
+
+- `BufferBinding[T]` holds an `F32Array` of `uniformFloats` rounded up to whole
+  16-byte rows. `set` / `get` take `summonInline[F32Type[T]]` at the call site,
+  where `T` is known, so the writes link to stores (16 for a `Mat4`) plus one
+  `writeBuffer`. `UniformValue`, `UniformLayout`, `UniformArrayElem` and
+  `UniformArray.valuesOnly` are gone; the panel's values-sized array binding is
+  `BufferBinding.forValues` / `writeValues`.
+- `update` had callers after all (four examples). It got the typed form:
+  `update(f: T => Unit)` reads the value back as `T` (`Vec4`, `Mat2`, …), runs
+  `f`, writes and uploads, so `tint.update(c => c.r = …)` and
+  `rot.update(_.rotateSelf(…))` are unchanged at the call site. Readback is
+  f32-rounded, as it was through `StructRef`.
+- Not done: upload batching. No `writeBuffer` count per frame was taken; it
+  stays a candidate for phase 7.
+- Exit: the examples build; `UniformArray` (27) and headless painter (36) tests
+  pass, the latter uploading real uniforms through node-webgpu.
 
 ### Phase 5 — vertex attributes and geometry on Float32Array
 
@@ -605,6 +657,44 @@ The `StructArray` paths and vertex fill on V8 are still dominated by the
   gain; no `BufferView` constructor and no `scala.runtime.Tuples$` in the link
   of a geometry example.
 
+#### Findings (phase 5, done 2026-12-01)
+
+- `allocateAttribs[A](n)` returns a `VertexArray[A]`: one small class holding
+  the `F32Array` and the vertex count (`Form` needs the count in non-inline
+  code, where the schema's stride is not known). `v(i)` is an `@inline`
+  `VertexRef`; `set0`…`set7` are overloaded by component count (1–4) and compile
+  only with the field's count; `v(i) := value` writes a whole vertex value;
+  `v(i).get(k)` reads a field back.
+- Beyond the plan: field refs. `v(i)(k)` is a `Vec2Ref` / `Vec3Ref` / `Vec4Ref`
+  (`@inline` classes over array and offset, `buffers/refs.scala`) with the
+  mutable vector ops through givens in their companions, or an `F32Ref` for a
+  scalar. `for p <- verts do …` is an inline `foreach` over word offsets. A CPU
+  particle update in place therefore links to plain array loads and stores — no
+  closure, no ref allocated where the ref does not escape. The accessors of the
+  ref givens are `@inline` (linker hint) rather than Scala `inline`: a ref held
+  outside the loop (`gravity`) is then also read with plain loads. In-place ops
+  take the same representation on both sides (`Vec3Ref += Vec3Ref`), as the
+  `StructRef` ops did.
+- Geometry builders (`geometry/buffers.scala`) are plain functions now, not
+  `transparent inline`: their bodies were inlined into every
+  `toBufferedGeometry` call site. Only the per-vertex writer is built at the
+  call site — a `js.Function` whose body is `F32Layout.write[T]`, stores at
+  compile-time offsets. `FieldWriter`, `VertexLayout`, `VertexLayoutHelper` and
+  the tuple-building `WriteOne` closures are gone, and with them L2.
+  `toBufferedGeometry` returns `BufferedGeometry[T]` (the vertex type is the
+  schema) or `BufferedGeometry[WithNormal[T]]`.
+- `layouts.vertexBufferLayout` walks the schema once, collecting the `F32Type`
+  givens; formats, offsets and stride are read from them at runtime. One walk
+  replaces two, the shape phase 9 builds on.
+- `line2d` writes its eight words per vertex directly.
+- Renamed, no aliases kept: `BufferedGeometry[LineAttribsBuffer]` →
+  `BufferedGeometry[LineAttribs]`, `StructArray[Vec2Buffer *: EmptyTuple]` →
+  `VertexArray[Attribs]`. Four sketches and two examples updated.
+- Not done: typing `Form` by its schema.
+- Exit: every example builds, and the consumer's sketches compile. The examples
+  link has no `BufferView` and no `scala.runtime.Tuples$`; vertex-fill, mesh and
+  `line2d` numbers are in phase 6's table.
+
 ### Phase 6 — remove `StructArray` from the core
 
 - Delete the `*Buffer` givens from `math/cpu` and `WGSLType`'s buffer members;
@@ -615,6 +705,80 @@ The `StructArray` paths and vertex fill on V8 are still dominated by the
   fast form.
 - Update the guides, the `write-sketch` skill and the API docs.
 - Exit: no example links `trivalibs.bufferdata`; bundle sizes against phase 0.
+
+#### Findings (phase 6, done 2026-12-01)
+
+- The `*Buffer` layouts and their `StructRef` math givens left `math/cpu` and
+  the prelude. They were not deleted but moved, opt-in, to
+  `trivalibs.bufferdata.math` (`utils/bufferdata_math.scala`,
+  `import trivalibs.bufferdata.math.given`), for CPU work on general struct data
+  such as compute-shader buffers. Unused givens are not linked, and since phase
+  2 they cause no dispatch, so keeping them costs nothing.
+- `bufferdata`: `BufferView` is an `@inline` plain class (no `js.Object`, no
+  `defineProperty`). An array also holds a `Float32Array` over its buffer,
+  shared with every ref taken from it; `F32` fields at aligned offsets read and
+  write through it, others through the `DataView`. `U32` / `I32` stay on the
+  `DataView`.
+- `WGSLType.byteSize`, `alignment`, `AttribBuffer`, `UniformBuffer` are gone.
+- Docs: guide sections on raw vertices (setters, field refs, `foreach`),
+  bindings (`update`), the f32 gotcha, `CLAUDE.md`, README.
+  `documents/f32-array-plan.md` moved to `done/`.
+- Exit: no example links `trivalibs.bufferdata`; `BlendFn` / `BlendState` are
+  the only `defineProperty` classes left; dispatching op functions in the
+  examples 5 → 2 (`matMul` and `inverse` no longer dispatch, since no
+  `StructRef` `Mat4` is linked; the quaternion ops remain). All 40 test suites
+  pass under `full` and under the dev linker; the headless examples run under
+  the dev linker.
+
+Size (raw / gzip, per-class link; gzip of all modules concatenated in name
+order):
+
+| Link                              |      Phase 0 |      Phase 2 |   Phases 3–6 |
+| --------------------------------- | -----------: | -----------: | -----------: |
+| `rooms/columns`, jar: modules     |          290 |          268 |          202 |
+| — raw / gzip                      | 1541 / 164 K | 1486 / 160 K | 1272 / 137 K |
+| — `scala.*` modules               |           93 |           89 |           37 |
+| examples: raw / gzip              | 2563 / 291 K | 2504 / 285 K | 2123 / 235 K |
+| `geometry3d_scene`, shipped       |   567 / 78 K |   553 / 76 K |   425 / 61 K |
+| `painter_typed_bindings`, shipped |   364 / 54 K |   343 / 52 K |   312 / 48 K |
+
+Of the 270 KB `rooms/columns` lost against phase 0, about 125 KB is the Scala
+tuple runtime that L2 pulled in (`Tuples$`, `Tuple5`–`22`, `Product5`–`22`,
+`TupleXXL`, `Manifest`, `ArraySeq`), about 75 KB the `StructRef` /
+`UniformValue` / `FieldWriter` givens and shared op functions, about 80 KB code
+inlined into the sketch that now writes arrays directly, and 11 KB the Long
+emulation (`round`). New modules add 17 KB.
+
+Compile time: `Columns.scala` (with `Pillars.scala` and the shared `src`)
+recompiled against the phase 0 jar and against the new one, alternating on one
+bloop, 7 runs each: median 4.3 s before, 3.2 s after (noisy; spread 3.5–6.5 s
+and 2.7–6.2 s). The mesh builders are no longer inlined at call sites, and the
+`StructArray` match types are gone.
+
+Bench, ns per iteration, phase 0 → phases 3–6 (second of two back-to-back runs;
+the first agrees within noise except `vertex fill` on bun, 2.0 there):
+
+| Workload                                | bun (JSC)    | node (V8)     |
+| --------------------------------------- | ------------ | ------------- |
+| vec3 mix, in-place `StructRef`          | 22.9 → 5.8   | 84.2 → 12.1   |
+| vec4 `:=` (class, then `StructRef`)     | 19.0 → 0.9   | 30.5 → 4.5    |
+| particle step, packed `StructArray`     | 208.3 → 15.9 | 1059 → 22.5   |
+| particle step, `VertexArray`, indexed   | — → 12.5     | — → 19.4      |
+| particle step, `VertexArray`, `foreach` | — → 5.4      | — → 11.1      |
+| particle step, hand `Float32Array`      | 5.1 → 5.4    | 7.1 → 6.7     |
+| `mat4 * mat4`                           | 69.2 → 61.7  | 92.3 → 60.9   |
+| sway, 64 paintings (per frame)          | 9691 → 7641  | 14400 → 10324 |
+| camera move + view-projection           | 385 → 275    | 352 → 318     |
+| vertex fill, per vertex                 | 19.5 → 5.8   | 295 → 6.2     |
+| sphere 24×32 `toBufferedGeometry` (µs)  | 349 → 67     | 1379 → 70     |
+| `line2d` 200-point stroke (µs)          | 67 → 37      | 192 → 41      |
+
+`VertexArray` is faster than the optimized `StructArray` on both engines, and
+its `foreach` form is at hand-written speed on JSC, within 2× of it on V8. The
+indexed variant pays for `k % count` and two refs held outside the loop. `sway`
+now writes its uniform as `BufferBinding.set` does (`F32Type.writeUniform` into
+an `F32Array`); before, through a `StructRef`. `mat4 * mat4` sped up because
+`Mat4Base` has one implementation again.
 
 ### Phase 7 — painter frame path
 

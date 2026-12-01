@@ -179,7 +179,7 @@ code compiles down to lean native JS.
   - `painter/` — the Painter abstraction + the painter-internal WebGPU facades
 - **preact/** — experimental type-safe Preact bindings: HTML DSL, signals,
   `component` macro
-- **utils/** — `bufferdata.scala` (zero-cost typed binary buffers),
+- **utils/** — `bufferdata.scala` (typed binary buffers of mixed field types),
   `numbers.scala` (numeric extensions), `js.scala` (JS interop helpers),
   `animate.scala` (`requestAnimationFrame` lifecycle)
 - **examples/** — one runnable example per feature; idiomatic-usage docs that

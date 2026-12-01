@@ -1,6 +1,5 @@
 package trivalibs.graphics.math.cpu
 
-import trivalibs.bufferdata.StructRef
 import trivalibs.graphics.math.*
 import trivalibs.utils.numbers.NumExt.given
 
@@ -190,7 +189,7 @@ trait QuatMutableOps[Q]:
   * `.fromRotationX/Y/Z`, `.fromLookRotation`, `.fromMat4`. Ops: `*` (compose),
   * `.rotate(vec3)`, `.conjugate`, `.inverse`, `.slerp`, `.normalize`,
   * `.toMat4`. Note: WGSL has no quaternion type — upload a rotation
-  * `Mat3`/`Mat4` to shaders. Siblings `QuatTuple`/`QuatBuffer`.
+  * `Mat3`/`Mat4` to shaders. Sibling: `Vec4Tuple` (with the quaternion ops).
   */
 final class Quat(
     var x: Double = 0.0,
@@ -299,10 +298,8 @@ object Quat:
       Quat(q.x / len, q.y / len, q.z / len, q.w / len)
 
 // ---------------------------------------------------------------------------
-// QuatImmutableOps for tuple types, QuatMutableOps for buffer types
+// QuatImmutableOps for tuple types
 // ---------------------------------------------------------------------------
 
 given QuatImmutableOps[Vec4Tuple]:
   inline def create(x: Double, y: Double, z: Double, w: Double) = (x, y, z, w)
-
-given QuatMutableOps[StructRef[Vec4Buffer]]()

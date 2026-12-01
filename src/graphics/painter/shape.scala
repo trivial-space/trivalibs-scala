@@ -1,7 +1,6 @@
 package trivalibs.graphics.painter
 
 import trivalibs.graphics.buffers.BufferBinding
-import trivalibs.graphics.buffers.UniformValue
 import trivalibs.graphics.painter.GPUDevice
 import trivalibs.graphics.painter.GPUSampler
 import trivalibs.graphics.shader.derive
@@ -13,7 +12,7 @@ import scala.scalajs.js
 type AnyShape = Shape[?, ?]
 
 type BindingSlots =
-  Arr[BufferBinding[?, ?] | GPUSampler | Null] // Null = empty slot
+  Arr[BufferBinding[?] | GPUSampler | Null] // Null = empty slot
 
 /** A name→value binding pair produced by the `"name" := value` syntax and
   * consumed by [[Bindable.bind]] / [[Panel.bind]] / instance `add`. `name` must
@@ -70,7 +69,7 @@ trait Bindable[U, P]:
 
   protected def setValueSlot(
       idx: Int,
-      value: BufferBinding[?, ?] | GPUSampler,
+      value: BufferBinding[?] | GPUSampler,
   ): Unit =
     while bindings.length <= idx do bindings.push(null)
     if !js.special.strictEquals(bindings(idx), value) then
@@ -275,7 +274,7 @@ trait Bindable[U, P]:
         case sampler: GPUSampler =>
           derive.checkSamplerFieldType[N, U]
           setValueSlot(shade.uniformIndices.at(pair.name), sampler)
-        case bb: BufferBinding[?, ?] =>
+        case bb: BufferBinding[?] =>
           derive.checkUniformFieldType[N, V, U]
           setValueSlot(shade.uniformIndices.at(pair.name), bb)
         case rawValue =>
@@ -286,7 +285,7 @@ trait Bindable[U, P]:
           // field's type. Everything else binds as its own type, as before.
           val existing =
             if idx < bindings.length then
-              bindings(idx).asInstanceOf[BufferBinding[?, ?] | Null]
+              bindings(idx).asInstanceOf[BufferBinding[?] | Null]
             else null
           val bb = derive.bindUniformFieldValue[N, V, U](
             device,

@@ -1,31 +1,28 @@
 package trivalibs.graphics.geometry
 
 import munit.FunSuite
-import trivalibs.bufferdata.F32
-import trivalibs.bufferdata.StructRef
+import trivalibs.graphics.buffers.*
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.Vec3
 import trivalibs.graphics.math.cpu.given
+import trivalibs.graphics.shader.given
 import trivalibs.utils.js.*
 
 class BuffersTest extends FunSuite:
 
-  // Vertex layout: (x: F32, y: F32, z: F32)
-  type XYZ = (F32, F32, F32)
-  type XYZXYZ = (F32, F32, F32, F32, F32, F32)
+  // Vertex layout: position only, three words.
+  val writePos: VertexWriter[Vec3] = (v, a, o) =>
+    a(o) = v.x
+    a(o + 1) = v.y
+    a(o + 2) = v.z
 
-  def writePos(v: Vec3, ref: StructRef[XYZ]): Unit =
-    ref.setAt(0)(v.x)
-    ref.setAt(1)(v.y)
-    ref.setAt(2)(v.z)
-
-  def writePosNorm(v: Vec3, n: Vec3, ref: StructRef[XYZXYZ]): Unit =
-    ref.setAt(0)(v.x)
-    ref.setAt(1)(v.y)
-    ref.setAt(2)(v.z)
-    ref.setAt(3)(n.x)
-    ref.setAt(4)(n.y)
-    ref.setAt(5)(n.z)
+  val writePosNorm: VertexNormalWriter[Vec3] = (v, n, a, o) =>
+    a(o) = v.x
+    a(o + 1) = v.y
+    a(o + 2) = v.z
+    a(o + 3) = n.x
+    a(o + 4) = n.y
+    a(o + 5) = n.z
 
   // A simple unit-square mesh: 2 triangles sharing 4 vertices
   //   (0,1)----(1,1)
@@ -58,7 +55,7 @@ class BuffersTest extends FunSuite:
     val bg = q.toBufferedGeometry
     assertEquals(bg.vertices.length, 4)
     val br = bg.vertices(2)(0)
-    assertEquals((br.getAt(0).toDouble, br.getAt(1).toDouble), (1.0, 0.0))
+    assertEquals((br.x, br.y), (1.0, 0.0))
     val indices = bg.indices
     assert(indices != null)
     val ui = indices.asInstanceOf[scala.scalajs.js.typedarray.Uint16Array]
@@ -85,19 +82,19 @@ class BuffersTest extends FunSuite:
 
   test("FaceVertices: pure triangles — no index buffer"):
     val m = squareMesh()
-    val bg = buildFaceVertices(m, writePos)
+    val bg = buildFaceVertices[Vec3, Vec3](m, 3, writePos)
     assertEquals(bg.vertices.length, 6) // 2 triangles × 3 verts
     assert(bg.indices == null)
 
   test("FaceVertices: quad mesh — emits index buffer"):
     val m = quadMesh()
-    val bg = buildFaceVertices(m, writePos)
+    val bg = buildFaceVertices[Vec3, Vec3](m, 3, writePos)
     assertEquals(bg.vertices.length, 4) // 1 quad = 4 verts
     assert(bg.indices != null)
 
   test("FaceVertices: quad index buffer has 6 entries (2 triangles)"):
     val m = quadMesh()
-    val bg = buildFaceVertices(m, writePos)
+    val bg = buildFaceVertices[Vec3, Vec3](m, 3, writePos)
     val indices = bg.indices
     assert(indices != null)
     val ui = indices.asInstanceOf[scala.scalajs.js.typedarray.Uint16Array]
@@ -107,7 +104,7 @@ class BuffersTest extends FunSuite:
     val m = new Mesh[Vec3]()
     m.addFace(Triangle(Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0)))
     m.addFace(Quad(Vec3(0, 1, 1), Vec3(0, 0, 1), Vec3(1, 0, 1), Vec3(1, 1, 1)))
-    val bg = buildFaceVertices(m, writePos)
+    val bg = buildFaceVertices[Vec3, Vec3](m, 3, writePos)
     assertEquals(bg.vertices.length, 7) // 3 + 4
     val indices = bg.indices
     assert(indices != null)
@@ -120,14 +117,14 @@ class BuffersTest extends FunSuite:
 
   test("FaceVerticesWithFaceNormal: vertex count"):
     val m = squareMesh()
-    val bg = buildFaceVerticesWithFaceNormal(m, writePosNorm)
+    val bg = buildFaceVerticesWithFaceNormal[Vec3, (Vec3, Vec3)](m, 6, writePosNorm)
     assertEquals(bg.vertices.length, 6)
 
   test("FaceVerticesWithFaceNormal: normals point +Z"):
     val m = squareMesh()
-    val bg = buildFaceVerticesWithFaceNormal(m, writePosNorm)
-    // Normal z component is at slot index 5
-    assertEqualsDouble(bg.vertices(0).getAt(5): Double, 1.0, 1e-5)
+    val bg = buildFaceVerticesWithFaceNormal[Vec3, (Vec3, Vec3)](m, 6, writePosNorm)
+    // Normal z component is at word 5
+    assertEqualsDouble(bg.vertices.data(5), 1.0, 1e-5)
 
   // ---------------------------------------------------------------------------
   // CompactVertices
@@ -135,17 +132,17 @@ class BuffersTest extends FunSuite:
 
   test("CompactVertices: deduplicates shared positions"):
     val m = squareMesh()
-    val bg = buildCompactVertices(m, writePos)
+    val bg = buildCompactVertices[Vec3, Vec3](m, 3, writePos)
     assertEquals(bg.vertices.length, 4) // 4 unique corners
 
   test("CompactVertices: always has index buffer"):
     val m = squareMesh()
-    val bg = buildCompactVertices(m, writePos)
+    val bg = buildCompactVertices[Vec3, Vec3](m, 3, writePos)
     assert(bg.indices != null)
 
   test("CompactVertices: 2 triangles → 6 indices"):
     val m = squareMesh()
-    val bg = buildCompactVertices(m, writePos)
+    val bg = buildCompactVertices[Vec3, Vec3](m, 3, writePos)
     val indices = bg.indices
     assert(indices != null)
     val ui = indices.asInstanceOf[scala.scalajs.js.typedarray.Uint16Array]
@@ -153,7 +150,7 @@ class BuffersTest extends FunSuite:
 
   test("CompactVertices: quad → 4 vertices, 6 indices"):
     val m = quadMesh()
-    val bg = buildCompactVertices(m, writePos)
+    val bg = buildCompactVertices[Vec3, Vec3](m, 3, writePos)
     assertEquals(bg.vertices.length, 4)
     val indices = bg.indices
     assert(indices != null)
@@ -173,3 +170,36 @@ class BuffersTest extends FunSuite:
     val m = squareMesh()
     val bg = toBufferedGeometry(m, MeshBufferType.CompactVertices)
     assertEquals(bg.vertices.length, 4)
+
+  // ---------------------------------------------------------------------------
+  // Named-tuple vertices: fields written at their compile-time offsets
+  // ---------------------------------------------------------------------------
+
+  type PosUv = (position: Vec3, uv: Vec2)
+
+  def uvMesh(): Mesh[PosUv] =
+    val m = new Mesh[PosUv]()
+    m.addFace(
+      Triangle(
+        (position = Vec3(0, 0, 0), uv = Vec2(0, 0)),
+        (position = Vec3(1, 0, 0), uv = Vec2(1, 0)),
+        (position = Vec3(1, 1, 0), uv = Vec2(1, 1)),
+      ),
+    )
+    m
+
+  test("named-tuple vertices are written field after field, five words each"):
+    val bg = toBufferedGeometry(uvMesh(), MeshBufferType.FaceVertices)
+    assertEquals(bg.vertices.length, 3)
+    assertEquals(bg.vertices.stride, 5)
+    val v2 = bg.vertices(2)
+    assertEquals((v2(0).x, v2(0).y, v2(0).z), (1.0, 1.0, 0.0))
+    assertEquals((v2(1).x, v2(1).y), (1.0, 1.0))
+
+  test("WithNormal appends the face normal after the vertex's own fields"):
+    val bg =
+      toBufferedGeometry(uvMesh(), MeshBufferType.FaceVerticesWithFaceNormal)
+    val _: BufferedGeometry[WithNormal[PosUv]] = bg
+    assertEquals(bg.vertices.stride, 8)
+    val n = bg.vertices(1)(2)
+    assertEquals((n.x, n.y, n.z), (0.0, 0.0, 1.0))

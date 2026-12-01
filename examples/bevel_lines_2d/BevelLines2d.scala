@@ -30,7 +30,7 @@ def randWidth(): Double = rand() * 560.0 + 40.0
 def generateGeometry(
     width: Double,
     height: Double,
-): Arr[BufferedGeometry[LineAttribsBuffer]] =
+): Arr[BufferedGeometry[LineAttribs]] =
   // random points spread over 1.5x the canvas, so the stroke runs off-screen
   val line = Line(40.0)
   for _ <- 0 until PointCount do
