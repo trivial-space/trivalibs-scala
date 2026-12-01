@@ -12,3 +12,4 @@ examples/**/main.min.js
 docs/api/html/
 dist/
 bench/*.out.js
+bench/compile/out/

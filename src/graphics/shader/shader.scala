@@ -3,9 +3,9 @@ package trivalibs.graphics.shader
 import trivalibs.graphics.painter.GPUBindGroupLayout
 import trivalibs.graphics.painter.GPUDevice
 import trivalibs.graphics.painter.GPUPipelineLayout
+import trivalibs.graphics.painter.GPUShaderStage
 import trivalibs.utils.js.Arr
 
-import scala.compiletime.erasedValue
 import scala.scalajs.js
 
 /** Complete shader definition with all type parameters
@@ -30,84 +30,41 @@ case class ShaderDef[
 
   /** Derive WebGPU vertex buffer layout descriptor from the Attribs type */
   inline def vertexBufferLayout: js.Dynamic =
-    layouts.vertexBufferLayout[Attribs]
+    schemaGen.vertexBufferLayout(SchemaFields.attribs[Attribs])
 
   /** Create bind group layouts from the Uniforms type */
   inline def createBindGroupLayouts(
       device: GPUDevice,
   ): Arr[GPUBindGroupLayout] =
-    layouts.createBindGroupLayouts[Uniforms](device)
+    schemaGen.bindGroupLayouts(device, SchemaFields.uniformGroups[Uniforms](bothStages))
 
   /** Create both bind group layouts and pipeline layout from the Uniforms type
     */
   inline def createPipelineLayout(
       device: GPUDevice,
   ): (Arr[GPUBindGroupLayout], GPUPipelineLayout) =
-    layouts.createPipelineLayoutFromUniforms[Uniforms](device)
+    val bgls = createBindGroupLayouts(device)
+    (bgls, layouts.createPipelineLayout(device, bgls))
 
-  /** Generate complete WGSL shader code */
+  /** Generate complete WGSL shader code. One walk per schema; the text is
+    * built by [[schemaGen.shader]].
+    */
   inline def generateWGSL: String =
-    val vertexInputStruct =
-      derive.generateCombinedStruct[Attribs, VertBuiltinIn]("VertexInput")
-    val vertexOutputStruct =
-      derive.generateCombinedStruct[Varyings, VertBuiltinOut]("VertexOutput")
-    val fragmentOutputStruct =
-      derive.generateCombinedStruct[FragmentOut, EmptyTuple]("FragmentOutput")
-    val uniformDecls = derive.generateUniforms[Uniforms]
-    // Fragment-only builtin inputs (e.g. front_facing) — can't ride in the
-    // shared VertexOutput, so they're extra @builtin params on fs_main.
-    val fragBuiltinParams = derive.fragBuiltinParams[FragBuiltinIn]
-
-    buildWGSL(
-      vertexInputStruct,
-      vertexOutputStruct,
-      fragmentOutputStruct,
-      uniformDecls,
+    schemaGen.shader(
+      SchemaFields.locations[Attribs],
+      SchemaFields.builtins[VertBuiltinIn],
+      SchemaFields.locations[Varyings],
+      SchemaFields.builtins[VertBuiltinOut],
+      SchemaFields.builtins[FragBuiltinIn],
+      SchemaFields.locations[FragmentOut],
+      SchemaFields.uniformGroups[Uniforms](bothStages),
+      helperFns,
       vertexBody,
       fragmentBody,
-      fragBuiltinParams,
     )
 
-  private def buildWGSL(
-      vertexInputStruct: String,
-      vertexOutputStruct: String,
-      fragmentOutputStruct: String,
-      uniformDecls: String,
-      vertexBody: String,
-      fragmentBody: String,
-      fragBuiltinParams: String,
-  ): String =
-    val all = Arr(
-      vertexInputStruct,
-      vertexOutputStruct,
-      fragmentOutputStruct,
-      uniformDecls,
-      helperFns,
-      buildVertexMain(vertexBody),
-      buildFragmentMain(fragmentBody, fragBuiltinParams),
-    )
-    val parts = Arr[String]()
-    var i = 0
-    while i < all.length do
-      if all(i).length > 0 then parts.push(all(i))
-      i += 1
-    parts.join("\n\n")
-
-  private def buildVertexMain(body: String): String =
-    s"""@vertex
-fn vs_main(in: VertexInput) -> VertexOutput {
-  var out: VertexOutput;
-$body
-  return out;
-}"""
-
-  private def buildFragmentMain(body: String, builtinParams: String): String =
-    s"""@fragment
-fn fs_main(in: VertexOutput$builtinParams) -> FragmentOutput {
-  var out: FragmentOutput;
-$body
-  return out;
-}"""
+  private inline def bothStages: Int =
+    GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT
 
 /** Factory object with convenient constructors */
 object Shader:

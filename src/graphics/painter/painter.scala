@@ -431,153 +431,101 @@ class Painter private[painter] (
   ): Shade[U, EmptyTuple] =
     shadeFromWgsl[A, V, U, EmptyTuple](vertWgsl, fragWgsl, "")
 
-  private inline def buildIndices[T]: Dict[Int] =
-    val names = derive.fieldNames[T]
-    val dict = Dict[Int]()
-    var i = 0
-    while i < names.length do
-      dict.asInstanceOf[js.Dynamic].updateDynamic(names(i))(i)
-      i += 1
-    dict
-
   private inline def shadeFromWgsl[A, V, U, P](
       vertWgsl: String,
       fragWgsl: String,
       helperFns: String,
   ): Shade[U, P] =
-    val id = nextShadeId
-    nextShadeId += 1
-    val uniformIndices = buildIndices[U]
-    val panelIndices = buildIndices[P]
-
-    val panelDecls = derive.generatePanelDeclarations[P]
-
-    inline erasedValue[U] match
-      case _: EmptyTuple =>
-        val sd =
-          Shader.full[A, V, EmptyTuple, VertIn, VertOut, FragIn, FragOut](
-            vertWgsl,
-            fragWgsl,
-            helperFns,
-          )
-        val baseWgsl = sd.generateWGSL
-        val wgsl =
-          if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
-        log(wgsl)
-        val module = device.createShaderModule(Obj.literal(code = wgsl))
-        val vbl = sd.vertexBufferLayout
-        val panelBgl = layouts.createPanelBindGroupLayout[P](device)
-        val pl = layouts.createPipelineLayout(device, uniformlessLayouts(panelBgl))
-        Shade[U, P](
-          id,
-          module,
-          vbl,
-          null,
-          panelBgl,
-          pl,
-          false,
-          uniformIndices,
-          panelIndices,
-        )
-      case _ =>
-        type Wrapped = (values: U)
-        val sd = Shader.full[A, V, Wrapped, VertIn, VertOut, FragIn, FragOut](
-          vertWgsl,
-          fragWgsl,
-          helperFns,
-        )
-        val baseWgsl = sd.generateWGSL
-        val wgsl =
-          if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
-        log(wgsl)
-        val module = device.createShaderModule(Obj.literal(code = wgsl))
-        val vbl = sd.vertexBufferLayout
-        val (bgls, _) = sd.createPipelineLayout(device)
-        val panelBgl = layouts.createPanelBindGroupLayout[P](device)
-        val allBgls =
-          if panelBgl != null then bgls ++ Arr[GPUBindGroupLayout](panelBgl)
-          else bgls
-        val pl = layouts.createPipelineLayout(device, allBgls)
-        Shade[U, P](
-          id,
-          module,
-          vbl,
-          bgls(0),
-          panelBgl,
-          pl,
-          false,
-          uniformIndices,
-          panelIndices,
-        )
+    makeShade[U, P](
+      SchemaFields.attribs[A],
+      SchemaFields.vertIn,
+      SchemaFields.locations[V],
+      SchemaFields.fragOut,
+      SchemaFields.uniforms[U](GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT),
+      SchemaFields.panels[P],
+      vertWgsl,
+      fragWgsl,
+      helperFns,
+      false,
+    )
 
   private inline def shadeFromWgslFO[A, V, U, P, FO](
       vertWgsl: String,
       fragWgsl: String,
       helperFns: String,
   ): Shade[U, P] =
+    makeShade[U, P](
+      SchemaFields.attribs[A],
+      SchemaFields.vertIn,
+      SchemaFields.locations[V],
+      SchemaFields.locations[FO],
+      SchemaFields.uniforms[U](GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT),
+      SchemaFields.panels[P],
+      vertWgsl,
+      fragWgsl,
+      helperFns,
+      false,
+    )
+
+  /** Everything a shade derives from its schemas, from their [[SchemaFields]]: the
+    * WGSL module, the vertex buffer layout, the bind-group and pipeline
+    * layouts, the name → slot tables. Not inline: a `shade` call site expands
+    * only the schema walks and this call.
+    */
+  private def makeShade[U, P](
+      attribs: SchemaFields,
+      vertBuiltinIn: SchemaBuiltins,
+      varyings: SchemaFields,
+      fragOut: SchemaFields,
+      uniforms: SchemaFields,
+      panels: SchemaFields,
+      vertWgsl: String,
+      fragWgsl: String,
+      helperFns: String,
+      isLayer: Boolean,
+  ): Shade[U, P] =
     val id = nextShadeId
     nextShadeId += 1
-    val uniformIndices = buildIndices[U]
-    val panelIndices = buildIndices[P]
+    val groups = if uniforms.isEmpty then Arr[SchemaFields]() else Arr(uniforms)
+    val baseWgsl = schemaGen.shader(
+      attribs,
+      vertBuiltinIn,
+      varyings,
+      SchemaFields.vertOut,
+      SchemaFields.fragIn,
+      fragOut,
+      groups,
+      helperFns,
+      vertWgsl,
+      fragWgsl,
+    )
+    val panelDecls = schemaGen.panelDecls(panels)
+    val wgsl =
+      if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
+    log(wgsl)
+    val module = device.createShaderModule(Obj.literal(code = wgsl))
+    val vbl: Opt[js.Dynamic] =
+      if isLayer then null else schemaGen.vertexBufferLayout(attribs)
+    val panelBgl = schemaGen.panelBindGroupLayout(device, panels)
+    val valueBgl: Opt[GPUBindGroupLayout] =
+      if uniforms.isEmpty then null
+      else schemaGen.bindGroupLayouts(device, groups)(0)
+    val bgls =
+      if valueBgl == null then uniformlessLayouts(panelBgl)
+      else if panelBgl != null then Arr[GPUBindGroupLayout](valueBgl, panelBgl)
+      else Arr[GPUBindGroupLayout](valueBgl)
+    Shade[U, P](
+      id,
+      module,
+      vbl,
+      valueBgl,
+      panelBgl,
+      layouts.createPipelineLayout(device, bgls),
+      false,
+      schemaGen.indices(uniforms),
+      schemaGen.indices(panels),
+    )
 
-    val panelDecls = derive.generatePanelDeclarations[P]
-
-    inline erasedValue[U] match
-      case _: EmptyTuple =>
-        val sd = Shader.full[A, V, EmptyTuple, VertIn, VertOut, FragIn, FO](
-          vertWgsl,
-          fragWgsl,
-          helperFns,
-        )
-        val baseWgsl = sd.generateWGSL
-        val wgsl =
-          if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
-        log(wgsl)
-        val module = device.createShaderModule(Obj.literal(code = wgsl))
-        val vbl = sd.vertexBufferLayout
-        val panelBgl = layouts.createPanelBindGroupLayout[P](device)
-        val pl = layouts.createPipelineLayout(device, uniformlessLayouts(panelBgl))
-        Shade[U, P](
-          id,
-          module,
-          vbl,
-          null,
-          panelBgl,
-          pl,
-          false,
-          uniformIndices,
-          panelIndices,
-        )
-      case _ =>
-        type Wrapped = (values: U)
-        val sd = Shader.full[A, V, Wrapped, VertIn, VertOut, FragIn, FO](
-          vertWgsl,
-          fragWgsl,
-          helperFns,
-        )
-        val baseWgsl = sd.generateWGSL
-        val wgsl =
-          if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
-        log(wgsl)
-        val module = device.createShaderModule(Obj.literal(code = wgsl))
-        val vbl = sd.vertexBufferLayout
-        val (bgls, _) = sd.createPipelineLayout(device)
-        val panelBgl = layouts.createPanelBindGroupLayout[P](device)
-        val allBgls =
-          if panelBgl != null then bgls ++ Arr[GPUBindGroupLayout](panelBgl)
-          else bgls
-        val pl = layouts.createPipelineLayout(device, allBgls)
-        Shade[U, P](
-          id,
-          module,
-          vbl,
-          bgls(0),
-          panelBgl,
-          pl,
-          false,
-          uniformIndices,
-          panelIndices,
-        )
 
   // =========================================================================
   // LayerShade factory — fullscreen triangle with user fragment shader
@@ -644,151 +592,36 @@ class Painter private[painter] (
       fragWgsl: String,
       helperFns: String,
   ): Shade[U, P] =
-    val id = nextShadeId
-    nextShadeId += 1
-    val uniformIndices = buildIndices[U]
-    val panelIndices = buildIndices[P]
-    type VBI = (vertex_index: BuiltinVertexIndex)
-    val panelDecls = derive.generatePanelDeclarations[P]
-    inline erasedValue[U] match
-      case _: EmptyTuple =>
-        val sd = Shader.full[
-          EmptyTuple,
-          (uv: Vec2),
-          EmptyTuple,
-          VBI,
-          VertOut,
-          FragIn,
-          FragOut,
-        ](LAYER_VERT_BODY, fragWgsl, helperFns)
-        val baseWgsl = sd.generateWGSL
-        val wgsl =
-          if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
-        log(wgsl)
-        val module = device.createShaderModule(Obj.literal(code = wgsl))
-        val panelBgl = layouts.createPanelBindGroupLayout[P](device)
-        val pl = layouts.createPipelineLayout(device, uniformlessLayouts(panelBgl))
-        Shade[U, P](
-          id,
-          module,
-          null,
-          null,
-          panelBgl,
-          pl,
-          false,
-          uniformIndices,
-          panelIndices,
-        )
-      case _ =>
-        import scala.NamedTuple.AnyNamedTuple
-        type FragU = NamedTuple.Map[U & AnyNamedTuple, derive.WrapFragment]
-        type Wrapped = (values: FragU)
-        val sd = Shader.full[
-          EmptyTuple,
-          (uv: Vec2),
-          Wrapped,
-          VBI,
-          VertOut,
-          FragIn,
-          FragOut,
-        ](LAYER_VERT_BODY, fragWgsl, helperFns)
-        val baseWgsl = sd.generateWGSL
-        val wgsl =
-          if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
-        log(wgsl)
-        val module = device.createShaderModule(Obj.literal(code = wgsl))
-        val (bgls, _) = sd.createPipelineLayout(device)
-        val panelBgl = layouts.createPanelBindGroupLayout[P](device)
-        val allBgls =
-          if panelBgl != null then bgls ++ Arr[GPUBindGroupLayout](panelBgl)
-          else bgls
-        val pl = layouts.createPipelineLayout(device, allBgls)
-        Shade[U, P](
-          id,
-          module,
-          null,
-          bgls(0),
-          panelBgl,
-          pl,
-          false,
-          uniformIndices,
-          panelIndices,
-        )
+    makeShade[U, P](
+      SchemaFields.empty,
+      SchemaFields.layerVertIn,
+      SchemaFields.layerVaryings,
+      SchemaFields.fragOut,
+      SchemaFields.uniforms[U](GPUShaderStage.FRAGMENT),
+      SchemaFields.panels[P],
+      LAYER_VERT_BODY,
+      fragWgsl,
+      helperFns,
+      true,
+    )
 
   private inline def layerShadeFromWgslFO[U, P, FO](
       fragWgsl: String,
       helperFns: String,
   ): Shade[U, P] =
-    val id = nextShadeId
-    nextShadeId += 1
-    val uniformIndices = buildIndices[U]
-    val panelIndices = buildIndices[P]
-    type VBI = (vertex_index: BuiltinVertexIndex)
-    val panelDecls = derive.generatePanelDeclarations[P]
-    inline erasedValue[U] match
-      case _: EmptyTuple =>
-        val sd = Shader.full[
-          EmptyTuple,
-          (uv: Vec2),
-          EmptyTuple,
-          VBI,
-          VertOut,
-          FragIn,
-          FO,
-        ](LAYER_VERT_BODY, fragWgsl, helperFns)
-        val baseWgsl = sd.generateWGSL
-        val wgsl =
-          if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
-        log(wgsl)
-        val module = device.createShaderModule(Obj.literal(code = wgsl))
-        val panelBgl = layouts.createPanelBindGroupLayout[P](device)
-        val pl = layouts.createPipelineLayout(device, uniformlessLayouts(panelBgl))
-        Shade[U, P](
-          id,
-          module,
-          null,
-          null,
-          panelBgl,
-          pl,
-          false,
-          uniformIndices,
-          panelIndices,
-        )
-      case _ =>
-        import scala.NamedTuple.AnyNamedTuple
-        type FragU = NamedTuple.Map[U & AnyNamedTuple, derive.WrapFragment]
-        type Wrapped = (values: FragU)
-        val sd = Shader.full[
-          EmptyTuple,
-          (uv: Vec2),
-          Wrapped,
-          VBI,
-          VertOut,
-          FragIn,
-          FO,
-        ](LAYER_VERT_BODY, fragWgsl, helperFns)
-        val baseWgsl = sd.generateWGSL
-        val wgsl =
-          if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
-        log(wgsl)
-        val module = device.createShaderModule(Obj.literal(code = wgsl))
-        val (bgls, _) = sd.createPipelineLayout(device)
-        val panelBgl = layouts.createPanelBindGroupLayout[P](device)
-        val allBgls =
-          if panelBgl != null then bgls ++ Arr[GPUBindGroupLayout](panelBgl)
-          else bgls
-        val pl = layouts.createPipelineLayout(device, allBgls)
-        Shade[U, P](
-          id,
-          module,
-          null,
-          bgls(0),
-          panelBgl,
-          pl,
-          false,
-          uniformIndices,
-          panelIndices,
-        )
+    makeShade[U, P](
+      SchemaFields.empty,
+      SchemaFields.layerVertIn,
+      SchemaFields.layerVaryings,
+      SchemaFields.locations[FO],
+      SchemaFields.uniforms[U](GPUShaderStage.FRAGMENT),
+      SchemaFields.panels[P],
+      LAYER_VERT_BODY,
+      fragWgsl,
+      helperFns,
+      true,
+    )
+
 
   // =========================================================================
   // Form factory

@@ -21,6 +21,7 @@ bun run examples:dist    # Assemble the deployable examples site → dist/
 bun run deploy           # examples:dist + wrangler deploy → trivalibs-examples.trivialspace.net
 bun run check:link [dir] # Link check of a per-class link (default examples/out): stdlib leaks, dispatching ops, …
 bun run bench:math       # CPU math / buffer benchmark (bun and node)
+bun run bench:compile    # scalac ms per shade / layerShade / bind (--trace for phase times)
 bun run publish:local    # Publish a Scala artifact to ~/.ivy2/local
 ```
 
@@ -137,10 +138,12 @@ with minimal low-level overhead.
 - `src/graphics/shader/` — `ShaderDef` with 7 type parameters. Named tuple type
   params → compile-time WGSL structs + WebGPU layouts. Key files: `types.scala`
   (`WGSLType` and `F32Type`, the one place that knows each value type's f32
-  sizes, padding and writers), `derive.scala` (WGSL generation), `layouts.scala`
-  (vertex/bind group layouts), `builtins.scala`. `shader/lib/` holds reusable
-  WGSL function libraries (`noise/` simplex / extended (psrdnoise) / worley,
-  `color`, `coords`, `random/hash`, `blur`, `line`).
+  sizes, padding and writers), `fields.scala` (`SchemaFields`: one compile-time
+  walk per schema, from which `schemaGen` builds WGSL, layouts and slot tables
+  at shade creation), `derive.scala` (compile-time checks of `bind`),
+  `layouts.scala`, `builtins.scala`. `shader/lib/` holds reusable WGSL function
+  libraries (`noise/` simplex / extended (psrdnoise) / worley, `color`,
+  `coords`, `random/hash`, `blur`, `line`).
 - `src/graphics/buffers/` — every GPU buffer the painter writes is f32 data in
   an `F32Array` (`Float32Array` with `Double` elements): `BufferBinding[T]`
   (CPU↔GPU uniform sync, `UniformArray`), `VertexArray[A]` from
@@ -204,6 +207,14 @@ time by summoning the witness with the expected literal instead
 `summonInline[F32Type[Mat4]]` where the type is known, links to plain stores
 (`binding.set(mat)` is sixteen array stores). Prefer that to Scala `inline` when
 the body is runtime code: it costs nothing in the caller's compile.
+
+**Schema walks: one per schema, the rest at runtime**: an `inline` API over a
+named-tuple schema (`shade`, `bind`) walks each schema once — collecting names
+and givens into a `SchemaFields`, or finding one field — and leaves everything
+else to plain library functions. Each walk step is re-typed at every call site,
+so a second walk over the same schema, or an `Arr(x) ++ rest` per step, is user
+compile time paid on every edit. Fixed schemas are walked once, as library
+`val`s.
 
 ### Design Documents
 
@@ -286,6 +297,14 @@ Optimisation aggressiveness depends on _where_ the code lives:
 - **Example code (`examples/`)**: Scala convenience shorthands are allowed.
   `for`-comprehensions, string interpolation etc. are fine here — readability
   wins, and the cost is local to one example bundle.
+
+### Runtime performance before compile time
+
+Build time matters — scalac plus the linker, the whole edit-to-reload cycle —
+but a sketch runs in the viewer's browser sixty times a second. When a design
+trades one against the other, runtime performance of the linked JS wins, even at
+the cost of slower builds or less dev-time convenience. Move work out of scalac
+or the linker, or into setup-time code, only where the emitted JS stays as fast.
 
 ### CPU vs GPU cost model
 

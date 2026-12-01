@@ -6,6 +6,10 @@ import trivalibs.graphics.painter.GPUSampler
 import trivalibs.graphics.shader.derive
 import trivalibs.utils.js.*
 
+import scala.NamedTuple.AnyNamedTuple
+import scala.compiletime.constValue
+import scala.compiletime.erasedValue
+import scala.compiletime.error
 import scala.compiletime.summonFrom
 import scala.scalajs.js
 
@@ -266,47 +270,92 @@ trait Bindable[U, P]:
     processEntry(e8)
     this
 
+  /** One walk over the uniform schema, then the panel schema: the field named
+    * `N` is found, the value checked against its type, and the slot written at
+    * the field's index — a constant in the linked code, no name lookup.
+    */
   protected inline def processEntry[N <: String & Singleton, V](
       pair: BindPair[N, V],
   ): Unit =
-    inline if derive.containsName[N, U] then
-      inline pair.value match
-        case sampler: GPUSampler =>
-          derive.checkSamplerFieldType[N, U]
-          setValueSlot(shade.uniformIndices.at(pair.name), sampler)
-        case bb: BufferBinding[?] =>
-          derive.checkUniformFieldType[N, V, U]
-          setValueSlot(shade.uniformIndices.at(pair.name), bb)
-        case rawValue =>
-          derive.checkUniformFieldType[N, V, U]
-          val idx = shade.uniformIndices.at(pair.name)
-          // The schema supplies what the value cannot carry itself — a plain
-          // `Arr` bound to a UniformArray field gets its capacity from the
-          // field's type. Everything else binds as its own type, as before.
-          val existing =
-            if idx < bindings.length then
-              bindings(idx).asInstanceOf[BufferBinding[?] | Null]
-            else null
-          val bb = derive.bindUniformFieldValue[N, V, U](
+    inline erasedValue[U] match
+      case _: AnyNamedTuple =>
+        bindUniformAt[
+          N,
+          V,
+          NamedTuple.Names[U & AnyNamedTuple],
+          NamedTuple.DropNames[U & AnyNamedTuple],
+        ](pair, 0)
+      case _ => bindPanel(pair)
+
+  private inline def bindUniformAt[
+      N <: String & Singleton,
+      V,
+      Names <: Tuple,
+      Types <: Tuple,
+  ](pair: BindPair[N, V], inline idx: Int): Unit =
+    inline (erasedValue[Names], erasedValue[Types]) match
+      case (_: EmptyTuple, _) => bindPanel(pair)
+      case (_: (name *: namesRest), _: (field *: typesRest)) =>
+        inline constValue[name] match
+          case _: N => bindUniformField[field, V](pair.value, idx)
+          case _    =>
+            bindUniformAt[N, V, namesRest, typesRest](pair, idx + 1)
+
+  private inline def bindUniformField[Field, V](
+      value: V,
+      inline idx: Int,
+  ): Unit =
+    inline value match
+      case sampler: GPUSampler =>
+        derive.checkSamplerField[Field]
+        setValueSlot(idx, sampler)
+      case bb: BufferBinding[?] =>
+        derive.checkFieldValue[derive.UnwrapUniform[Field], V]
+        setValueSlot(idx, bb)
+      case rawValue =>
+        derive.checkFieldValue[derive.UnwrapUniform[Field], V]
+        // The schema supplies what the value cannot carry itself — a plain
+        // `Arr` bound to a UniformArray field gets its capacity from the
+        // field's type. Everything else binds as its own type.
+        val existing =
+          if idx < bindings.length then
+            bindings(idx).asInstanceOf[BufferBinding[?] | Null]
+          else null
+        setValueSlot(
+          idx,
+          derive.bindAsField[derive.UnwrapUniform[Field], V](
             device,
             existing,
             rawValue,
-          )
-          setValueSlot(idx, bb)
-    else inline if derive.containsName[N, P] then
-      inline pair.value match
-        case pb: PanelBinding =>
-          setPanelSlot(shade.panelIndices.at(pair.name), pb)
-        case p: Panel =>
-          setPanelSlot(shade.panelIndices.at(pair.name), PanelBinding(p))
-        case _ =>
-          scala.compiletime.error(
-            "Panel binding value must be a Panel or PanelBinding instance",
-          )
-    else
-      scala.compiletime.error(
-        "Name not found in Uniforms or Panel bindings",
-      )
+          ),
+        )
+
+  private inline def bindPanel[N <: String & Singleton, V](
+      pair: BindPair[N, V],
+  ): Unit =
+    inline erasedValue[P] match
+      case _: AnyNamedTuple =>
+        bindPanelAt[N, V, NamedTuple.Names[P & AnyNamedTuple]](pair, 0)
+      case _ => error("Name not found in Uniforms or Panel bindings")
+
+  private inline def bindPanelAt[N <: String & Singleton, V, Names <: Tuple](
+      pair: BindPair[N, V],
+      inline idx: Int,
+  ): Unit =
+    inline erasedValue[Names] match
+      case _: EmptyTuple =>
+        error("Name not found in Uniforms or Panel bindings")
+      case _: (name *: namesRest) =>
+        inline constValue[name] match
+          case _: N =>
+            inline pair.value match
+              case pb: PanelBinding => setPanelSlot(idx, pb)
+              case p: Panel         => setPanelSlot(idx, PanelBinding(p))
+              case _                =>
+                error(
+                  "Panel binding value must be a Panel or PanelBinding instance",
+                )
+          case _ => bindPanelAt[N, V, namesRest](pair, idx + 1)
 
 /** A drawable: a [[Form]] (geometry) rendered with a [[Shade]], plus its bound
   * uniforms/panels and optional per-instance draws. Create via

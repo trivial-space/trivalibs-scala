@@ -1,12 +1,12 @@
 # Runtime performance — inline math, F32 buffers, lean linked output
 
-**Status: phases 0–2 done (2026-11-30), phases 3–6 done (2026-12-01); phases 7–9
-open.** Takes over the roadmap from the ClojureScript research repo
-(`documents/research/scala-math-buffer-analysis.md` there, with its benchmark
-code under `experiments/scala-math/`) and extends it with a second pass over the
-linked JS of a large program. The research measured against trivalibs at
-`76ba5f1`; the numbers below are copied from it so this document stands on its
-own.
+**Status: phases 0–2 done (2026-11-30), phases 3–6 and 9 done (2026-12-01);
+phases 7 and 8 open.** Takes over the roadmap from the ClojureScript research
+repo (`documents/research/scala-math-buffer-analysis.md` there, with its
+benchmark code under `experiments/scala-math/`) and extends it with a second
+pass over the linked JS of a large program. The research measured against
+trivalibs at `76ba5f1`; the numbers below are copied from it so this document
+stands on its own.
 
 Goal: the idiomatic forms of the CPU math and buffer API compile to the code one
 would write by hand, in every program, whatever else that program links. Today
@@ -823,6 +823,95 @@ code and should not make it slower.
   phase 3 should produce the per-field data in the shape candidate 1 needs.
 - Exit: ms per `shade` and per `bind` against the baseline; the emitted setup
   code no larger than today.
+
+#### Findings (phase 9, done 2026-12-01)
+
+Priority set during this phase: when runtime performance of the linked JS and
+build time (scalac and linker) trade against each other, runtime wins
+(`CLAUDE.md`, "Runtime performance before compile time"). Nothing here changes
+frame-time code except `bind`, which got faster.
+
+Measuring: `bun bench/compile.ts [--trace] -- <scala-cli args>`. The library
+plus `bench/compile/Schemas.scala` go into a content-named jar; each input
+(`Base`, `ShadesWgsl` — 10 shades from WGSL strings, the derivation alone —
+`Shades` — 10 DSL shades — `LayerShades` — 6 — `Binds` — 20 calls, 50 pairs) is
+recompiled against it on one warm bloop. Wall-clock medians proved too noisy
+between sessions (the `Base` file moved from 574 to 1028 ms between two runs);
+the reliable measure is scalac's own phase totals from `-Yprofile-trace`, the
+old and new jar alternated in one session.
+
+Where the time went (baseline traces): `inlining` was 68–71 % of a shade file.
+Inside it, every derived property walked its schema again (`fieldNamesImpl` 172
+steps for 10 shades), each step built `Arr(x) ++ rest` (538 `Arr.apply`
+expansions, the single largest item), the four fixed builtin schemas were
+re-walked by every shade (`fieldBuiltinsImpl`, 150 ms), and the whole shade
+construction — WGSL generation, layouts, device calls — was inlined into every
+call site in four near-identical copies. A `bind` pair walked the uniform schema
+three times (`containsName`, the type check, the value adaptation).
+
+What changed (candidate 1 of the list above):
+
+- `shader/fields.scala`: `SchemaFields` (names, the `WGSLType` / `F32Type` given
+  of each field with its visibility wrapper removed, stage visibility) and
+  `SchemaBuiltins`, each from **one** inline walk per schema that pushes into
+  arrays. Walks: `attribs` (requires `F32Type`), `locations`, `uniforms`
+  (wrapper → visibility, bare fields get a caller-given default: both stages for
+  shapes, fragment for layers), `uniformGroups`, `panels`, `builtins`. The fixed
+  schemas (`VertIn`, `VertOut`, `FragIn`, `FragOut`, the layer shade's vertex
+  input and varyings) are walked once, as library `val`s.
+- `schemaGen`: plain functions from the descriptors to the WGSL module text,
+  vertex buffer layout, bind-group layouts, panel layout and name → slot tables.
+  `Painter.makeShade` is the single, non-inline shade builder; the `shade` /
+  `layerShade` overloads expand only the walks and that call. `ShaderDef`
+  (`Shader.full`) uses the same descriptors. `derive` keeps only the bind
+  checks; `layouts` only `vertexBufferLayout` and `createPipelineLayout`. A bare
+  `Sampler` uniform on a shape now gets a sampler bind-group entry (it got a
+  buffer entry before).
+- `bind`: one walk per pair over the uniform schema, then the panel schema, that
+  checks the value against the field it finds and writes the slot at the field's
+  index as a compile-time constant. At runtime a bind no longer looks the name
+  up in the shade's dictionary: a per-frame `shape.bind("translation" := v)` is
+  two array stores and the upload, at slot 2.
+- Not done: candidate 2 (givens per schema shape — implicit search results are
+  not shared between call sites, so it would need user-declared givens) and
+  candidate 3 (a macro); the remaining cost does not call for them yet.
+
+Results, scalac total ms per file (phase totals from the trace of the 5th
+alternating run; per call: minus `Base`, divided by the calls):
+
+| Input                     | Before | After | Per call     |
+| ------------------------- | -----: | ----: | ------------ |
+| `ShadesWgsl` (10 shades)  |    713 |   238 | 61 → 14 ms   |
+| `Shades` (10, DSL bodies) |   1181 |   574 | 108 → 48 ms  |
+| `LayerShades` (6)         |    594 |   301 | 82 → 34 ms   |
+| `Binds` (20 calls)        |    395 |   418 | 14.5 → 16 ms |
+
+Shades compile 2–4× faster; the rest of a DSL shade is the typer working through
+the body (the `ToExpr` / `UniformToExpr` match types behind `ctx.in.x`,
+`ctx.bindings.x`). Binds are even; the gain there is at runtime.
+
+Emitted code: the examples' per-class link shrank 2123 → 1939 KB raw (235 → 209
+KB gzip); consumer code −187 KB, library +10 KB for the shared generators. Per
+shipped example it depends on the shade count: `blur` (6 shades) 484 → 410 KB,
+`geometry3d_scene` (1 shade) 425 → 436 KB (+0.3 KB gzip) — with one shade the
+shared generator outweighs the inlined code it replaces. The jar-compiled
+`rooms/columns` link: 1272 → 1119 KB raw, 137 → 125 KB gzip; its sketch code
+alone 667 → 507 KB.
+
+In the consumer's `sketch:watch`, a `Columns.scala` edit now rebuilds in
+1.8–2.2 s, dev link included (2.8–3.45 s before, §2.0).
+
+Checks:
+
+- Equivalence: the examples built from git HEAD and from the change, the
+  headless drivers run on both: identical output (it prints every generated WGSL
+  module) and identical rendered PNGs.
+- `test/graphics/painter/BindChecks.test.scala` (new; nothing tested `bind`'s
+  compile-time checks before): unknown name, wrong value type, wrong binding
+  type, sampler on a non-sampler field, a uniform value on a panel field, a
+  panel on a uniform field, an `Arr` of the wrong element type, one wrong pair
+  among several — each a compile error with its intended message, plus positive
+  controls.
 
 ### Later, not planned
 
