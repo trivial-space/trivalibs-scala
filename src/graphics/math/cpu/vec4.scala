@@ -85,8 +85,10 @@ object Vec4 extends Vec4ImmutableOps[Vec4]:
 
   given Vec4MutableOps[Vec4]()
 
-  given Conversion[Vec4, Vec4Tuple] = _.toTuple
-  given Conversion[Vec4Tuple, Vec4] = _.toVec4
+  // Not exported with the other givens (see `cpu/package.scala`): in lexical
+  // scope they compete with the tuple's own `x`/`y`/… extensions.
+  given vec4ToTuple: Conversion[Vec4, Vec4Tuple] = _.toTuple
+  given tupleToVec4: Conversion[Vec4Tuple, Vec4] = _.toVec4
 
 /** Operators for a mutable representation without values of its own — the f32
   * refs (`Vec4Ref`, `StructRef[Vec4Buffer]`). Each returns a [[Vec4]], which is

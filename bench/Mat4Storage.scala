@@ -1,8 +1,9 @@
 package bench
 
-// Phase 8 of runtime-performance-plan.md: `Mat4` as 16 `Double` fields against
-// the same ops on a Float64Array-backed prototype. The prototype's ops are
-// plain methods on a final class, the most direct form that storage allows.
+// Phase 8 of documents/done/runtime-performance-plan.md: `Mat4` as 16 `Double`
+// fields against the same ops on a Float64Array-backed prototype. The
+// prototype's ops are plain methods on a final class, the most direct form
+// that storage allows.
 
 import trivalibs.graphics.buffers.{*, given}
 import trivalibs.graphics.math.cpu.{*, given}

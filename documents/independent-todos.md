@@ -162,6 +162,37 @@ investigated: whether the depth pass writes into the upgraded texture, whether
 setup is wrong. Check against a browser sketch that samples depth
 (`experiments/grid-ceiling`, `src/utils/mirror`).
 
+### 🔄 Type `Form` by its vertex attribute schema
+
+**Gap:** nothing checks that a shape's form and shade agree on the vertex
+layout. `p.form[A](…)` checks `A` against its geometry and `p.shade[A, V, U]`
+derives the vertex buffer layout (stride, offsets) from its own `A`, but both
+drop `A` from their result types (`Form`, `Shade[U, P]`), so
+`p.shape(form, shade)` takes any pair. On a mismatch the pipeline reads the
+buffer with the shade's stride: a smaller one gives silently garbled vertices, a
+larger one garbage or a WebGPU validation error once the reads run past the
+buffer. No runtime check compares them.
+
+**Shape:** `Form[A]` and `Shade[A, U, P]`, and `shape` requires matching schemas
+— a compile error at the `p.shape(...)` call.
+
+- Compare layouts, not named tuples: a geometry helper's
+  `(position: Vec3, uv: Vec2)` against a shade's `(pos: Vec3, uv: Vec2)` is the
+  same layout. Compare element types without names (`DropNames`), or offer an
+  explicit conversion.
+- Layer shades have no vertex input: `EmptyTuple` in that slot.
+- User code rarely names these types (`Shade[U, P]` in a few `src/` helpers and
+  sketches, `Form` nowhere); most of it is inferred.
+- Compile time: one type comparison per `shape` call, small next to `shade` /
+  `bind`.
+
+No runtime or bundle-size effect; a type-safety feature only. Came up in
+[runtime-performance-plan.md](done/runtime-performance-plan.md) phase 5.
+
+**Priority:** Low — a form and its shade usually sit side by side in a sketch.
+Revisit when forms and shades get mixed across files, e.g. once shared `src/`
+utils take forms from outside.
+
 ### 🔄 Precompute the invariant parts of the pipeline cache key
 
 **Gap:** `Painter.getPipeline` builds its `Dict` lookup key from scratch on
@@ -192,6 +223,83 @@ loop.
 
 **Already done:** the lookup itself is a single `at` + undefined check, not the
 `has` + `at` pair it used to be.
+
+---
+
+## Geometry
+
+### 🔄 Face-list geometry with face normals, without a `Mesh`
+
+**Gap:** `toBufferedGeometry(Mesh(faces), MeshBufferType.FaceVertices)` and
+`…FaceVerticesWithFaceNormal` need nothing a `Mesh` adds: both write one vertex
+per face corner, and a face normal comes from the face's own corners. The `Mesh`
+still does its bookkeeping per vertex (a position-key string, a `Dict` lookup, a
+`PositionFaceRef`), all setup time and garbage. `facesToBufferedGeometry(faces)`
+already covers `FaceVertices` without it; there is no face-normal variant.
+
+**Required changes:**
+
+- `facesToBufferedGeometry` with face normals: a `withFaceNormal` flag or a
+  sibling, writing the schema plus `normal` like
+  `buildFaceVerticesWithFaceNormal` does, the normal computed per face from its
+  corners. Needs `Position` (the plain variant does not).
+- Docs: point to it as the default for face lists; `Mesh` for what needs shared
+  positions (vertex normals, compact vertices, `map` / `flatMap`, sections).
+- Consumer sweep: 3 `FaceVertices` and 10 `FaceVerticesWithFaceNormal` sites in
+  the sketch repo wrap a face list in `Mesh(…)` (rooms, templates, experiments,
+  `src/utils/room/Hanging.scala`).
+
+**Priority:** Low — setup time only. Cheap, and a prerequisite for the
+[`FaceWriter`](#-facewriter--vertices-written-straight-into-geometry) below to
+cover the same cases.
+
+### 🔄 `FaceWriter` — vertices written straight into geometry
+
+**Gap:** a hand-written vertex (`(position = Vec3(…), uv = Vec2(…))`) is a tuple
+of fresh vectors stored in a `Quad`, so it escapes. The Scala.js optimizer tries
+to scalar-replace each level and rolls back each failure: about 24 rollbacks per
+hand-written quad. Past 256 in one method (`MaxRollbacksPerMethod`) the method
+is linked without closure inlining or scalar replacement. The `@noinline`
+polygon builders keep inlined helpers off a caller's budget, but a method's own
+vertex literals still count against it: one method with a dozen hand-written
+quads crosses it. See
+[runtime-performance-plan.md](done/runtime-performance-plan.md), phase 10
+consumer findings.
+
+**Shape:** a writer over a preallocated `VertexArray` plus indices, for the
+one-vertex-per-corner layouts:
+
+```scala
+val g = FaceWriter[RoomVertex](quads = 6)
+g.quad(
+  (position = Vec3(-hw, hh, hd), uv = Vec2(mu, mv)),
+  (position = Vec3(-hw, -hh, hd), uv = Vec2(mu, 1.0 - mv)),
+  (position = Vec3(hw, -hh, hd), uv = Vec2(1.0 - mu, 1.0 - mv)),
+  (position = Vec3(hw, hh, hd), uv = Vec2(1.0 - mu, mv)),
+)
+p.form(geometry = g.result)   // BufferedGeometry[RoomVertex]
+```
+
+- `quad` / `triangle` are `inline` with `inline` vertex parameters: each vertex
+  expands into the compile-time `F32Layout.write` stores, indices appended. The
+  tuple and its vectors never escape, so they should be replaced on the first
+  attempt — no rollback, no allocation. Expected, not verified: check the
+  emitted JS and the patched-linker rollback count.
+- An optional face normal, computed at write time from the corners.
+- Builds on `VertexArray`, `VertexRef :=` and `BufferedGeometry`; vertex schemas
+  stay named tuples.
+- Not covered, `Mesh` stays the tool: shared positions, vertex normals, compact
+  vertices, `map` / `flatMap`, sections.
+- Cost: about 20 stores plus index writes per `quad` call site, roughly the
+  replacement boilerplate the optimizer emits today; and a second way to build
+  geometry, which the docs must place.
+
+Rejected: an `@inline` class per vertex schema (needs a macro, diverges from
+named-tuple schemas); vertices as JS objects (still allocates, removes only the
+tuple level).
+
+**Priority:** Low — no sketch crosses the budget today. Revisit when one does,
+or when geometry is regenerated per frame.
 
 ---
 

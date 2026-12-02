@@ -7,7 +7,7 @@ package bench
 // The file links every math representation on purpose (class, tuple,
 // `StructRef`, `Vec3Ref`), as a large program does: that is the situation in
 // which shared op functions stop being monomorphic
-// (runtime-performance-plan.md §1).
+// (documents/done/runtime-performance-plan.md §1).
 
 import trivalibs.bufferdata.*
 import trivalibs.bufferdata.math.given
@@ -128,7 +128,7 @@ def vec3Tuple(n: Int): Double =
   while i < n do
     p = p * 0.999 + d
     i += 1
-  p._1 + p._2 + p._3
+  p.x + p.y + p.z
 
 @JSExportTopLevel("vec4Set", moduleID = "math_bench")
 def vec4Set(n: Int): Double =

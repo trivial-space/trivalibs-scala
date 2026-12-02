@@ -1,8 +1,11 @@
 # Runtime performance — inline math, F32 buffers, lean linked output
 
 **Status: phases 0–2 done (2026-11-30), phases 3–6, 9 and 10 done (2026-12-01),
-phases 7 and 8 done (2026-12-02; 8 with no change).** Takes over the roadmap
-from the ClojureScript research repo
+phases 7 and 8 done (2026-12-02; 8 with no change). Archived 2026-12-02: typed
+`Form`, a `Mesh`-free face-normal path and `FaceWriter` continue in
+[independent-todos.md](../independent-todos.md); upload batching (phase 4) is
+closed, 4 `writeBuffer` calls per frame in `rooms/columns`; "Later" and §6 stay
+as a record.** Takes over the roadmap from the ClojureScript research repo
 (`documents/research/scala-math-buffer-analysis.md` there, with its benchmark
 code under `experiments/scala-math/`) and extends it with a second pass over the
 linked JS of a large program. The research measured against trivalibs at
@@ -20,12 +23,11 @@ are most of what a consumer waits for when a file recompiles (§2.5, phase 9).
 - [math-ops-specialization-analysis.md](math-ops-specialization-analysis.md) —
   inline traits vs. `@inline` vs. `inline`; its recommendation (2) is phase 2
   here.
-- [done/f32-array-plan.md](done/f32-array-plan.md) — the earlier `FloatArray` /
-  `FN` leaf type design. **Superseded by §3.2**: same motivation (Float32Array
-  instead of DataView), but the layout knowledge moved onto `WGSLType`
-  (`F32Type`) instead of a second set of leaf types. Kept as a historical
-  record.
-- [done/js-compiled-output-performance-analysis.md](done/js-compiled-output-performance-analysis.md)
+- [f32-array-plan.md](f32-array-plan.md) — the earlier `FloatArray` / `FN` leaf
+  type design. **Superseded by §3.2**: same motivation (Float32Array instead of
+  DataView), but the layout knowledge moved onto `WGSLType` (`F32Type`) instead
+  of a second set of leaf types. Kept as a historical record.
+- [js-compiled-output-performance-analysis.md](js-compiled-output-performance-analysis.md)
   — the first pass over emitted JS (A1–A3, B1, B2 done). §2.4 below revisits
   what it left open.
 - The consumer repo's `documents/done/sketch-dev-build-plan.md` — the build
@@ -465,8 +467,10 @@ numbers by up to 2×.
 - Found on the way: `p.y` on a `Vec3Tuple` is ambiguous between the
   `Vec3Base[Vec3Tuple]` extension and `Conversion[Vec3Tuple, Vec3]`, depending
   on compile state: the first bench build accepted it, later clean builds
-  rejected it, also against the pre-phase-2 jar. Not fixed here; the bench reads
-  `_1`…`_3`.
+  rejected it, also against the pre-phase-2 jar. Fixed 2026-12-02: the tuple ⇄
+  class conversions are no longer exported into identifier scope (implicit
+  search still finds them in the companions); `test/math/TupleAccess.test.scala`
+  pins it.
 
 ### Phase 2 — inline the small math ops
 
@@ -691,7 +695,8 @@ findings.
 - Renamed, no aliases kept: `BufferedGeometry[LineAttribsBuffer]` →
   `BufferedGeometry[LineAttribs]`, `StructArray[Vec2Buffer *: EmptyTuple]` →
   `VertexArray[Attribs]`. Four sketches and two examples updated.
-- Not done: typing `Form` by its schema.
+- Not done: typing `Form` by its schema. Moved to
+  [independent-todos.md](../independent-todos.md).
 - Exit: every example builds, and the consumer's sketches compile. The examples
   link has no `BufferView` and no `scala.runtime.Tuples$`; vertex-fill, mesh and
   `line2d` numbers are in phase 6's table.

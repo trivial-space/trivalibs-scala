@@ -63,8 +63,10 @@ object Vec2 extends Vec2ImmutableOps[Vec2]:
 
   given Vec2MutableOps[Vec2]()
 
-  given Conversion[Vec2, Vec2Tuple] = _.toTuple
-  given Conversion[Vec2Tuple, Vec2] = _.toVec2
+  // Not exported with the other givens (see `cpu/package.scala`): in lexical
+  // scope they compete with the tuple's own `x`/`y`/… extensions.
+  given vec2ToTuple: Conversion[Vec2, Vec2Tuple] = _.toTuple
+  given tupleToVec2: Conversion[Vec2Tuple, Vec2] = _.toVec2
 
 /** Operators for a mutable representation without values of its own — the f32
   * refs (`Vec2Ref`, `StructRef[Vec2Buffer]`). Each returns a [[Vec2]], which is
