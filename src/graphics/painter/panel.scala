@@ -85,8 +85,16 @@ class Panel private[painter] (val painter: Painter):
   private[painter] var flipY: Boolean = false
   private[painter] var premultipliedAlpha: Boolean = false
   // Public (not private[painter]) because the inline `bind` expands into
-  // sketch code and references this field directly.
-  var runtimeBindings: Dict[PanelBindingValue] = Dict[PanelBindingValue]()
+  // sketch code and references this field directly. Written only through
+  // `setRuntimeBinding`.
+  val runtimeBindings: Dict[PanelBindingValue] = Dict[PanelBindingValue]()
+
+  /** Bumped by [[setRuntimeBinding]] when a name of [[runtimeBindings]] now
+    * refers to a different object. A value written into a bound buffer does
+    * not bump it. Cached bind groups that read a runtime binding of this panel
+    * compare it. Zero while the panel has no runtime bindings.
+    */
+  private[painter] var runtimeVersion: Int = 0
 
   /** Changes whenever a view that a bind group could hold for this panel is
     * replaced or destroyed: color views of any slot or mip level, the depth
@@ -229,6 +237,29 @@ class Panel private[painter] (val painter: Painter):
   /** Bump [[bindEpoch]]; see its contract. */
   private[painter] def viewsChanged(): Unit =
     bindEpoch += 1
+
+  /** Set a runtime binding — what `panel.bind` does, for a name known only at
+    * runtime. The only way to write [[runtimeBindings]]: a direct write leaves
+    * the panel's draws without it. Bumps [[runtimeVersion]] unless `value` is
+    * the bound object already (or a [[PanelBinding]] to the same view).
+    */
+  def setRuntimeBinding(name: String, value: PanelBindingValue): Unit =
+    val bindings = runtimeBindings
+    if !bindings.has(name) || !sameRuntimeValue(bindings.at(name), value) then
+      bindings.set(name, value)
+      runtimeVersion += 1
+
+  private def sameRuntimeValue(
+      a: PanelBindingValue,
+      b: PanelBindingValue,
+  ): Boolean =
+    if js.special.strictEquals(a, b) then true
+    else if a.isInstanceOf[PanelBinding] && b.isInstanceOf[PanelBinding] then
+      val pa = a.asInstanceOf[PanelBinding]
+      val pb = b.asInstanceOf[PanelBinding]
+      js.special.strictEquals(pa.panel, pb.panel) && pa.index == pb.index &&
+      pa.mipLevel == pb.mipLevel && pa.depth == pb.depth
+    else false
 
   // (Re)allocate the depth render texture (and, for a sampled MSAA panel, the
   // single-sample resolve texture). Shared by `ensureSize` and the lazy upgrade
@@ -428,13 +459,13 @@ class Panel private[painter] (val painter: Painter):
   ): Unit =
     inline pair.value match
       case sampler: GPUSampler =>
-        runtimeBindings.set(pair.name, sampler)
+        setRuntimeBinding(pair.name, sampler)
       case bb: BufferBinding[?] =>
-        runtimeBindings.set(pair.name, bb)
+        setRuntimeBinding(pair.name, bb)
       case pb: PanelBinding =>
-        runtimeBindings.set(pair.name, pb)
+        setRuntimeBinding(pair.name, pb)
       case p: Panel =>
-        runtimeBindings.set(pair.name, p)
+        setRuntimeBinding(pair.name, p)
       // A uniform array bound as bare values. Unlike shape/layer bindings there
       // is no schema here to read a capacity from, so the buffer is sized from
       // the values: the array must be the full length the consuming shades
@@ -451,7 +482,7 @@ class Panel private[painter] (val painter: Painter):
             elem,
           )
         else
-          runtimeBindings.set(
+          setRuntimeBinding(
             pair.name,
             BufferBinding.forValues(painter.device, values, elem),
           )
@@ -464,7 +495,7 @@ class Panel private[painter] (val painter: Painter):
             .asInstanceOf[BufferBinding[V]]
             .set(rawValue)
         else
-          runtimeBindings.set(
+          setRuntimeBinding(
             pair.name,
             BufferBinding[V](painter.device, rawValue)(using
               summonInline[F32Type[V]],

@@ -151,8 +151,9 @@ with minimal low-level overhead.
 - `src/graphics/scene/` — transform / camera / scene graph.
 - `src/graphics/painter/` — the Painter abstraction. `webgpu.scala` holds the
   manual WebGPU JS facade traits — painter-internal, not a generic binding. Bind
-  groups are cached per shape / layer / instance (`BindCache`) and validated by
-  two counters, so both have a hard rule:
+  groups are cached per shape / layer / instance, and per panel with runtime
+  bindings it is drawn on (`BindCache`), and validated by three counters, so
+  each has a hard rule:
   - **Any change to `Panel` that replaces, swaps, moves or destroys a texture or
     view must call `viewsChanged()`** (bumps `bindEpoch`). A missed call fails
     silently: cached bind groups keep sampling the stale or destroyed texture.
@@ -160,6 +161,9 @@ with minimal low-level overhead.
   - **Slot writes go through `Bindable.setValueSlot` / `setPanelSlot`**, which
     bump `bindVersion` when the slot's reference changes. Never assign
     `bindings` / `panelBindings` entries directly.
+  - **Panel runtime binding writes go through `Panel.setRuntimeBinding`**, which
+    bumps `runtimeVersion` when a name's reference changes. Never set
+    `runtimeBindings` entries directly.
 - `src/utils/` — generic JS helpers: `bufferdata.scala`
   (`StructArray`/`StructRef`, typed binary buffers of mixed field types, not
   used by the painter; math ops opt-in via `bufferdata_math.scala`),
