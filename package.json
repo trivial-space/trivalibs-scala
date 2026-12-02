@@ -13,7 +13,7 @@
     "deploy": "bun run examples:dist && wrangler deploy",
     "test": "scala-cli test src test project.scala",
     "bench:noise": "scala-cli --power package src bench/NoiseBench.scala project.scala --js -o bench/noise_bench.out.js -f && bun bench/noise.bench.ts",
-    "bench:math": "scala-cli --power package src bench/MathBench.scala project.scala --js -o bench/math_bench.out.js -f && bun bench/math.bench.ts && node bench/math.bench.ts",
+    "bench:math": "scala-cli --power package src bench/MathBench.scala bench/Mat4Storage.scala project.scala --js -o bench/math_bench.out.js -f && bun bench/math.bench.ts && node bench/math.bench.ts",
     "bench:compile": "bun bench/compile.ts",
     "check:link": "bun check-link.ts",
     "publish:local": "scala-cli --power publish local src project.scala --organization xyz.trival --name trivalibs --project-version 0.1.0-SNAPSHOT"
