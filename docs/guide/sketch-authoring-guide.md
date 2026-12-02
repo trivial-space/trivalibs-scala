@@ -526,6 +526,11 @@ devPreserve(cam)          // pos + rotH/rotV survive the reload, restored in pla
 
 Outside dev mode every one of these is inert, so they cost nothing to leave in.
 
+To see the WGSL the shader DSL generates, set **`p.logShaders = true`** on the
+painter: every shade created afterwards prints its module to the console. Put it
+at the top of the setup for all shades, or around the one shade to inspect. It
+is off by default.
+
 ## Where to look next
 
 - Op catalog & shader patterns → [shader-dsl-guide.md](shader-dsl-guide.md)

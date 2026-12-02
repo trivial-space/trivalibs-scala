@@ -630,6 +630,51 @@ class HeadlessPainterTest extends FunSuite:
       p.paint(panel)
       assertEquals(counter.n, 3)
 
+  test("runtime bindings are cached per panel and follow rebinds"):
+    painterOn(PixelImage(1, 1)).flatMap: p =>
+      val shared = p.layer(valueShade(p))
+      val a = p.panel(layer = shared).bind("value" := p.binding(0.2))
+      val b = p.panel(layer = shared).bind("value" := p.binding(0.6))
+      val counter = countBindGroups(p)
+      p.paint(a)
+      p.paint(b)
+      assertEquals(counter.n, 2)
+      var frame = 0
+      while frame < 3 do
+        a.bind("value" := 0.4)
+        p.paint(a)
+        p.paint(b)
+        frame += 1
+      assertEquals(counter.n, 2)
+      a.bind("value" := p.binding(0.8))
+      p.paint(a)
+      p.paint(b)
+      assertEquals(counter.n, 3)
+      for
+        redA <- redOf(p, a)
+        redB <- redOf(p, b)
+      yield
+        assertEqualsDouble(redA, 204.0, 1.0)
+        assertEqualsDouble(redB, 153.0, 1.0)
+
+  test("a panel bound at runtime is followed across its swaps"):
+    val src = checker(4, 3)
+    painterOn(PixelImage(4, 3)).flatMap: p =>
+      val pong = p.panel(source = src, layer = invertLayer(p))
+      val shade = p.layerShade[(samp: Sampler), (src: FragmentPanel)]:
+        program =>
+          program.frag: ctx =>
+            ctx.out.color := ctx.textures.src(ctx.in.uv, ctx.bindings.samp)
+      val copy = p
+        .panel(layer = p.layer(shade).bind("samp" := p.samplerNearest))
+        .bind("src" := pong)
+      p.paint(pong)
+      p.paint(copy)
+      p.paint(pong)
+      p.paint(copy)
+      p.showTo(copy, PixelImage(4, 3)).toFuture.map: img =>
+        assertEquals(pixels(img), inverted(src))
+
   test("texture groups rebuild only when a sampled panel changes"):
     painterOn(PixelImage(4, 3)).map: p =>
       val pong = p.panel(source = checker(4, 3), layer = invertLayer(p))

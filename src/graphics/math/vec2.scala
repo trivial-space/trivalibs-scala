@@ -307,9 +307,10 @@ trait Vec2MutableOps[Vec]:
 
   extension (v: Vec)(using Vec2Mutable[Vec])
     @inline
-    def set[Vec2_](other: Vec2_)(using Vec2Base[Vec2_]): Unit =
+    def set[Vec2_](other: Vec2_)(using Vec2Base[Vec2_]): Vec =
       v.x = other.x
       v.y = other.y
+      v
     @inline
     def :=[Vec2_](other: Vec2_)(using Vec2Base[Vec2_]): Unit =
       v.set(other)

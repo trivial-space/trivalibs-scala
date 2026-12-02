@@ -108,7 +108,7 @@ trait QuatMutableOps[Q]:
   extension (q: Q)(using Vec4Mutable[Q])
 
     /** Pre-multiply: self = p * self (apply p on top of current rotation). */
-    def quatMulSelf(p: Q): Unit =
+    def quatMulSelf(p: Q): Q =
       val nx = p.w * q.x + p.x * q.w + p.y * q.z - p.z * q.y
       val ny = p.w * q.y - p.x * q.z + p.y * q.w + p.z * q.x
       val nz = p.w * q.z + p.x * q.y - p.y * q.x + p.z * q.w
@@ -117,56 +117,64 @@ trait QuatMutableOps[Q]:
       q.y = ny
       q.z = nz
       q.w = nw
+      q
 
-    def conjugateSelf: Unit =
+    def conjugateSelf: Q =
       q.x = -q.x
       q.y = -q.y
       q.z = -q.z
+      q
 
-    def inverseSelf: Unit =
+    def inverseSelf: Q =
       val n2 = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
       q.x = -q.x / n2
       q.y = -q.y / n2
       q.z = -q.z / n2
       q.w = q.w / n2
+      q
 
-    def normalizeSelf: Unit =
+    def normalizeSelf: Q =
       val len = (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w).sqrt
       q.x = q.x / len
       q.y = q.y / len
       q.z = q.z / len
       q.w = q.w / len
+      q
 
-    def setFromRotationX(angle: Double): Unit =
+    def setRotationX(angle: Double): Q =
       val a = angle * 0.5
       q.x = a.sin
       q.y = 0.0
       q.z = 0.0
       q.w = a.cos
+      q
 
-    def setFromRotationY(angle: Double): Unit =
+    def setRotationY(angle: Double): Q =
       val a = angle * 0.5
       q.x = 0.0
       q.y = a.sin
       q.z = 0.0
       q.w = a.cos
+      q
 
-    def setFromRotationZ(angle: Double): Unit =
+    def setRotationZ(angle: Double): Q =
       val a = angle * 0.5
       q.x = 0.0
       q.y = 0.0
       q.z = a.sin
       q.w = a.cos
+      q
 
-    def setFromAxisAngle[V](axis: V, angle: Double)(using Vec3Base[V]): Unit =
+    def setAxisAngle[V](axis: V, angle: Double)(using Vec3Base[V]): Q =
       val a = angle * 0.5
       val s = a.sin
       q.x = axis.x * s
       q.y = axis.y * s
       q.z = axis.z * s
       q.w = a.cos
+      q
 
-    def setFromLookRotation[V](fwd: V, up: V)(using Vec3Base[V]): Unit =
+    def setLookRotation[V](fwd: V, up: V)(using Vec3Base[V]): Q =
       val r = Quat.fromLookRotationDoubles(
         fwd.x,
         fwd.y,
@@ -179,17 +187,22 @@ trait QuatMutableOps[Q]:
       q.y = r.y
       q.z = r.z
       q.w = r.w
+      q
 
 // ---------------------------------------------------------------------------
 // Concrete Quat — mutable class with both op sets + operator aliases
 // ---------------------------------------------------------------------------
 
 /** Mutable quaternion `(x, y, z, w)` (imaginary first, real last) for 3D
-  * rotations. Companion: `Quat.identity`, `.fromAxisAngle`,
-  * `.fromRotationX/Y/Z`, `.fromLookRotation`, `.fromMat4`. Ops: `*` (compose),
-  * `.rotate(vec3)`, `.conjugate`, `.inverse`, `.slerp`, `.normalize`,
-  * `.toMat4`. Note: WGSL has no quaternion type — upload a rotation
-  * `Mat3`/`Mat4` to shaders. Sibling: `Vec4Tuple` (with the quaternion ops).
+  * rotations. The operators mean rotation, not quaternion arithmetic (a `Vec4`
+  * has that): `q * p` composes (`p` first, then `q`), `q * v` rotates a `Vec3`,
+  * `q *= p` rotates `q` further by `p` (`q = p * q`, the accumulating form),
+  * `-q` is the reverse rotation. Also `.inverse`, `.slerp`, `.normalize`,
+  * `.toMat4`. Companion: `Quat.identity`, `.fromAxisAngle`,
+  * `.fromRotationX/Y/Z`, `.fromLookRotation`; in place, the same parameters
+  * reset `q.setAxisAngle`, `q.setRotationX/Y/Z`, `q.setLookRotation` (each
+  * returns `q`). WGSL has no quaternion type — upload a rotation `Mat3`/`Mat4`
+  * to shaders. Sibling: `Vec4Tuple` (with the quaternion ops).
   *
   * `@inline`: a `Quat` that does not escape is replaced by local variables
   * when linked.
@@ -289,9 +302,15 @@ object Quat:
     @scala.annotation.targetName("quatRotateVec3")
     def *(v: Vec3): Vec3 = q.quatRotate(v)
 
-    /** Operator alias for quatMulSelf — pre-multiply semantics. */
+    /** Rotate further by `p`: `q = p * q`, so a per-frame
+      * `rotation *= Quat.fromRotationY(speed * tpf)` keeps turning about the
+      * world axis. Deliberately not `q = q * p`.
+      */
     def *=(p: Quat): Unit = q.quatMulSelf(p)
 
+    /** The reverse rotation (the conjugate, the inverse of a unit quaternion).
+      * Not component negation, which would be the same rotation.
+      */
     def unary_- : Quat = q.quatConjugate
     def conjugate: Quat = q.quatConjugate
     def inverse: Quat = q.quatInverse

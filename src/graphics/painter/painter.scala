@@ -118,6 +118,12 @@ class Painter private[painter] (
   /** The surface's format: the default panel format and the `show` target. */
   val preferredFormat: TextureFormat = surface.format
 
+  /** Print the generated WGSL of every shade created while this is true, to the
+    * console. Off by default; for a debug session set `p.logShaders = true`
+    * at the top of the setup, or around the one shade to inspect.
+    */
+  var logShaders: Boolean = false
+
   private var nextShadeId = 0
 
   private val resizeCallbacks = Arr[(Double, Double) => Unit]()
@@ -126,6 +132,8 @@ class Painter private[painter] (
   private var overrideHeight = 0
 
   private val pipelineCache = Dict[GPURenderPipeline]()
+  // The target formats of a pass without explicit ones; never mutated.
+  private val preferredFormats: Arr[TextureFormat] = Arr(preferredFormat)
   private val blitPipelines = Dict[GPURenderPipeline]()
 
   private var readback: Opt[Readback] = null
@@ -502,7 +510,7 @@ class Painter private[painter] (
     val panelDecls = schemaGen.panelDecls(panels)
     val wgsl =
       if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
-    log(wgsl)
+    if logShaders then log(wgsl)
     val module = device.createShaderModule(Obj.literal(code = wgsl))
     val vbl: Opt[js.Dynamic] =
       if isLayer then null else schemaGen.vertexBufferLayout(attribs)
@@ -1294,7 +1302,7 @@ class Painter private[painter] (
       formats: Opt[Arr[TextureFormat]] = null,
       panel: Opt[Panel] = null,
   ): Unit =
-    val fmts = if formats != null then formats else Arr(preferredFormat)
+    val fmts = if formats != null then formats else preferredFormats
     val pipeline = getPipeline(
       shape.shade,
       shape.blendState,
@@ -1337,15 +1345,15 @@ class Painter private[painter] (
           else pass.draw(buf.vertexCount)
         b += 1
 
-    val runtime = runtimeBindingsOf(panel)
+    val runtimePanel = runtimePanelOf(panel)
 
     if instanceCount == 0 then
-      setBindGroups(pass, shape, null, runtime)
+      setBindGroups(pass, shape, null, runtimePanel)
       drawCall()
     else
       var i = 0
       while i < instanceCount do
-        setBindGroups(pass, shape, shape.instances.items(i), runtime)
+        setBindGroups(pass, shape, shape.instances.items(i), runtimePanel)
         drawCall()
         i += 1
 
@@ -1362,7 +1370,7 @@ class Painter private[painter] (
       srcView: Opt[GPUTextureView] = null,
       panel: Opt[Panel] = null,
   ): Unit =
-    val fmts = if formats != null then formats else Arr(preferredFormat)
+    val fmts = if formats != null then formats else preferredFormats
     val pipeline = getPipeline(
       layer.shade,
       layer.blendState,
@@ -1374,15 +1382,21 @@ class Painter private[painter] (
     pass.setPipeline(pipeline)
 
     val instanceCount = layer.instances.length
-    val runtime = runtimeBindingsOf(panel)
+    val runtimePanel = runtimePanelOf(panel)
 
     if instanceCount == 0 then
-      setBindGroups(pass, layer, null, runtime, srcView)
+      setBindGroups(pass, layer, null, runtimePanel, srcView)
       pass.draw(3)
     else
       var i = 0
       while i < instanceCount do
-        setBindGroups(pass, layer, layer.instances.items(i), runtime, srcView)
+        setBindGroups(
+          pass,
+          layer,
+          layer.instances.items(i),
+          runtimePanel,
+          srcView,
+        )
         pass.draw(3)
         i += 1
 
@@ -1395,16 +1409,10 @@ class Painter private[painter] (
   // A layer's panel slot 0 falls back to `srcView` (the previous output) only
   // when none of them sets it.
 
-  // The panel's runtime bindings, or null when it has none (the common case).
-  private def runtimeBindingsOf(
-      panel: Opt[Panel],
-  ): Opt[Dict[PanelBindingValue]] =
-    if panel == null then null
-    else
-      val dict = panel.runtimeBindings
-      val keys =
-        js.Object.keys(dict.asInstanceOf[js.Object]).asInstanceOf[Arr[String]]
-      if keys.length > 0 then dict else null
+  // The target panel when it has runtime bindings, else null (the common
+  // case). Bindings are never removed, so a version above 0 means some exist.
+  private def runtimePanelOf(panel: Opt[Panel]): Opt[Panel] =
+    if panel != null && panel.runtimeVersion > 0 then panel else null
 
   private def resolveValueSlot(
       shade: Shade[?, ?],
@@ -1440,22 +1448,6 @@ class Painter private[painter] (
     else if k < panelBindings.length then panelBindings(k)
     else null
 
-  // A panel slot without an explicit binding: the panel's runtime value, else
-  // `srcView` for slot 0.
-  private def fallbackPanelView(
-      shade: Shade[?, ?],
-      k: Int,
-      runtime: Opt[Dict[PanelBindingValue]],
-      srcView: Opt[GPUTextureView],
-  ): Opt[GPUTextureView] =
-    if runtime != null && runtime.has(shade.panelNames(k)) then
-      val value = runtime.at(shade.panelNames(k))
-      if value.isInstanceOf[PanelBinding] then
-        panelBindingView(value.asInstanceOf[PanelBinding])
-      else value.asInstanceOf[Panel].views(0).sampling
-    else if k == 0 then srcView
-    else null
-
   private def panelBindingView(pb: PanelBinding): GPUTextureView =
     if pb.depth then pb.panel.depthSamplingView
     else if pb.mipLevel < 0 then pb.panel.views(pb.index).sampling
@@ -1466,57 +1458,72 @@ class Painter private[painter] (
   // =========================================================================
 
   // Set both bind groups for one draw of `x` (a shape or layer), optionally as
-  // instance `inst`. Groups are cached on the draw's owner (the instance, else
-  // `x`) and rebuilt only when stale — see `BindCache`. Draws with panel
-  // runtime bindings bypass the cache: those have no change signal.
+  // instance `inst`, on a panel whose runtime bindings are `runtimePanel`'s
+  // (null: none). Groups are cached on the draw's owner (the instance, else
+  // `x`), per runtime panel, and rebuilt only when stale — see `BindCache`.
   private def setBindGroups(
       pass: GPURenderPassEncoder,
       x: Bindable[?, ?],
       inst: Opt[Instance[?, ?]],
-      runtime: Opt[Dict[PanelBindingValue]],
+      runtimePanel: Opt[Panel],
       srcView: Opt[GPUTextureView] = null,
   ): Unit =
     val shade = x.shade
-    if runtime != null then
-      val vg = buildValueBindGroup(shade, x.bindings, inst, runtime)
-      if vg != null then pass.setBindGroup(0, vg)
-      else if shade.panelBindGroupLayout != null then
-        pass.setBindGroup(0, emptyBindGroup)
-      val pg = buildPanelBindGroup(
-        shade,
-        x.panelBindings,
-        inst,
-        runtime,
-        srcView,
-        null,
-      )
-      if pg != null then pass.setBindGroup(1, pg)
+    val owner: Bindable[?, ?] = if inst != null then inst else x
+    val c = bindCacheOf(owner, runtimePanel)
+    val ownVersion = owner.bindVersion
+    val parentVersion = if inst != null then x.bindVersion else 0
+    val runtime: Opt[Dict[PanelBindingValue]] =
+      if runtimePanel != null then runtimePanel.runtimeBindings else null
+    val runtimeVersion =
+      if runtimePanel != null then runtimePanel.runtimeVersion else 0
+
+    if c.valueVersion != ownVersion || c.valueParentVersion != parentVersion ||
+      c.valueRuntimeVersion != runtimeVersion
+    then
+      c.valueGroup = buildValueBindGroup(shade, x.bindings, inst, runtime)
+      c.valueVersion = ownVersion
+      c.valueParentVersion = parentVersion
+      c.valueRuntimeVersion = runtimeVersion
+    val vg = c.valueGroup
+    if vg != null then pass.setBindGroup(0, vg)
+    else if shade.panelBindGroupLayout != null then
+      pass.setBindGroup(0, emptyBindGroup)
+
+    if c.panelVersion != ownVersion || c.panelParentVersion != parentVersion ||
+      c.panelRuntimeVersion != runtimeVersion || !panelViewsCurrent(c, srcView)
+    then
+      c.panelGroup =
+        buildPanelBindGroup(shade, x.panelBindings, inst, runtime, srcView, c)
+      c.panelVersion = ownVersion
+      c.panelParentVersion = parentVersion
+      c.panelRuntimeVersion = runtimeVersion
+    val pg = c.panelGroup
+    if pg != null then pass.setBindGroup(1, pg)
+
+  // The cache of `owner`'s draws on `runtimePanel` (null: a panel without
+  // runtime bindings), created on first use.
+  private def bindCacheOf(
+      owner: Bindable[?, ?],
+      runtimePanel: Opt[Panel],
+  ): BindCache =
+    if runtimePanel == null then
+      if owner.bindCache == null then owner.bindCache = BindCache(null)
+      owner.bindCache.get
     else
-      val owner: Bindable[?, ?] = if inst != null then inst else x
-      if owner.bindCache == null then owner.bindCache = BindCache()
-      val c = owner.bindCache.get
-      val ownVersion = owner.bindVersion
-      val parentVersion = if inst != null then x.bindVersion else 0
-
-      if c.valueVersion != ownVersion || c.valueParentVersion != parentVersion
-      then
-        c.valueGroup = buildValueBindGroup(shade, x.bindings, inst, null)
-        c.valueVersion = ownVersion
-        c.valueParentVersion = parentVersion
-      val vg = c.valueGroup
-      if vg != null then pass.setBindGroup(0, vg)
-      else if shade.panelBindGroupLayout != null then
-        pass.setBindGroup(0, emptyBindGroup)
-
-      if c.panelVersion != ownVersion || c.panelParentVersion != parentVersion ||
-        !panelViewsCurrent(c, srcView)
-      then
-        c.panelGroup =
-          buildPanelBindGroup(shade, x.panelBindings, inst, null, srcView, c)
-        c.panelVersion = ownVersion
-        c.panelParentVersion = parentVersion
-      val pg = c.panelGroup
-      if pg != null then pass.setBindGroup(1, pg)
+      if owner.runtimeBindCaches == null then owner.runtimeBindCaches = Arr()
+      val caches = owner.runtimeBindCaches.get
+      var found: Opt[BindCache] = null
+      var i = 0
+      while found == null && i < caches.length do
+        if js.special.strictEquals(caches(i).runtimePanel, runtimePanel) then
+          found = caches(i)
+        i += 1
+      if found != null then found
+      else
+        val c = BindCache(runtimePanel)
+        caches.push(c)
+        c
 
   // Whether every view a cached group 1 was built from is still current.
   private def panelViewsCurrent(
@@ -1555,39 +1562,51 @@ class Painter private[painter] (
       )
 
   // Build the group-1 (panel-texture) bind group, or null when the shade has
-  // none. Throws when a declared slot resolves to no view. With a `cache`,
-  // records what the group depends on (always without runtime bindings).
+  // none. Throws when a declared slot resolves to no view. Records in `cache`
+  // what the group depends on: the panel each slot samples, or for a slot 0
+  // that fell back to the previous output, `srcView`.
   private def buildPanelBindGroup(
       shade: Shade[?, ?],
       panelBindings: Arr[Opt[PanelBinding]],
       inst: Opt[Instance[?, ?]],
       runtime: Opt[Dict[PanelBindingValue]],
       srcView: Opt[GPUTextureView],
-      cache: Opt[BindCache],
+      cache: BindCache,
   ): Opt[GPUBindGroup] =
     if shade.panelBindGroupLayout == null then null
     else
       val names = shade.panelNames
-      if cache != null then
-        cache.panels.length = names.length
-        cache.epochs.length = names.length
-        cache.srcView = null
+      cache.panels.length = names.length
+      cache.epochs.length = names.length
+      cache.srcView = null
       val entries = Arr[js.Dynamic]()
       var k = 0
       while k < names.length do
+        var sampled: Opt[Panel] = null
+        var view: Opt[GPUTextureView] = null
         val pb = boundPanelSlot(k, panelBindings, inst)
-        val view =
-          if pb != null then panelBindingView(pb)
-          else fallbackPanelView(shade, k, runtime, srcView)
-        if view == null then throw jsError(missingBindingMessage(names(k)))
-        if cache != null then
-          if pb != null then
-            cache.panels(k) = pb.panel
-            cache.epochs(k) = pb.panel.bindEpoch
+        if pb != null then
+          sampled = pb.panel
+          view = panelBindingView(pb)
+        else if runtime != null && runtime.has(names(k)) then
+          val value = runtime.at(names(k))
+          if value.isInstanceOf[PanelBinding] then
+            val runtimePb = value.asInstanceOf[PanelBinding]
+            sampled = runtimePb.panel
+            view = panelBindingView(runtimePb)
           else
-            cache.panels(k) = null
-            cache.epochs(k) = 0
-            cache.srcView = view
+            val runtimeP = value.asInstanceOf[Panel]
+            sampled = runtimeP
+            view = runtimeP.views(0).sampling
+        else if k == 0 then view = srcView
+        if view == null then throw jsError(missingBindingMessage(names(k)))
+        if sampled != null then
+          cache.panels(k) = sampled
+          cache.epochs(k) = sampled.bindEpoch
+        else
+          cache.panels(k) = null
+          cache.epochs(k) = 0
+          cache.srcView = view
         entries.push(Obj.literal(binding = k, resource = view))
         k += 1
       device.createBindGroup(

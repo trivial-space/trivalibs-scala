@@ -1,12 +1,16 @@
 # Runtime performance — inline math, F32 buffers, lean linked output
 
-**Status: phases 0–2 done (2026-11-30), phases 3–6, 9 and 10 done (2026-12-01);
-phases 7 and 8 open.** Takes over the roadmap from the ClojureScript research
-repo (`documents/research/scala-math-buffer-analysis.md` there, with its
-benchmark code under `experiments/scala-math/`) and extends it with a second
-pass over the linked JS of a large program. The research measured against
-trivalibs at `76ba5f1`; the numbers below are copied from it so this document
-stands on its own.
+**Status: phases 0–2 done (2026-11-30), phases 3–6, 9 and 10 done (2026-12-01),
+phases 7 and 8 done (2026-12-02; 8 with no change). Archived 2026-12-02: typed
+`Form`, a `Mesh`-free face-normal path and `FaceWriter` continue in
+[independent-todos.md](../independent-todos.md); upload batching (phase 4) is
+closed, 4 `writeBuffer` calls per frame in `rooms/columns`; "Later" and §6 stay
+as a record.** Takes over the roadmap from the ClojureScript research repo
+(`documents/research/scala-math-buffer-analysis.md` there, with its benchmark
+code under `experiments/scala-math/`) and extends it with a second pass over the
+linked JS of a large program. The research measured against trivalibs at
+`76ba5f1`; the numbers below are copied from it so this document stands on its
+own.
 
 Goal: the idiomatic forms of the CPU math and buffer API compile to the code one
 would write by hand, in every program, whatever else that program links. Today
@@ -19,12 +23,11 @@ are most of what a consumer waits for when a file recompiles (§2.5, phase 9).
 - [math-ops-specialization-analysis.md](math-ops-specialization-analysis.md) —
   inline traits vs. `@inline` vs. `inline`; its recommendation (2) is phase 2
   here.
-- [done/f32-array-plan.md](done/f32-array-plan.md) — the earlier `FloatArray` /
-  `FN` leaf type design. **Superseded by §3.2**: same motivation (Float32Array
-  instead of DataView), but the layout knowledge moved onto `WGSLType`
-  (`F32Type`) instead of a second set of leaf types. Kept as a historical
-  record.
-- [done/js-compiled-output-performance-analysis.md](done/js-compiled-output-performance-analysis.md)
+- [f32-array-plan.md](f32-array-plan.md) — the earlier `FloatArray` / `FN` leaf
+  type design. **Superseded by §3.2**: same motivation (Float32Array instead of
+  DataView), but the layout knowledge moved onto `WGSLType` (`F32Type`) instead
+  of a second set of leaf types. Kept as a historical record.
+- [js-compiled-output-performance-analysis.md](js-compiled-output-performance-analysis.md)
   — the first pass over emitted JS (A1–A3, B1, B2 done). §2.4 below revisits
   what it left open.
 - The consumer repo's `documents/done/sketch-dev-build-plan.md` — the build
@@ -464,8 +467,10 @@ numbers by up to 2×.
 - Found on the way: `p.y` on a `Vec3Tuple` is ambiguous between the
   `Vec3Base[Vec3Tuple]` extension and `Conversion[Vec3Tuple, Vec3]`, depending
   on compile state: the first bench build accepted it, later clean builds
-  rejected it, also against the pre-phase-2 jar. Not fixed here; the bench reads
-  `_1`…`_3`.
+  rejected it, also against the pre-phase-2 jar. Fixed 2026-12-02: the tuple ⇄
+  class conversions are no longer exported into identifier scope (implicit
+  search still finds them in the companions); `test/math/TupleAccess.test.scala`
+  pins it.
 
 ### Phase 2 — inline the small math ops
 
@@ -690,7 +695,8 @@ findings.
 - Renamed, no aliases kept: `BufferedGeometry[LineAttribsBuffer]` →
   `BufferedGeometry[LineAttribs]`, `StructArray[Vec2Buffer *: EmptyTuple]` →
   `VertexArray[Attribs]`. Four sketches and two examples updated.
-- Not done: typing `Form` by its schema.
+- Not done: typing `Form` by its schema. Moved to
+  [independent-todos.md](../independent-todos.md).
 - Exit: every example builds, and the consumer's sketches compile. The examples
   link has no `BufferView` and no `scala.runtime.Tuples$`; vertex-fill, mesh and
   `line2d` numbers are in phase 6's table.
@@ -782,13 +788,43 @@ an `F32Array`); before, through a `StructRef`. `mat4 * mat4` sped up because
 
 ### Phase 7 — painter frame path
 
-- P1 pipeline lookup without building a string per draw. P3 bind-group cache
-  under runtime bindings. P5 while there.
-- P2 only after counting submits per frame in a multi-panel, multi-layer
-  example.
-- Independent of phases 2–6; can run any time after phase 0.
-- Exit: a frame of a static scene builds no strings and creates no bind groups
-  (checked with a counter in a headless test, not by eye).
+- P3 bind-group cache under panel runtime bindings: a version on the panel's
+  runtime dictionary, compared by `BindCache` like `bindVersion` / `bindEpoch`.
+  P5 with it.
+- Dropped: P1 (the pipeline key string is noise next to the draw call, not worth
+  another cache) and P2 (38 submits per frame in `rooms/columns`; one submit per
+  frame would also change when `queue.writeBuffer` calls between panels take
+  effect).
+- Exit: a frame of a static scene creates no bind groups (checked with a counter
+  in a headless test, not by eye).
+
+#### Count (2026-12-02)
+
+`rooms/columns`, committed `main.js` driven under node-webgpu with a stub
+canvas, WebGPU device calls wrapped with counters. Steady state per frame: 228
+`createBindGroup`, 38 `createCommandEncoder` + `submit`, 4 `writeBuffer`. Of the
+228, 226 are the runtime-bindings branch of `setBindGroups`: 113 shape draws on
+the scene panel, which binds `"vp" := sceneVp`, two groups each. One is a
+ping-pong layer's cached group rebuilt for the swapped source view, as intended.
+Every room sketch and template binds `vp` on its scene panel the same way.
+
+#### Findings (phase 7, done 2026-12-02)
+
+- P3: `Panel.setRuntimeBinding` (what `panel.bind` calls) bumps a
+  `runtimeVersion` when a name now refers to a different object; writing a raw
+  value into a bound buffer does not. Draws on a panel with runtime bindings use
+  a `BindCache` per owner and panel, which compares that version next to
+  `bindVersion`. One cache per panel because the mirror utils draw the same
+  shapes on the scene panel and on their own, each binding its own `vp`. A panel
+  bound at runtime is recorded with its `bindEpoch`, like one bound on the
+  shape. `runtimePanelOf` reads the version instead of `js.Object.keys` per
+  draw.
+- P5: the default formats array is a painter field.
+- Tests: runtime-bound draws on two panels sharing a layer build one value group
+  each, survive raw value writes, rebuild once on a rebind, and read the right
+  value per panel; a runtime-bound pong panel is followed across swaps.
+- Not rerun: the `rooms/columns` count. Its committed `main.js` predates the
+  fix; expected after a rebuild, about 2 groups per frame instead of 228.
 
 ### Phase 8 — `Mat4` storage, only if measured worth it
 
@@ -796,6 +832,38 @@ an `F32Array`); before, through a `StructRef`. `mat4 * mat4` sped up because
   phase 2. If 16 fields still cost 2× or more against a Float64Array-backed
   version, back `Mat4` / `Mat3` by a Float64Array behind the same field API.
 - Exit: a decision with numbers, either way.
+
+#### Findings (phase 8, done 2026-12-02)
+
+Decision: `Mat4` keeps its 16 fields. Measured with `bench/Mat4Storage.scala`
+(built together with `MathBench.scala`, full link): a `Mat4F64` prototype
+wrapping a `Float64Array`, its ops plain methods on a final class, against the
+library `Mat4`. ns per iteration, best of 9, range over two runs:
+
+| Workload                       | fields, bun | f64, bun | fields, node | f64, node |
+| ------------------------------ | ----------: | -------: | -----------: | --------: |
+| `mat4 * vec4`                  |     1.4–1.7 |  1.4–1.9 |      1.3–1.5 |   1.6–1.8 |
+| `mat4 * mat4`, allocating      |       53–75 |    36–39 |        59–63 | 1101–1155 |
+| `mat4 *= mat4` (`mulTo`)       |       37–39 |    20–21 |        28–35 |     18–22 |
+| `mulTo` + uniform upload       |       52–55 |    45–47 |        42–60 |     73–84 |
+| `inverse`, allocating          |       50–54 |    35–41 |        66–74 | 1161–1168 |
+| sway, 64 paintings (frame, µs) |     7.5–9.4 |        — |     7.7–13.8 |         — |
+| camera move + view-projection  |     273–307 |        — |      315–453 |         — |
+
+- `mat4 * vec4` is equal: phase 10 already scalar-replaces the result.
+- Every allocating op is 16–20× slower on V8. 16 doubles are 128 bytes, over
+  V8's limit for on-heap typed arrays (64 bytes), so each `new Float64Array(16)`
+  allocates an off-heap `ArrayBuffer`. `a * b` and `.inverse` are the idiomatic
+  forms, so this alone rules the storage out.
+- In place, f64 is 1.9× faster on JSC and 1.3–1.6× on V8. Not code shape: the
+  field `mulTo` reordered to load and write column by column, as the f64 loop
+  does (`fieldsMulToColumns`), stays at 37 ns on JSC and gains at most 25 % on
+  V8.
+- The upload as one `Float32Array.set(float64Array)` instead of 16 stores wins
+  15 % on JSC and loses 1.4–1.9× on V8.
+- The frame cost does not call for it: the product is about 40 ns of the 120–150
+  ns a swaying painting costs, so a 2× faster in-place product saves about 1.3
+  µs per frame for 64 paintings.
 
 ### Phase 9 — compile time of `shade` / `layerShade` / `bind`
 
@@ -1214,7 +1282,7 @@ hand-written quad is the vertex tuple level (about 24 rollbacks with its
 | 5     | `StructArray` / `LineAttribsBuffer` in type names | 1,300 → hand-written speed per element; up to 115 KB of tuple runtime | geometry builders are the largest rewrite   |
 | 6     | `*Buffer` givens gone                             | bundle size                                                           | low                                         |
 | 7     | none                                              | no per-draw strings / bind groups                                     | bind-group invalidation rules (`CLAUDE.md`) |
-| 8     | maybe none                                        | up to 2.4–3.4× on `mat4 * vec4`                                       | to be measured                              |
+| 8     | none (measured, not done)                         | in place 1.3–1.9×; allocating ops 16–20× slower on V8                 | —                                           |
 | 9     | none                                              | consumer rebuild time: 68 % of scalac is this                         | derivation errors must stay readable        |
 | 10    | `add`/`mulS`/… → operators and `addTo`/`mulTo`/…  | operator expressions allocation-free; `mat4 * vec4` 13 → 1.5 ns       | code size of inlined constructors           |
 
@@ -1228,7 +1296,7 @@ together with a consumer-side build of everything.
 
 - Why `mixClassHand` (three field writes per iteration, nothing allocated in
   source) shows as many GCs as the allocating variant. Typed-array storage
-  avoids the question; phase 8 looks at it.
+  avoids the question; phase 8 did not settle it.
 - Whether Scala.js's double field initialization (`this.b = 0.0`, then the
   argument) blocks JSC's allocation removal.
 - Whether the typer share (16 %, §2.5) hides expensive API shapes of its own:

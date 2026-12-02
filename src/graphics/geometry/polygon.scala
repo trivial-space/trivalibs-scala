@@ -16,9 +16,13 @@ opaque type Triangle[T] <: Arr[T] = Arr[T]
 
 object Triangle:
   // Polygon constructors and builders (`Quad.fromDimensions`, `Box` faces, …)
-  // are @noinline: a polygon is always stored, so inlining one only
-  // multiplies the optimizer's rollbacks on its vertex literals in the caller
-  // (see "Each scalar replacement is speculative" in CLAUDE.md).
+  // are @noinline. The optimizer tries to replace every `Vec*`, tuple and
+  // `Arr` literal by locals and rolls back when the value escapes, re-running
+  // the literals nested inside it; past a fixed number of rollbacks per method
+  // it links the whole method without closure inlining or scalar replacement.
+  // A call with a vector, tuple or lambda argument is inlined unless
+  // @noinline, and a polygon always escapes into a mesh, so inlining these
+  // would only spend the caller's budget on vertex data.
   /** A triangle from three vertices, in CCW (front-facing) order. */
   @noinline def apply[T](a: T, b: T, c: T): Triangle[T] = Arr(a, b, c)
 

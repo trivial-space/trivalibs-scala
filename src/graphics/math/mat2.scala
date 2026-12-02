@@ -117,28 +117,50 @@ trait Mat2ImmutableOps[Mat]:
       val s = angle.sin
       val ns = -s
       create(
-        c * m.m00 + ns * m.m01, s * m.m00 + c * m.m01,
-        c * m.m10 + ns * m.m11, s * m.m10 + c * m.m11
+        c * m.m00 + s * m.m10, c * m.m01 + s * m.m11,
+        ns * m.m00 + c * m.m10, ns * m.m01 + c * m.m11
       )
 
 trait Mat2MutableOps[Mat]:
 
   extension (m: Mat)(using mb: Mat2Mutable[Mat])
     @inline
-    def set[Mat2_](other: Mat2_)(using Mat2Base[Mat2_]): Unit =
+    def set[Mat2_](other: Mat2_)(using Mat2Base[Mat2_]): Mat =
       m.m00 = other.m00
       m.m01 = other.m01
       m.m10 = other.m10
       m.m11 = other.m11
+      m
     @inline
     def :=[Mat2_](other: Mat2_)(using Mat2Base[Mat2_]): Unit =
       m.set(other)
 
-    def setIdentity(): Unit =
+    def setIdentity(): Mat =
       m.m00 = 1.0
       m.m01 = 0.0
       m.m10 = 0.0
       m.m11 = 1.0
+      m
+
+    /** `m * other` written into `out`, which may be `m` or `other`. */
+    def mulTo[Mat2_](out: Mat, other: Mat2_)(using Mat2Base[Mat2_]): Mat =
+      val a00 = m.m00
+      val a01 = m.m01
+      val a10 = m.m10
+      val a11 = m.m11
+      val b00 = other.m00
+      val b01 = other.m01
+      val b10 = other.m10
+      val b11 = other.m11
+      out.m00 = a00 * b00 + a10 * b01
+      out.m01 = a01 * b00 + a11 * b01
+      out.m10 = a00 * b10 + a10 * b11
+      out.m11 = a01 * b10 + a11 * b11
+      out
+    /** In place: `m = m * other`. */
+    @inline
+    def *=[Mat2_](other: Mat2_)(using Mat2Base[Mat2_]): Unit =
+      m.mulTo(m, other)
 
     def transposeTo(out: Mat): Mat =
       val t00 = m.m00
@@ -174,10 +196,10 @@ trait Mat2MutableOps[Mat]:
       val t01 = m.m01
       val t10 = m.m10
       val t11 = m.m11
-      out.m00 = c * t00 + ns * t01
-      out.m01 = s * t00 + c * t01
-      out.m10 = c * t10 + ns * t11
-      out.m11 = s * t10 + c * t11
+      out.m00 = c * t00 + s * t10
+      out.m01 = c * t01 + s * t11
+      out.m10 = ns * t00 + c * t10
+      out.m11 = ns * t01 + c * t11
       out
     inline def rotateSelf(angle: Double): Mat =
       m.rotateTo(m, angle)

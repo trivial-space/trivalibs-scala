@@ -28,20 +28,25 @@ class BindPair[N <: String & Singleton, V](val name: N, val value: V)
 extension [N <: String & Singleton](name: N)
   inline def :=[V](value: V): BindPair[N, V] = BindPair(name, value)
 
-/** The bind groups the painter cached for the draws of one [[Bindable]] owner:
-  * the instance of an instanced draw, otherwise the shape or layer. Each group
-  * is valid while the owner's (and, for an instance, its parent's)
-  * `bindVersion` is unchanged; group 1 also needs the `bindEpoch` of every
-  * panel it samples, and — when slot 0 fell back to the previous output — the
-  * same `srcView`. Draws with panel runtime bindings bypass the cache.
+/** The bind groups the painter cached for the draws of one [[Bindable]] owner
+  * (the instance of an instanced draw, otherwise the shape or layer) on panels
+  * without runtime bindings, or on the one panel `runtimePanel` that has them:
+  * an owner drawn on several such panels (a scene and its mirror, each binding
+  * its own `vp`) keeps one cache per panel. Each group is valid while the
+  * owner's (and, for an instance, its parent's) `bindVersion` and the runtime
+  * panel's `runtimeVersion` are unchanged; group 1 also needs the `bindEpoch`
+  * of every panel it samples, and — when slot 0 fell back to the previous
+  * output — the same `srcView`.
   */
-private[painter] final class BindCache:
+private[painter] final class BindCache(val runtimePanel: Opt[Panel]):
   var valueGroup: Opt[GPUBindGroup] = null
   var valueVersion: Int = -1
   var valueParentVersion: Int = -1
+  var valueRuntimeVersion: Int = -1
   var panelGroup: Opt[GPUBindGroup] = null
   var panelVersion: Int = -1
   var panelParentVersion: Int = -1
+  var panelRuntimeVersion: Int = -1
   // Per group-1 slot: the sampled panel (null for `srcView`) and its epoch.
   val panels: Arr[Opt[Panel]] = Arr()
   val epochs: Arr[Int] = Arr()
@@ -68,8 +73,13 @@ trait Bindable[U, P]:
     */
   private[painter] var bindVersion: Int = 0
 
-  /** The painter's cached bind groups for draws owned by this binder. */
+  /** The painter's cached bind groups for draws owned by this binder on panels
+    * without runtime bindings.
+    */
   private[painter] var bindCache: Opt[BindCache] = null
+
+  /** The same, one per panel with runtime bindings this binder is drawn on. */
+  private[painter] var runtimeBindCaches: Opt[Arr[BindCache]] = null
 
   protected def setValueSlot(
       idx: Int,

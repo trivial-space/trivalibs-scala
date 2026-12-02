@@ -205,11 +205,6 @@ class ShaderTest extends FunSuite:
 
     val wgsl = shader.generateWGSL
 
-    // Print for visual inspection during development
-    println("=== Generated WGSL ===")
-    println(wgsl)
-    println("======================")
-
     // Verify structure order
     val vertexInputIdx = wgsl.indexOf("struct VertexInput")
     val vertexOutputIdx = wgsl.indexOf("struct VertexOutput")

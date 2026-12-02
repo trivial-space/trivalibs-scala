@@ -76,12 +76,13 @@ class F32LayoutTest extends FunSuite:
 
   test("a whole vertex value is written field by field"):
     val v = VertexArray.allocate[Attribs](2)
-    v(1) := (
+    val vertex = (
       position = Vec3(1, 2, 3),
       width = 0.5,
       uv = Vec2(6, 7),
       color = Vec4(8, 9, 10, 11),
     )
+    v(1) := vertex
     val d = v.data
     assertEquals((d(10), d(12), d(13), d(14), d(16), d(19)), (1.0, 3.0, 0.5, 6.0, 8.0, 11.0))
 

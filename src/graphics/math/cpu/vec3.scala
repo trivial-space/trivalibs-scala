@@ -71,8 +71,10 @@ object Vec3 extends Vec3ImmutableOps[Vec3]:
 
   given Vec3MutableOps[Vec3]()
 
-  given Conversion[Vec3, Vec3Tuple] = _.toTuple
-  given Conversion[Vec3Tuple, Vec3] = _.toVec3
+  // Not exported with the other givens (see `cpu/package.scala`): in lexical
+  // scope they compete with the tuple's own `x`/`y`/… extensions.
+  given vec3ToTuple: Conversion[Vec3, Vec3Tuple] = _.toTuple
+  given tupleToVec3: Conversion[Vec3Tuple, Vec3] = _.toVec3
 
 /** Operators for a mutable representation without values of its own — the f32
   * refs (`Vec3Ref`, `StructRef[Vec3Buffer]`). Each returns a [[Vec3]], which is
