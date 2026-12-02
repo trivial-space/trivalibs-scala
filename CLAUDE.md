@@ -137,19 +137,16 @@ with minimal low-level overhead.
   for path — see "Lib helpers: three layers" below.
 - `src/graphics/shader/` — `ShaderDef` with 7 type parameters. Named tuple type
   params → compile-time WGSL structs + WebGPU layouts. Key files: `types.scala`
-  (`WGSLType` and `F32Type`, the one place that knows each value type's f32
-  sizes, padding and writers), `fields.scala` (`SchemaFields`: one compile-time
-  walk per schema, from which `schemaGen` builds WGSL, layouts and slot tables
-  at shade creation), `derive.scala` (compile-time checks of `bind`),
-  `layouts.scala`, `builtins.scala`. `shader/lib/` holds reusable WGSL function
-  libraries (`noise/` simplex / extended (psrdnoise) / worley, `color`,
-  `coords`, `random/hash`, `blur`, `line`).
-- `src/graphics/buffers/` — every GPU buffer the painter writes is f32 data in
-  an `F32Array` (`Float32Array` with `Double` elements): `BufferBinding[T]`
-  (CPU↔GPU uniform sync, `UniformArray`), `VertexArray[A]` from
-  `allocateAttribs[A]` with `@inline` refs (`v(i).set0(…)`, `v(i)(k)` as a
-  `Vec3Ref` with the mutable vector ops), `F32Layout` (compile-time vertex
-  offsets).
+  (`WGSLType`; `F32Type`, each value type's f32 layout and writers),
+  `fields.scala` (`SchemaFields`, the compile-time schema walk), `derive.scala`
+  (compile-time checks of `bind`), `layouts.scala`, `builtins.scala`.
+  `shader/lib/` holds reusable WGSL function libraries (`noise/` simplex /
+  extended (psrdnoise) / worley, `color`, `coords`, `random/hash`, `blur`,
+  `line`).
+- `src/graphics/buffers/` — every GPU buffer is f32 data in an `F32Array`:
+  `BufferBinding[T]` (uniform sync, `UniformArray`), `VertexArray[A]` from
+  `allocateAttribs[A]` (field refs with the vector ops), `F32Layout`
+  (compile-time vertex offsets).
 - `src/graphics/geometry/` — mesh / plane / grid / polygon / shape geometry.
 - `src/graphics/scene/` — transform / camera / scene graph.
 - `src/graphics/painter/` — the Painter abstraction. `webgpu.scala` holds the
@@ -164,11 +161,11 @@ with minimal low-level overhead.
     bump `bindVersion` when the slot's reference changes. Never assign
     `bindings` / `panelBindings` entries directly.
 - `src/utils/` — generic JS helpers: `bufferdata.scala`
-  (`StructArray`/`StructRef`, typed binary buffers of mixed field types — a
-  general utility the painter does not use; vector / matrix ops on its refs are
-  opt-in via `trivalibs.bufferdata.math.given`), `numbers.scala` (numeric
-  extensions), `js.scala` (interop helpers), `animate.scala`
-  (`requestAnimationFrame` lifecycle), `misc.scala`, `random.scala`.
+  (`StructArray`/`StructRef`, typed binary buffers of mixed field types, not
+  used by the painter; math ops opt-in via `bufferdata_math.scala`),
+  `numbers.scala` (numeric extensions), `js.scala` (interop helpers),
+  `animate.scala` (`requestAnimationFrame` lifecycle), `misc.scala`,
+  `random.scala`.
 - `src/preact/` — type-safe Preact bindings with signals and HTML DSL; the
   interactive DOM layer that integrates with and drives the graphics layers.
 - `examples/` — one example per feature, each with `index.html` + `main.js` +
@@ -188,33 +185,15 @@ mapping.
 
 **Named tuple aliases don't reduce in match types**: The compiler can't prove a
 type alias is a `NamedTuple`. Walk the schema with an
-`inline erasedValue[T] match`
-(`case _: AnyNamedTuple => …NamedTuple.DropNames[T & AnyNamedTuple]`), which
-runs after the alias is substituted, or use `given` chains (implicit search) —
-both unfold aliases correctly. See `F32Layout` in
+`inline erasedValue[T] match` on `AnyNamedTuple`, which runs after the alias is
+substituted, or use `given` chains (implicit search). See `F32Layout` in
 `src/graphics/buffers/vertices.scala`.
 
-**Literal type members out of a given**: `summonFrom` patterns cannot bind a
-type variable inside a refinement (`F32Type[T] { type Floats = n }`). A given
-parameter can: `F32Layout.FloatsOf[T, N]` is derived from
-`F32Type[T] { type Floats = N }` and then matched as
-`case _: FloatsOf[T, n] => constValue[n]`. Such a value is a constant for the
-optimizer, not for `inline if` (it expands to a block); check sizes at compile
-time by summoning the witness with the expected literal instead
-(`summonInline[FloatsOf[T, 3]]`).
-
-**Linker-inlined writers**: a given object with `@inline` methods, reached as
-`summonInline[F32Type[Mat4]]` where the type is known, links to plain stores
-(`binding.set(mat)` is sixteen array stores). Prefer that to Scala `inline` when
-the body is runtime code: it costs nothing in the caller's compile.
-
-**Schema walks: one per schema, the rest at runtime**: an `inline` API over a
-named-tuple schema (`shade`, `bind`) walks each schema once — collecting names
-and givens into a `SchemaFields`, or finding one field — and leaves everything
-else to plain library functions. Each walk step is re-typed at every call site,
-so a second walk over the same schema, or an `Arr(x) ++ rest` per step, is user
-compile time paid on every edit. Fixed schemas are walked once, as library
-`val`s.
+**One compile-time walk per schema**: an `inline` API over a named-tuple schema
+(`shade`, `bind`) walks it once and leaves the rest to plain library functions;
+every walk step is re-typed at each call site, i.e. user compile time (see
+`shader/fields.scala`). Runtime code reached through a given is better `@inline`
+(linker) than Scala `inline`: it costs the caller's compile nothing.
 
 ### Design Documents
 
@@ -322,32 +301,17 @@ Shader-side and CPU-side helpers are judged by different costs:
   CPU/GPU-shared extension names) from `inline` / `transparent inline` defs with
   compile-time branching, and verify representative call sites in a
   `jsMode full` link.
-- **Math ops traits** (`Vec*ImmutableOps`, `Vec*MutableOps`, `Mat*MutableOps`)
-  are shared by every representation (class, tuple, `StructRef`), so an op
-  compiles to one function that dispatches on its givens as soon as a second
-  representation is linked anywhere. Small ops therefore carry `@inline` (the
-  Scala.js optimizer hint, inlined at link time with the receiver known), the
-  immutable-ops givens are `inline given Vec3ImmutableOps[Vec3] = Vec3` (the
-  call site sees the module, not a lazy val), and mutable-ops givens are given
-  objects (`given Vec3MutableOps[Vec3]()`). New ops follow the same pattern;
-  large ops (`inverse`, matrix products, quaternion ops, Bézier) stay plain
-  functions. `bun run check:link` lists op functions that still dispatch.
-- **Value classes are `@inline`** (`Vec2–4`, `Quat`): an instance that does not
-  escape after inlining becomes local variables, so operator expressions
-  (`a += b * dt`, also on the f32 refs through `Vec*RefOps`) allocate nothing.
-  In-place is the compound operator, into a target `addTo(out, x)` etc.
-  (`src/graphics/math/api_and_naming_conventions.md`). Library code writes the
-  operators too; a scratch target is not faster.
-- **Each scalar replacement is speculative.** The optimizer tries it per
-  `new Vec3`, tuple and `Arr(...)` literal, and rolls back when the value
-  escapes; nested escaping literals roll back once per level, re-running the
-  inner ones. Past a fixed per-method limit (not configurable) the whole method
-  is silently re-optimized without closure inlining or scalar replacement. A
-  call with a `Vec*`/`Quat`/tuple argument is inlined unless the callee is
-  `@noinline`, so the callee's literals count against the caller. Constructors
-  and builders whose result always escapes therefore stay `@noinline`
-  (`Quad.apply`, `Triangle.apply`, `Quad.fromDimensions`/`fromCorners`, the
-  `Box` face builders).
+- **Math links inline.** Small vector / matrix ops are `@inline` and `Vec2–4` /
+  `Quat` are `@inline` classes, so operator expressions (`a += b * dt`) link to
+  plain arithmetic without allocation or dispatch; write the operators, also in
+  library code. Rules for new ops:
+  `src/graphics/math/api_and_naming_conventions.md`; `bun run check:link` lists
+  ops that still dispatch.
+- **Inlining has a budget.** Scalar replacement is speculative and rolled back
+  for values that escape; a method with too many rollbacks is silently linked
+  without it. Library functions that build data which is always stored (like the
+  polygon constructors and builders) are `@noinline` — see
+  `geometry/polygon.scala`.
 
 Note: `Arr(...)` literals are safe in library code too — `Arr.apply` has
 concrete-arity `inline` overloads (0..12) that compile to native `js.Array(...)`

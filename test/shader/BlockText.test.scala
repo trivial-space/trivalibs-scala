@@ -7,4 +7,5 @@ import trivalibs.graphics.math.gpu.Block
   * `stmt: String` reads better than wrapping every assertion. Test scope only —
   * library users go through `Block.unwrap`.
   */
-given Conversion[Block, String] = Block.unwrap(_)
+object BlockText:
+  given Conversion[Block, String] = Block.unwrap(_)

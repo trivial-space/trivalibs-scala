@@ -220,12 +220,12 @@ def main(): Unit =
           quadPanel.set(width = 800, height = 800)
 
       // Intermediate shapes: counter-rotating around Y
-      triTransform.rotation.setFromRotationY(t)
-      quadTransform.rotation.setFromRotationY(-t * 0.75)
+      triTransform.rotation.setRotationY(t)
+      quadTransform.rotation.setRotationY(-t * 0.75)
 
       // Canvas quads: slower rotation, opposite phases
-      leftTransform.rotation.setFromRotationY(t * 0.38)
-      rightTransform.rotation.setFromRotationY(-(t * 0.42) - Pi * 0.15)
+      leftTransform.rotation.setRotationY(t * 0.38)
+      rightTransform.rotation.setRotationY(-(t * 0.42) - Pi * 0.15)
 
       val shapePV = shapeCam.viewProjMat
       val canvasPV = canvasCam.viewProjMat

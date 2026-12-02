@@ -198,15 +198,19 @@ trait Mat4ImmutableOps[Mat]:
 
   /** Perspective projection for WebGPU clip-space depth [0, 1], right-handed.
     * @param fovY vertical field of view in radians
+    * @param far `Double.PositiveInfinity` for an infinite far plane
     */
   def perspective(fovY: Double, aspect: Double, near: Double, far: Double): Mat =
-    val f    = 1.0 / (fovY * 0.5).tan
+    val f = 1.0 / (fovY * 0.5).tan
+    val infinite = far == Double.PositiveInfinity
     val rInv = 1.0 / (near - far)
+    val m22 = if infinite then -1.0 else far * rInv
+    val m32 = if infinite then -near else near * far * rInv
     create(
-      f / aspect, 0.0,        0.0,               0.0,
-      0.0,        f,          0.0,               0.0,
-      0.0,        0.0,        far * rInv,        -1.0,
-      0.0,        0.0,        near * far * rInv, 0.0,
+      f / aspect, 0.0, 0.0, 0.0,
+      0.0,        f,   0.0, 0.0,
+      0.0,        0.0, m22, -1.0,
+      0.0,        0.0, m32, 0.0,
     )
 
   /** View matrix — right-handed lookAt. Eye position and target given as xyz components. */
@@ -373,8 +377,8 @@ trait Mat4ImmutableOps[Mat]:
       val ns = -s
       create(
         m.m00, m.m01, m.m02, m.m03,
-        c * m.m10 + ns * m.m20, c * m.m11 + ns * m.m21, c * m.m12 + ns * m.m22, c * m.m13 + ns * m.m23,
-        s * m.m10 + c * m.m20,  s * m.m11 + c * m.m21,  s * m.m12 + c * m.m22,  s * m.m13 + c * m.m23,
+        c * m.m10 + s * m.m20, c * m.m11 + s * m.m21, c * m.m12 + s * m.m22, c * m.m13 + s * m.m23,
+        ns * m.m10 + c * m.m20,  ns * m.m11 + c * m.m21,  ns * m.m12 + c * m.m22,  ns * m.m13 + c * m.m23,
         m.m30, m.m31, m.m32, m.m33,
       )
 
@@ -383,9 +387,9 @@ trait Mat4ImmutableOps[Mat]:
       val s = angle.sin
       val ns = -s
       create(
-        c * m.m00 + s * m.m20,  c * m.m01 + s * m.m21,  c * m.m02 + s * m.m22,  c * m.m03 + s * m.m23,
+        c * m.m00 + ns * m.m20,  c * m.m01 + ns * m.m21,  c * m.m02 + ns * m.m22,  c * m.m03 + ns * m.m23,
         m.m10, m.m11, m.m12, m.m13,
-        ns * m.m00 + c * m.m20, ns * m.m01 + c * m.m21, ns * m.m02 + c * m.m22, ns * m.m03 + c * m.m23,
+        s * m.m00 + c * m.m20, s * m.m01 + c * m.m21, s * m.m02 + c * m.m22, s * m.m03 + c * m.m23,
         m.m30, m.m31, m.m32, m.m33,
       )
 
@@ -394,8 +398,8 @@ trait Mat4ImmutableOps[Mat]:
       val s = angle.sin
       val ns = -s
       create(
-        c * m.m00 + ns * m.m10, c * m.m01 + ns * m.m11, c * m.m02 + ns * m.m12, c * m.m03 + ns * m.m13,
-        s * m.m00 + c * m.m10,  s * m.m01 + c * m.m11,  s * m.m02 + c * m.m12,  s * m.m03 + c * m.m13,
+        c * m.m00 + s * m.m10, c * m.m01 + s * m.m11, c * m.m02 + s * m.m12, c * m.m03 + s * m.m13,
+        ns * m.m00 + c * m.m10,  ns * m.m01 + c * m.m11,  ns * m.m02 + c * m.m12,  ns * m.m03 + c * m.m13,
         m.m20, m.m21, m.m22, m.m23,
         m.m30, m.m31, m.m32, m.m33,
       )
@@ -404,7 +408,7 @@ trait Mat4MutableOps[Mat]:
 
   extension (m: Mat)(using mb: Mat4Mutable[Mat])
     @inline
-    def set[Mat4_](other: Mat4_)(using Mat4Base[Mat4_]): Unit =
+    def set[Mat4_](other: Mat4_)(using Mat4Base[Mat4_]): Mat =
       m.m00 = other.m00
       m.m01 = other.m01
       m.m02 = other.m02
@@ -421,11 +425,12 @@ trait Mat4MutableOps[Mat]:
       m.m31 = other.m31
       m.m32 = other.m32
       m.m33 = other.m33
+      m
     @inline
     def :=[Mat4_](other: Mat4_)(using Mat4Base[Mat4_]): Unit =
       m.set(other)
 
-    def setIdentity(): Unit =
+    def setIdentity(): Mat =
       m.m00 = 1.0
       m.m01 = 0.0
       m.m02 = 0.0
@@ -442,6 +447,63 @@ trait Mat4MutableOps[Mat]:
       m.m31 = 0.0
       m.m32 = 0.0
       m.m33 = 1.0
+      m
+
+    /** `m * other` written into `out`, which may be `m` or `other`. */
+    def mulTo[Mat4_](out: Mat, other: Mat4_)(using Mat4Base[Mat4_]): Mat =
+      val a00 = m.m00
+      val a01 = m.m01
+      val a02 = m.m02
+      val a03 = m.m03
+      val a10 = m.m10
+      val a11 = m.m11
+      val a12 = m.m12
+      val a13 = m.m13
+      val a20 = m.m20
+      val a21 = m.m21
+      val a22 = m.m22
+      val a23 = m.m23
+      val a30 = m.m30
+      val a31 = m.m31
+      val a32 = m.m32
+      val a33 = m.m33
+      val b00 = other.m00
+      val b01 = other.m01
+      val b02 = other.m02
+      val b03 = other.m03
+      val b10 = other.m10
+      val b11 = other.m11
+      val b12 = other.m12
+      val b13 = other.m13
+      val b20 = other.m20
+      val b21 = other.m21
+      val b22 = other.m22
+      val b23 = other.m23
+      val b30 = other.m30
+      val b31 = other.m31
+      val b32 = other.m32
+      val b33 = other.m33
+      out.m00 = a00 * b00 + a10 * b01 + a20 * b02 + a30 * b03
+      out.m01 = a01 * b00 + a11 * b01 + a21 * b02 + a31 * b03
+      out.m02 = a02 * b00 + a12 * b01 + a22 * b02 + a32 * b03
+      out.m03 = a03 * b00 + a13 * b01 + a23 * b02 + a33 * b03
+      out.m10 = a00 * b10 + a10 * b11 + a20 * b12 + a30 * b13
+      out.m11 = a01 * b10 + a11 * b11 + a21 * b12 + a31 * b13
+      out.m12 = a02 * b10 + a12 * b11 + a22 * b12 + a32 * b13
+      out.m13 = a03 * b10 + a13 * b11 + a23 * b12 + a33 * b13
+      out.m20 = a00 * b20 + a10 * b21 + a20 * b22 + a30 * b23
+      out.m21 = a01 * b20 + a11 * b21 + a21 * b22 + a31 * b23
+      out.m22 = a02 * b20 + a12 * b21 + a22 * b22 + a32 * b23
+      out.m23 = a03 * b20 + a13 * b21 + a23 * b22 + a33 * b23
+      out.m30 = a00 * b30 + a10 * b31 + a20 * b32 + a30 * b33
+      out.m31 = a01 * b30 + a11 * b31 + a21 * b32 + a31 * b33
+      out.m32 = a02 * b30 + a12 * b31 + a22 * b32 + a32 * b33
+      out.m33 = a03 * b30 + a13 * b31 + a23 * b32 + a33 * b33
+      out
+    /** In place: `m = m * other`. */
+    @inline
+    def *=[Mat4_](other: Mat4_)(using Mat4Base[Mat4_]): Unit =
+      m.mulTo(m, other)
 
     def transposeTo(out: Mat): Mat =
       val a00 = m.m00
@@ -545,14 +607,14 @@ trait Mat4MutableOps[Mat]:
       out.m01 = m.m01
       out.m02 = m.m02
       out.m03 = m.m03
-      out.m10 = c * t10 + ns * t20
-      out.m11 = c * t11 + ns * t21
-      out.m12 = c * t12 + ns * t22
-      out.m13 = c * t13 + ns * t23
-      out.m20 = s * t10 + c * t20
-      out.m21 = s * t11 + c * t21
-      out.m22 = s * t12 + c * t22
-      out.m23 = s * t13 + c * t23
+      out.m10 = c * t10 + s * t20
+      out.m11 = c * t11 + s * t21
+      out.m12 = c * t12 + s * t22
+      out.m13 = c * t13 + s * t23
+      out.m20 = ns * t10 + c * t20
+      out.m21 = ns * t11 + c * t21
+      out.m22 = ns * t12 + c * t22
+      out.m23 = ns * t13 + c * t23
       out.m30 = m.m30
       out.m31 = m.m31
       out.m32 = m.m32
@@ -573,18 +635,18 @@ trait Mat4MutableOps[Mat]:
       val t21 = m.m21
       val t22 = m.m22
       val t23 = m.m23
-      out.m00 = c * t00 + s * t20
-      out.m01 = c * t01 + s * t21
-      out.m02 = c * t02 + s * t22
-      out.m03 = c * t03 + s * t23
+      out.m00 = c * t00 + ns * t20
+      out.m01 = c * t01 + ns * t21
+      out.m02 = c * t02 + ns * t22
+      out.m03 = c * t03 + ns * t23
       out.m10 = m.m10
       out.m11 = m.m11
       out.m12 = m.m12
       out.m13 = m.m13
-      out.m20 = ns * t00 + c * t20
-      out.m21 = ns * t01 + c * t21
-      out.m22 = ns * t02 + c * t22
-      out.m23 = ns * t03 + c * t23
+      out.m20 = s * t00 + c * t20
+      out.m21 = s * t01 + c * t21
+      out.m22 = s * t02 + c * t22
+      out.m23 = s * t03 + c * t23
       out.m30 = m.m30
       out.m31 = m.m31
       out.m32 = m.m32
@@ -605,14 +667,14 @@ trait Mat4MutableOps[Mat]:
       val t11 = m.m11
       val t12 = m.m12
       val t13 = m.m13
-      out.m00 = c * t00 + ns * t10
-      out.m01 = c * t01 + ns * t11
-      out.m02 = c * t02 + ns * t12
-      out.m03 = c * t03 + ns * t13
-      out.m10 = s * t00 + c * t10
-      out.m11 = s * t01 + c * t11
-      out.m12 = s * t02 + c * t12
-      out.m13 = s * t03 + c * t13
+      out.m00 = c * t00 + s * t10
+      out.m01 = c * t01 + s * t11
+      out.m02 = c * t02 + s * t12
+      out.m03 = c * t03 + s * t13
+      out.m10 = ns * t00 + c * t10
+      out.m11 = ns * t01 + c * t11
+      out.m12 = ns * t02 + c * t12
+      out.m13 = ns * t03 + c * t13
       out.m20 = m.m20
       out.m21 = m.m21
       out.m22 = m.m22

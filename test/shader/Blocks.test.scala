@@ -5,6 +5,8 @@ import trivalibs.graphics.math.gpu.*
 import trivalibs.graphics.math.gpu.given
 import trivalibs.utils.js.Arr
 
+import BlockText.given
+
 class BlocksTest extends FunSuite:
 
   // ---------------------------------------------------------------------------

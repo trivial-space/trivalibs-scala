@@ -28,6 +28,11 @@ object F32Layout:
   @scala.annotation.implicitNotFound(
     "A vertex field of type ${T} does not take ${N} values: Float and Double take 1, Vec2 2, Vec3 3, Vec4 4.",
   )
+  // `summonFrom` cannot bind a type variable inside a refinement
+  // (`F32Type[T] { type Floats = n }`), a given parameter can; `floatsOf` then
+  // matches `FloatsOf[T, n]`. The result is a constant for the optimizer, not
+  // for `inline if` (it expands to a block), so compile-time size checks summon
+  // the witness with the expected literal (`summonInline[FloatsOf[T, 3]]`).
   sealed trait FloatsOf[T, N <: Int]
 
   object FloatsOf:

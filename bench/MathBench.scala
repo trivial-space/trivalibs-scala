@@ -403,6 +403,48 @@ def mat4MulMat4(n: Int): Double =
     i += 1
   m.m00
 
+@JSExportTopLevel("mat4MulMat4InPlace", moduleID = "math_bench")
+def mat4MulMat4InPlace(n: Int): Double =
+  val m = Mat4.identity
+  val r = Mat4.fromRotationY(0.0001)
+  var i = 0
+  while i < n do
+    m *= r
+    i += 1
+  m.m00
+
+private val mvpUniform = new F32Array(16)
+
+/** Model-view-projection written to a uniform, as `binding.set(vp * model)`. */
+@JSExportTopLevel("mvpSetProduct", moduleID = "math_bench")
+def mvpSetProduct(n: Int): Double =
+  val vp = Mat4.perspective(0.8, 1.5, 0.1, 100.0) * Mat4.fromRotationY(0.3)
+  val model = Mat4.identity
+  var s = 0.0
+  var i = 0
+  while i < n do
+    model.m30 = i * 0.001
+    val mvp = vp * model
+    F32Type[Mat4].writeUniform(mvpUniform, 0, mvp)
+    s += mvpUniform(12)
+    i += 1
+  s
+
+/** The same, as `binding.set(vp.mulTo(scratch, model))`. */
+@JSExportTopLevel("mvpSetMulTo", moduleID = "math_bench")
+def mvpSetMulTo(n: Int): Double =
+  val vp = Mat4.perspective(0.8, 1.5, 0.1, 100.0) * Mat4.fromRotationY(0.3)
+  val model = Mat4.identity
+  val scratch = Mat4.identity
+  var s = 0.0
+  var i = 0
+  while i < n do
+    model.m30 = i * 0.001
+    F32Type[Mat4].writeUniform(mvpUniform, 0, vp.mulTo(scratch, model))
+    s += mvpUniform(12)
+    i += 1
+  s
+
 @JSExportTopLevel("mat4Inverse", moduleID = "math_bench")
 def mat4Inverse(n: Int): Double =
   val m = Mat4.perspective(0.8, 1.5, 0.1, 100.0) * Mat4.fromRotationY(0.3)
@@ -433,6 +475,27 @@ def sway64(n: Int): Double =
       t.translation = Vec3(i % 8, i / 8, 0.0)
       t.rotation = Quat.fromRotationZ(angle)
       val mvp = vp * t.matrix
+      F32Type[Mat4].writeUniform(swayUniform, 0, mvp)
+      s += mvp.m30
+      i += 1
+    k += 1
+  s
+
+/** [[sway64]] with the product written into a reused matrix. */
+@JSExportTopLevel("sway64MulTo", moduleID = "math_bench")
+def sway64MulTo(n: Int): Double =
+  val vp = swayCam.viewProjMat
+  val t = Transform()
+  val mvp = Mat4.identity
+  var s = 0.0
+  var k = 0
+  while k < n do
+    var i = 0
+    while i < 64 do
+      val angle = (k * 0.016 + i * 0.3).sin * 0.05
+      t.translation = Vec3(i % 8, i / 8, 0.0)
+      t.rotation = Quat.fromRotationZ(angle)
+      vp.mulTo(mvp, t.matrix)
       F32Type[Mat4].writeUniform(swayUniform, 0, mvp)
       s += mvp.m30
       i += 1

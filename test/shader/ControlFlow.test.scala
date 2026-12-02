@@ -4,6 +4,8 @@ import munit.FunSuite
 import trivalibs.graphics.math.gpu.{*, given}
 import trivalibs.graphics.shader.given
 
+import BlockText.given
+
 class ControlFlowTest extends FunSuite:
 
   // ---------------------------------------------------------------------------

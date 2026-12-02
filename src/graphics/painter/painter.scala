@@ -118,6 +118,12 @@ class Painter private[painter] (
   /** The surface's format: the default panel format and the `show` target. */
   val preferredFormat: TextureFormat = surface.format
 
+  /** Print the generated WGSL of every shade created while this is true, to the
+    * console. Off by default; for a debug session set `p.logShaders = true`
+    * at the top of the setup, or around the one shade to inspect.
+    */
+  var logShaders: Boolean = false
+
   private var nextShadeId = 0
 
   private val resizeCallbacks = Arr[(Double, Double) => Unit]()
@@ -502,7 +508,7 @@ class Painter private[painter] (
     val panelDecls = schemaGen.panelDecls(panels)
     val wgsl =
       if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
-    log(wgsl)
+    if logShaders then log(wgsl)
     val module = device.createShaderModule(Obj.literal(code = wgsl))
     val vbl: Opt[js.Dynamic] =
       if isLayer then null else schemaGen.vertexBufferLayout(attribs)
