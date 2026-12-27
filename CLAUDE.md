@@ -247,16 +247,16 @@ minimal JS:
   type is nullable again, and the `Opt` ops would shadow `js.Dynamic` /
   `Selectable` members. Nullable fields, vars and params are typed `Opt[…]`; no
   `scala.language.unsafeNulls`.
-- **No `case class` for keys**: Build string keys manually with `s"..."` for
-  cache lookups in `Dict`.
+- **No `case class`**: it links equality, hashing and printing for every type,
+  plus Scala collections. Use a plain `class`. For cache lookups in a `Dict`,
+  build string keys manually with `s"..."`.
+- **Plain Scala classes for structured data**, not `extends js.Object`: the
+  linker cannot optimize JS classes the same way. A release build shortens the
+  field names, so `js.Object` is for data whose fields JS code reads or writes
+  by name, and for facades.
 - **`.map/.filter/.sortBy` must delegate to JS**: Use `inline` extension methods
   on `Arr` that compile to raw `js.Array` methods — never Scala collection
   traits. Add new helpers as needed.
-- **JS-native classes for structured data**: `class Foo(...) extends js.Object`
-  preserves field names in JS output with zero overhead. But try pure scala
-  classes without js.Object first, to let the scala compiler apply its full set
-  of optimisations. If we observe compile size regressions or need runtime field
-  names, we can resolve to js.Object extension.
 - **`js.Dynamic` / `Obj.literal`** fine internally; user-facing API typed.
 - **No Scala/Java exceptions**: never `throw new NoSuchElementException`,
   `IllegalArgumentException`, `RuntimeException`, etc. — Scala.js renders these
@@ -387,6 +387,24 @@ of casting it, like `NarrowingDataView` in `utils/bufferdata.scala`.
   Previous examples are never deleted and must keep compiling.
 - When writing new shader code in examples, prefer the scala shader DSL over raw
   WGSL strings.
+- **Plain data, type classes, extensions.** The default for all library design:
+  - A type only holds data: a vector, a (named) tuple, an `Arr` behind an opaque
+    type, or a class with nothing but fields. No functions as fields.
+  - Operations are extensions. What an operation needs from a generic type is a
+    type class with `given` instances (`Lerp`), not a base trait.
+  - Classes are plain, not `case class`. Staying close to JS and small comes
+    before idiomatic Scala. Fields are `var` where changing them in a running
+    sketch makes sense, otherwise `val`; the emitted code is the same.
+  - A library function never changes its arguments, unless changing them is its
+    purpose (`+=`, `set`). It returns something new.
+  - A class with methods, or another design, needs a substantial, measured
+    performance gain in the linked JS.
+  - Objects that own GPU resources or keep state over time (`Painter`, `Panel`,
+    `CanvasInput`) are not data and stay classes.
+
+  Plain data can go anywhere: into a buffer, into shader code, through any other
+  library's functions.
+
 - **No props / options classes.** Rust needs a props struct (plus a `Default`
   impl and `..default()` spread) because it has no optional arguments; Scala
   does. When porting such an API, expand the struct into default parameters on
