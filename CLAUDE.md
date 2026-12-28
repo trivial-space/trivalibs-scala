@@ -219,6 +219,9 @@ bundle.** Optimization is critical: zero Scala stdlib at runtime, only the type
 system and compile-time features. Every runtime construct must compile to
 minimal JS:
 
+- **Zero-cost abstractions wherever feasible.** Wrapping a value in an opaque
+  type and unwrapping it is type checking only and leaves nothing in the linked
+  JS.
 - **No `enum`**: Use `opaque type Foo = String` with `val` constants in the
   companion. Add `extension (x: Foo) inline def toJs: js.Any` if the opaque type
   must be passed to `js.Dynamic.literal`. Note: `inline val` is not allowed on
@@ -364,6 +367,9 @@ avoid them; in `inline` library helpers, route through native JS:
 
 ### Diagnosing bundle size
 
+**Performance measurements and checks of the emitted code always use the `full`
+link, with `smallestmodules`** to isolate the code in question.
+
 `bun run examples:inspect` (or `examples:inspect:watch`) builds the examples
 with `smallestmodules`: one module per class, so module filenames reveal exactly
 which classes (and which stdlib subtrees) are pulled in. It keeps the `full`
@@ -395,8 +401,13 @@ of casting it, like `NarrowingDataView` in `utils/bufferdata.scala`.
   - Classes are plain, not `case class`. Staying close to JS and small comes
     before idiomatic Scala. Fields are `var` where changing them in a running
     sketch makes sense, otherwise `val`; the emitted code is the same.
-  - A library function never changes its arguments, unless changing them is its
-    purpose (`+=`, `set`). It returns something new.
+  - **Immutable by default, also with plain classes.** An operation returns
+    something new and never changes its receiver or arguments. Its name is the
+    plain present tense: `normalize`, `invert`, not `normalized`, `inverted`.
+  - **Mutation always shows in the name:** `…Self` changes the value itself,
+    `…To(out)` writes into an existing one, plus `set…`, `:=` and the compound
+    operators (`+=`). Full table:
+    `src/graphics/math/api_and_naming_conventions.md`.
   - A class with methods, or another design, needs a substantial, measured
     performance gain in the linked JS.
   - Objects that own GPU resources or keep state over time (`Painter`, `Panel`,
