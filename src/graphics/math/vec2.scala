@@ -3,7 +3,10 @@ package trivalibs.graphics.math
 import trivalibs.utils.numbers.NumExt.given
 
 // ---------------------------------------------------------------------------
-// Generic variants — purely abstract shared contract between CPU and GPU.
+// Generic variants — purely abstract, `Num` is `Double` or `FloatExpr`.
+// `Vec2ImmutableOpsG` is implemented by the GPU expressions only. The CPU has
+// `Vec2ImmutableOps` below; both are kept in sync by hand, see
+// `api_and_naming_conventions.md`.
 // ---------------------------------------------------------------------------
 
 trait Vec2BaseG[Num, Vec]:

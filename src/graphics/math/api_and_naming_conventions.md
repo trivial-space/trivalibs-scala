@@ -24,10 +24,9 @@ Tuples are pure values: their `ImmutableOps` chain without aliasing or mutation.
 
 The math types live in three layers, mirrored by the directory layout:
 
-- `math/` (root) — the **generic** traits `Vec*BaseG[Num, Vec]` /
-  `Vec*ImmutableOpsG[Num, Vec]`. These are the purely abstract shared contract:
-  the same operation set, parameterized over the numeric type `Num` and the
-  container type `Vec`. They have no implementations of their own.
+- `math/` (root) — the traits of both sides. The **generic** ones,
+  `Vec*BaseG[Num, Vec]` / `Vec*ImmutableOpsG[Num, Vec]`, are parameterized over
+  the numeric type `Num` and the container type `Vec`, and purely abstract.
 - `math/cpu/` — the **CPU** layer. `Vec*Base[Vec]` extends
   `Vec*BaseG[Double, Vec]`, fixing the numeric type to `Double`, and adds
   concrete Double implementations plus CPU-only traits (`Vec*Mutable`,
@@ -42,23 +41,31 @@ The math types live in three layers, mirrored by the directory layout:
   package also re-exports the CPU class names (`Vec2`, `Mat4`, …) for use in
   shader contract definitions.
 
-The key point: the generic `*G` traits are what make a single algorithm work
-across both CPU values and GPU expressions. The CPU side specializes `Num` to
-`Double`; the GPU side specializes `Num` to `FloatExpr`.
+In practice the `*G` traits are the traits of the GPU side, where numbers are
+`FloatExpr` instead of `Double`. The CPU side only builds on `Vec*BaseG` /
+`Mat*BaseG`, with `Num` fixed to `Double`, and has operators of its own. What
+both sides share are the names, so an expression reads the same on either side.
+
+**`Vec*ImmutableOps` (CPU) and `Vec*ImmutableOpsG` (GPU) are kept in sync by
+hand**, and so are the `Mat*` pairs. Neither extends the other, so the compiler
+does not report a missing operation. An operation that exists on both sides is
+added, renamed or removed in both traits in the same step, with the same name
+and parameters; only the vector operand of a CPU `+ - * /` may also be of
+another representation. CPU-only operations (`from`, the Béziers, matrix
+constructors and the like) have no counterpart.
 
 ## Type hierarchy
 
 On the CPU side, each vector/matrix type is supported by a set of traits:
 
-- `Vec*BaseG` / `Mat*BaseG` — generic read-only contract (the abstract shared
-  layer)
+- `Vec*BaseG` / `Mat*BaseG` — generic read-only contract
 - `Vec*Base` / `Mat*Base` — extends `*BaseG[Double, …]`; read-only field
   accessors (`x`, `y`, `m00`, …) plus scalar helpers that return no new instance
   (`dot`, `length_squared`, `length` for vectors; `determinant` for matrices)
 - `Vec*Mutable` / `Mat*Mutable` — extends Base, adds field setters (`x_=`,
   `m00_=`, …)
-- `Vec*ImmutableOpsG` / `Mat*ImmutableOpsG` — generic contract for operations
-  that return a new instance via `create`
+- `Vec*ImmutableOpsG` / `Mat*ImmutableOpsG` — the same for operations that
+  return a new instance via `create`; implemented by the GPU expressions only
 - `Vec*ImmutableOps` / `Mat*ImmutableOps` — the `Double` CPU implementation of
   the immutable ops
 - `Vec*MutableOps` / `Mat*MutableOps` — operations that write into an existing

@@ -3,7 +3,10 @@ package trivalibs.graphics.math
 import trivalibs.utils.numbers.NumExt.given
 
 // ---------------------------------------------------------------------------
-// Generic variants — used to define shared contract between CPU and GPU expression layer (shader DSL).
+// Generic variants — purely abstract, `Num` is `Double` or `FloatExpr`.
+// `Mat2ImmutableOpsG` is implemented by the GPU expressions only. The CPU has
+// `Mat2ImmutableOps` below; both are kept in sync by hand, see
+// `api_and_naming_conventions.md`.
 // ---------------------------------------------------------------------------
 
 // Column-major 2x2 matrix traits
