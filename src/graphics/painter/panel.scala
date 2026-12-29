@@ -126,8 +126,8 @@ class Panel private[painter] (val painter: Painter):
   private var depthResolvePending: Boolean = false
   private var msaaTextures: Arr[GPUTexture] = Arr()
   private var msaaViews: Arr[GPUTextureView] = Arr()
-  private var allocatedWidth: Int = 0
-  private var allocatedHeight: Int = 0
+  private[painter] var allocatedWidth: Int = 0
+  private[painter] var allocatedHeight: Int = 0
   // Usage bits the color slots were allocated with. A source needs the copy
   // bits on top; only a missing bit reallocates.
   private var allocatedUsage: Int = 0
@@ -157,8 +157,27 @@ class Panel private[painter] (val painter: Painter):
   // whenever `sourceView` changes.
   private[painter] var sourceGroup: Opt[GPUBindGroup] = null
 
-  private[painter] def panelWidth: Int = allocatedWidth
-  private[painter] def panelHeight: Int = allocatedHeight
+  /** Width in pixels at the next `paint`: the one it was given, else the
+    * source's own unless `followSurface`, else the painter's current
+    * [[Painter.width]]. So it is right before the first paint and directly
+    * after a resize. A frozen panel keeps the size it was painted at.
+    *
+    * An `Int`, like the `width` parameter of [[set]]: `p.panel(width =
+    * other.width)`. For an aspect ratio, convert one side first
+    * (`panel.width.toDouble / panel.height`).
+    */
+  def width: Int =
+    if frozen then allocatedWidth
+    else if specWidth > 0 then specWidth
+    else if hasSource && !followSurface then sourceWidth
+    else painter.width.toInt
+
+  /** Height in pixels at the next `paint`, see [[width]]. */
+  def height: Int =
+    if frozen then allocatedHeight
+    else if specHeight > 0 then specHeight
+    else if hasSource && !followSurface then sourceHeight
+    else painter.height.toInt
 
   /** Effective number of mip levels: an explicit `mipLevels`, or — when
     * `mipLevels == 0` (set via `mips = true`) — the full chain computed from
@@ -416,7 +435,7 @@ class Panel private[painter] (val painter: Painter):
     // A source-only panel's size doesn't depend on the surface, so its content
     // is complete here instead of on a paint that may never come.
     if sourceOnly then
-      ensureSize(0, 0)
+      ensureSize()
       if !directSource then painter.renderPanel(this)
     this
 
@@ -728,22 +747,14 @@ class Panel private[painter] (val painter: Painter):
     w != allocatedWidth || h != allocatedHeight || needsRealloc ||
       (allocatedUsage & colorUsage) != colorUsage
 
-  /** Resolve the panel size — explicit, else the source's own unless
-    * `followSurface`, else the surface's — and reallocate when it or an
-    * allocation input changed. Keeps a source's pixels across the reallocation,
-    * and moves them between slot 0 and the source texture when the path
-    * changes.
+  /** Bring the allocation to [[width]] × [[height]]: reallocate when the size
+    * or an allocation input changed. Keeps a source's pixels across the
+    * reallocation, and moves them between slot 0 and the source texture when
+    * the path changes.
     */
-  private[painter] def ensureSize(surfaceW: Int, surfaceH: Int): Unit =
-    val useSource = hasSource && !followSurface
-    val w =
-      if specWidth > 0 then specWidth
-      else if useSource then sourceWidth
-      else surfaceW
-    val h =
-      if specHeight > 0 then specHeight
-      else if useSource then sourceHeight
-      else surfaceH
+  private[painter] def ensureSize(): Unit =
+    val w = width
+    val h = height
     val direct = directSource
     if sourceInSlot0 && (!direct || allocationStale(w, h)) then
       adoptSlot0AsSource()
@@ -856,7 +867,7 @@ class Panel private[painter] (val painter: Painter):
       // reallocation must not keep them as the source.
       releaseSourceTexture()
       sourceInSlot0 = false
-      ensureSize(0, 0)
+      ensureSize()
       TextureSource.upload(
         painter.queue,
         source,

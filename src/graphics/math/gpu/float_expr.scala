@@ -281,10 +281,17 @@ given Vec2BaseG[FloatExpr, Vec2Expr]:
       s"distance(${v.wgsl}, ${other.wgsl})",
     )
     def distance(other: Vec2): FloatExpr = v.distance(other.toExpr)
+    // WGSL's `cross` is 3D only. Written with a builtin, so that each operand
+    // is emitted once.
+    def cross(other: Vec2Expr): FloatExpr = FloatExpr(
+      s"determinant(mat2x2<f32>(${v.wgsl}, ${other.wgsl}))",
+    )
+    def cross(other: Vec2): FloatExpr = v.cross(other.toExpr)
 
 /** Vector ops for `Vec2Expr` / `Vec3Expr` / `Vec4Expr` (this and the analogous
   * `Vec3`/`Vec4` givens below): component-wise `+ - * /` (vector or scalar),
-  * `.dot`, `.length`, `.distance`, `.normalize`, `.cross` (Vec3), `.mix`,
+  * `.dot`, `.length`, `.distance`, `.normalize`, `.cross` (Vec3, and Vec2 as a
+  * scalar), `.perp` (Vec2), `.mix`,
   * `.clamp`/`.clamp01`, `.min`/`.max`, `.abs`/`.floor`/`.fract`/`.sqrt`/
   * `.inverseSqrt`/`.trunc`/`.exp2`, `.pow` (vector or scalar exponent),
   * `.smoothstep` (vector or scalar edges), `.fit0111`/ `.fit1101`, and swizzles
@@ -332,6 +339,8 @@ given Vec2ImmutableOpsG[FloatExpr, Vec2Expr]:
     def /(other: Vec2): Vec2Expr = v / other.toExpr
 
     override def normalize: Vec2Expr = Vec2Expr(s"normalize(${v.wgsl})")
+    override def perp: Vec2Expr =
+      Vec2Expr(s"(${v.wgsl}.yx * vec2<f32>(-1.0, 1.0))")
     override def abs: Vec2Expr = Vec2Expr(s"abs(${v.wgsl})")
     override def sign: Vec2Expr = Vec2Expr(s"sign(${v.wgsl})")
     override def floor: Vec2Expr = Vec2Expr(s"floor(${v.wgsl})")
@@ -912,6 +921,7 @@ given Mat2ImmutableOpsG[FloatExpr, Mat2Expr]:
       Vec2Expr(s"(${m.wgsl} * ${v.toExpr.wgsl})")
     def *(other: Mat2): Mat2Expr =
       Mat2Expr(s"(${m.wgsl} * ${other.toExpr.wgsl})")
+    def transpose: Mat2Expr = Mat2Expr(s"transpose(${m.wgsl})")
 
 // ---------------------------------------------------------------------------
 // Mat3
@@ -963,6 +973,7 @@ given Mat3ImmutableOpsG[FloatExpr, Mat3Expr]:
       Vec3Expr(s"(${m.wgsl} * ${v.toExpr.wgsl})")
     def *(other: Mat3): Mat3Expr =
       Mat3Expr(s"(${m.wgsl} * ${other.toExpr.wgsl})")
+    def transpose: Mat3Expr = Mat3Expr(s"transpose(${m.wgsl})")
 
 // ---------------------------------------------------------------------------
 // Mat4
@@ -1016,6 +1027,7 @@ given Mat4ImmutableOpsG[FloatExpr, Mat4Expr]:
       Vec4Expr(s"(${m.wgsl} * ${v.toExpr.wgsl})")
     def *(other: Mat4): Mat4Expr =
       Mat4Expr(s"(${m.wgsl} * ${other.toExpr.wgsl})")
+    def transpose: Mat4Expr = Mat4Expr(s"transpose(${m.wgsl})")
 
 // ---------------------------------------------------------------------------
 // Swizzles — consecutive sub-vector splits + full-arity reverse.
@@ -1089,8 +1101,8 @@ object vec2:
     */
   def apply(scalar: Double): Vec2Expr = apply(scalar: FloatExpr)
 
-/** GPU `vec3<f32>` constructor: `vec3(x, y, z)`, `vec3(xy, z)`, or
-  * `vec3(scalar)`.
+/** GPU `vec3<f32>` constructor: `vec3(x, y, z)`, `vec3(xy, z)`, `vec3(x, yz)`,
+  * or `vec3(scalar)`.
   */
 object vec3:
   def apply(x: FloatExpr, y: FloatExpr, z: FloatExpr): Vec3Expr =
@@ -1100,6 +1112,9 @@ object vec3:
   )
   def apply(xy: Vec2Expr, z: FloatExpr): Vec3Expr =
     Vec3Expr(s"vec3<f32>(${xy.wgsl}, ${z.wgsl})")
+  @annotation.targetName("vec3FromXYz")
+  def apply(x: FloatExpr, yz: Vec2Expr): Vec3Expr =
+    Vec3Expr(s"vec3<f32>(${x.wgsl}, ${yz.wgsl})")
 
   /** Lift a CPU [[Vec3]] into the shader — `vec3(CeilTint)`. Useful in operator
     * receiver position, where implicit conversion does not fire:
@@ -1111,8 +1126,9 @@ object vec3:
   /** Literal broadcast — see the note on `vec2.apply(scalar: Double)`. */
   def apply(scalar: Double): Vec3Expr = apply(scalar: FloatExpr)
 
-/** GPU `vec4<f32>` constructor: `vec4(x,y,z,w)`, `vec4(xyz, w)`, `vec4(xy, z,
-  * w)`, or `vec4(scalar)`. Common for colors: `vec4(rgb, 1.0)`.
+/** GPU `vec4<f32>` constructor: from scalars and shorter vectors in any split,
+  * such as `vec4(x, y, z, w)`, `vec4(xyz, w)`, `vec4(xy, zw)` or
+  * `vec4(x, y, zw)`, or `vec4(scalar)`. Common for colors: `vec4(rgb, 1.0)`.
   */
 object vec4:
   def apply(x: FloatExpr, y: FloatExpr, z: FloatExpr, w: FloatExpr): Vec4Expr =
@@ -1121,6 +1137,18 @@ object vec4:
     Vec4Expr(s"vec4<f32>(${xyz.wgsl}, ${w.wgsl})")
   def apply(xy: Vec2Expr, z: FloatExpr, w: FloatExpr): Vec4Expr =
     Vec4Expr(s"vec4<f32>(${xy.wgsl}, ${z.wgsl}, ${w.wgsl})")
+  @annotation.targetName("vec4FromXYzw")
+  def apply(x: FloatExpr, yzw: Vec3Expr): Vec4Expr =
+    Vec4Expr(s"vec4<f32>(${x.wgsl}, ${yzw.wgsl})")
+  @annotation.targetName("vec4FromXyZw")
+  def apply(xy: Vec2Expr, zw: Vec2Expr): Vec4Expr =
+    Vec4Expr(s"vec4<f32>(${xy.wgsl}, ${zw.wgsl})")
+  @annotation.targetName("vec4FromXYzW")
+  def apply(x: FloatExpr, yz: Vec2Expr, w: FloatExpr): Vec4Expr =
+    Vec4Expr(s"vec4<f32>(${x.wgsl}, ${yz.wgsl}, ${w.wgsl})")
+  @annotation.targetName("vec4FromXYZw")
+  def apply(x: FloatExpr, y: FloatExpr, zw: Vec2Expr): Vec4Expr =
+    Vec4Expr(s"vec4<f32>(${x.wgsl}, ${y.wgsl}, ${zw.wgsl})")
   def apply(scalar: FloatExpr): Vec4Expr = Vec4Expr(
     s"vec4<f32>(${scalar.wgsl})",
   )

@@ -52,6 +52,7 @@ object Vec3 extends Vec3ImmutableOps[Vec3]:
   @inline def apply(x: Double, y: Double, z: Double): Vec3 = new Vec3(x, y, z)
   @inline def apply(scalar: Double): Vec3 = new Vec3(scalar, scalar, scalar)
   @inline def apply(xy: Vec2, z: Double): Vec3 = new Vec3(xy.x, xy.y, z)
+  @inline def apply(x: Double, yz: Vec2): Vec3 = new Vec3(x, yz.x, yz.y)
 
   def zero: Vec3 = new Vec3(0.0, 0.0, 0.0)
   def one: Vec3 = new Vec3(1.0, 1.0, 1.0)

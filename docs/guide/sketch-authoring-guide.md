@@ -543,6 +543,13 @@ gives `.modelMat` / `.modelViewProjMat(cam)`. For first-person controls, pair
 `p.input()` with `BasicFirstPersonCameraController` from
 `trivalibs.graphics.scene` — construct it with the camera and the input state,
 then call `controller.update(tpf)` each frame before reading `cam.viewProjMat`.
+Space and Shift move it up and down; with `fly = false` they do nothing and the
+camera keeps its height.
+
+`panel.width` / `panel.height` are the size of a panel at its next `paint`, also
+before the first one, for example to give a second panel the same size:
+`p.panel(width = base.width, height = base.height)`. They are `Int`s, so convert
+one before dividing them.
 
 ## 6. Events
 
@@ -576,10 +583,8 @@ devPreserve(cam)          // pos + rotH/rotV survive the reload, restored in pla
   piece depends on:
 
   ```scala
-  cam.pos = bounds.clearOf(
-    cam.pos,
-    eyeY = if devMode then cam.pos.y else EyeHeight,   // fly in dev, walk in prod
-  )
+  val controller =
+    BasicFirstPersonCameraController(cam, input, fly = devMode) // fly in dev, walk in prod
   ```
 
   Better than a hand-rolled `val Debug = true`, which can be committed in the

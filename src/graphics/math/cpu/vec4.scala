@@ -63,6 +63,14 @@ object Vec4 extends Vec4ImmutableOps[Vec4]:
     new Vec4(xyz.x, xyz.y, xyz.z, w)
   @inline def apply(xy: Vec2, z: Double, w: Double): Vec4 =
     new Vec4(xy.x, xy.y, z, w)
+  @inline def apply(x: Double, yzw: Vec3): Vec4 =
+    new Vec4(x, yzw.x, yzw.y, yzw.z)
+  @inline def apply(xy: Vec2, zw: Vec2): Vec4 =
+    new Vec4(xy.x, xy.y, zw.x, zw.y)
+  @inline def apply(x: Double, yz: Vec2, w: Double): Vec4 =
+    new Vec4(x, yz.x, yz.y, w)
+  @inline def apply(x: Double, y: Double, zw: Vec2): Vec4 =
+    new Vec4(x, y, zw.x, zw.y)
 
   def zero: Vec4 = new Vec4(0.0, 0.0, 0.0, 0.0)
   def one: Vec4 = new Vec4(1.0, 1.0, 1.0, 1.0)

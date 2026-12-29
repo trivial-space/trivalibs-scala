@@ -1118,7 +1118,7 @@ class Painter private[painter] (
 
   private def paintPanel(panel: Panel): Unit =
     if panel.frozen then throw jsError("Painter.paint: the panel is frozen")
-    panel.ensureSize(width.toInt, height.toInt)
+    panel.ensureSize()
     // Its content was produced by `set`.
     if panel.sourceOnly then return
     renderPanel(panel)

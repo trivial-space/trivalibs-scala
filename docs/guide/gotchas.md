@@ -232,6 +232,17 @@ data; the `*` operators and factories handle it for you.
 `animate(tpf => …)` passes **milliseconds** since the last frame (the Rust
 painter's `frame` gets seconds). Scale accordingly (`time += tpf * 0.001`).
 
+### `tpf` has a maximum
+
+After a pause, such as a background tab, `tpf` is at most 125 ms, so nothing
+jumps. Below 8 frames per second the animation therefore runs slower than the
+clock. `animate(maxFrameTime = 250.0): tpf => …` sets another limit, and
+`Double.PositiveInfinity` none, for a time that must follow the clock.
+
+A walking camera moves at most `speed * maxFrameTime` per frame and direction,
+diagonally 1.4 times as far. Keep that below the distance it holds to walls, or
+it can skip through a thin one.
+
 ### Resize callback runs immediately
 
 `p.onResize(cb)` invokes `cb` once right away with the current size, then on

@@ -499,13 +499,111 @@ class HeadlessPainterTest extends FunSuite:
       val panel =
         p.panel(source = solid(2, 2, 40, 80, 160, 255), followSurface = true)
       p.paint(panel)
-      assertEquals((panel.panelWidth, panel.panelHeight), (5, 3))
+      assertEquals((panel.allocatedWidth, panel.allocatedHeight), (5, 3))
       p.show(panel)
       p.awaitReadback().toFuture.map: _ =>
         assertEquals(
           pixels(out),
           Seq.fill(15)(Seq(40.0, 80.0, 160.0, 255.0)).flatten,
         )
+
+  // ---- panel size ----
+
+  private def assertSize(panel: Panel, width: Int, height: Int): Unit =
+    assertEquals((panel.width, panel.height), (width, height))
+
+  // The size a panel reports is the one the next paint allocates.
+  private def assertPaintedAt(panel: Panel, width: Int, height: Int): Unit =
+    assertSize(panel, width, height)
+    panel.painter.paint(panel)
+    assertEquals(
+      (panel.allocatedWidth, panel.allocatedHeight),
+      (width, height),
+    )
+
+  test("a panel knows its size before the first paint"):
+    painterOn(PixelImage(8, 6)).map: p =>
+      val image = solid(2, 3, 40, 80, 160, 255)
+      assertPaintedAt(p.panel(), 8, 6)
+      assertPaintedAt(p.panel(width = 5), 5, 6)
+      assertPaintedAt(p.panel(width = 5, height = 4), 5, 4)
+      assertPaintedAt(p.panel(source = image), 2, 3)
+      assertPaintedAt(p.panel(source = image, height = 7), 2, 7)
+      assertPaintedAt(p.panel(source = image, followSurface = true), 8, 6)
+
+  test("a panel without its own size follows the painter's, until frozen"):
+    painterOn(PixelImage(8, 6)).map: p =>
+      val panel = p.panel(clearColor = (1.0, 0.0, 0.0, 1.0))
+      p.paint(panel)
+      val frozen = p.panel(clearColor = (1.0, 0.0, 0.0, 1.0))
+      p.paint(frozen)
+      frozen.freeze()
+      p.atSize(4, 2):
+        assertPaintedAt(panel, 4, 2)
+        assertSize(frozen, 8, 6)
+      assertSize(panel, 8, 6)
+      panel.set(width = 3)
+      assertPaintedAt(panel, 3, 6)
+
+  // ---- screenUv ----
+
+  test("screenUv is the place of a fragment on the screen, in perspective"):
+    painterOn(PixelImage(8, 6)).flatMap: p =>
+      // The vertices differ in `w`, so the triangle is seen in perspective.
+      val shade =
+        p.shade[(position: Vec4), (clip: Vec4), EmptyTuple]: program =>
+          program.vert: ctx =>
+            Block(
+              ctx.out.clip := ctx.in.position,
+              ctx.out.position := ctx.in.position,
+            )
+          program.frag: ctx =>
+            ctx.out.color := vec4(screenUv(ctx.in.clip), 0.0, 1.0)
+      val vertices = allocateAttribs[(position: Vec4)](3)
+      vertices(0).set0(-1.0, -1.0, 0.5, 1.0)
+      vertices(1).set0(12.0, -4.0, 2.0, 4.0)
+      vertices(2).set0(-2.0, 6.0, 1.0, 2.0)
+      val panel = p.panel(shape = p.shape(p.form(vertices = vertices), shade))
+      p.paint(panel)
+      p.showTo(panel, PixelImage(8, 6))
+        .toFuture
+        .map: image =>
+          var y = 0
+          while y < 6 do
+            var x = 0
+            while x < 8 do
+              assertEqualsDouble(channel(image, x, y, 0), (x + 0.5) / 8 * 255, 1.0)
+              assertEqualsDouble(channel(image, x, y, 1), (y + 0.5) / 6 * 255, 1.0)
+              x += 1
+            y += 1
+
+  // ---- math on both sides ----
+
+  test("transpose, cross and perp give the same on the GPU as on the CPU"):
+    painterOn(PixelImage(1, 1)).flatMap: p =>
+      val m = Mat4.fromTranslation(Vec3(0.2, 0.4, 0.6))
+      val v = Vec4(1.0, 0.0, 0.0, 0.5)
+      val a = Vec2(0.9, -0.3)
+      val b = Vec2(0.4, 0.7)
+      val shade =
+        p.layerShade[(m: Mat4, v: Vec4, a: Vec2, b: Vec2)]: program =>
+          program.frag: ctx =>
+            ctx.out.color := vec4(
+              (ctx.bindings.m.transpose * ctx.bindings.v).w,
+              ctx.bindings.a.cross(ctx.bindings.b),
+              ctx.bindings.a.perp,
+            )
+      val layer =
+        p.layer(shade).bind("m" := m, "v" := v, "a" := a, "b" := b)
+      val panel = p.panel(layer = layer, format = TextureFormat.Rgba16Float)
+      p.paint(panel)
+      p.showTo(panel, PixelImage(1, 1, PixelFormat.Rgba16Float))
+        .toFuture
+        .map: image =>
+          assertEqualsDouble(channel(image, 0, 0, 0), (m.transpose * v).w, 1e-3)
+          assertEqualsDouble(channel(image, 0, 0, 1), a.cross(b), 1e-3)
+          assertEqualsDouble(channel(image, 0, 0, 2), a.perp.x, 1e-3)
+          assertEqualsDouble(channel(image, 0, 0, 3), a.perp.y, 1e-3)
 
   // ---- binding resolution ----
 

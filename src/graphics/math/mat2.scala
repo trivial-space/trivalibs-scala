@@ -5,7 +5,7 @@ import trivalibs.utils.numbers.NumExt.given
 // ---------------------------------------------------------------------------
 // Generic variants — purely abstract, `Num` is `Double` or `FloatExpr`.
 // `Mat2ImmutableOpsG` is implemented by the GPU expressions only. The CPU has
-// `Mat2ImmutableOps` below; both are kept in sync by hand, see
+// `Mat2ImmutableOps` below, with more operations, see
 // `api_and_naming_conventions.md`.
 // ---------------------------------------------------------------------------
 
@@ -32,9 +32,12 @@ trait Mat2ImmutableOpsG[Num, Mat]:
         v: Vec,
     )(using Vec2BaseG[Num, Vec], Vec2ImmutableOpsG[Num, Vec]): Vec
 
+    /** Rows and columns swapped. For a pure rotation this is the inverse. */
+    def transpose: Mat
+
 // ---------------------------------------------------------------------------
 // CPU-specific variants — they implement functionality in terms of Double numbers,
-// and provide additional CPU only operations (e.g. inverse, transpose).
+// and provide additional CPU only operations (e.g. inverse).
 // ---------------------------------------------------------------------------
 
 trait Mat2Base[Mat] extends Mat2BaseG[Double, Mat]:

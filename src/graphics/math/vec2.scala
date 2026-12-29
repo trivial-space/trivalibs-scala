@@ -22,6 +22,11 @@ trait Vec2BaseG[Num, Vec]:
     /** Euclidean distance between `v` and `other` — `length(v - other)`. */
     def distance(other: Vec): Num
 
+    /** The z component of the 3D cross product: positive if `other` points to
+      * the left of `v` (x to the right, y up), 0 if they are parallel.
+      */
+    def cross(other: Vec): Num
+
 trait Vec2ImmutableOpsG[Num, Vec]:
   def create(x: Num, y: Num): Vec
 
@@ -45,6 +50,9 @@ trait Vec2ImmutableOpsG[Num, Vec]:
     @scala.annotation.targetName("divScalarG")
     def /(scalar: Num): Vec
     def normalize: Vec
+
+    /** `v` turned 90° to the left (x to the right, y up): `(-y, x)`. */
+    def perp: Vec
 
     def abs: Vec
     def sign: Vec
