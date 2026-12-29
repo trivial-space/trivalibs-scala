@@ -127,9 +127,14 @@ with minimal low-level overhead.
 
 - `src/graphics/math/` — Vec2–4, Mat2–4 with three representations each (mutable
   class, immutable tuple, buffer type). Operations via type class traits
-  (`Vec3Base[Num, Vec]`, `Vec3Mutable`, `Vec3ImmutableOps`). Also
-  `interpolation.scala` (the `Lerp` type class, for code generic in the value it
-  interpolates).
+  (`Vec3Base[Num, Vec]`, `Vec3Mutable`, `Vec3ImmutableOps`).
+- `src/graphics/interpolation/` — the `Lerp` type class, for code generic in the
+  value it interpolates; derived for named tuples and plain classes. Depends on
+  `utils` only: a type puts its own instance into its companion. **A new class
+  whose fields are only valid together** (unit length, right angles) needs an
+  own `LerpBy` or a `given NoLerp[…]` there, otherwise it gets a wrong one
+  automatically. Never export a `LerpBy` given: in identifier scope it hides the
+  `lerp` of the vectors.
 - `src/graphics/lib/` — the helper library's CPU side plus the shared CPU/GPU
   extensions: `color.scala`, `coords.scala`,
   `noise/{simplex, extended, worley, extensions}.scala`, and `args.scala` (the
@@ -170,8 +175,9 @@ with minimal low-level overhead.
   (`StructArray`/`StructRef`, typed binary buffers of mixed field types, not
   used by the painter; math ops opt-in via `bufferdata_math.scala`),
   `numbers.scala` (numeric extensions), `js.scala` (interop helpers),
-  `animate.scala` (`requestAnimationFrame` lifecycle), `misc.scala`,
-  `random.scala`.
+  `class_fields.scala` (`ClassFields`: a plain class seen as the named tuple of
+  its fields, by macro), `animate.scala` (`requestAnimationFrame` lifecycle),
+  `misc.scala`, `random.scala`.
 - `src/preact/` — type-safe Preact bindings with signals and HTML DSL; the
   interactive DOM layer that integrates with and drives the graphics layers.
 - `examples/` — one example per feature, each with `index.html` + `main.js` +
@@ -414,7 +420,8 @@ in `utils/bufferdata.scala`.
   - Operations are extensions. What an operation needs from a generic type is a
     type class with `given` instances (`Lerp`), not a base trait.
   - Classes are plain, not `case class`. Staying close to JS and small comes
-    before idiomatic Scala. Fields are `var` where changing them in a running
+    before idiomatic Scala. Code generic in a named tuple can take them too,
+    through `ClassFields`. Fields are `var` where changing them in a running
     sketch makes sense, otherwise `val`; the emitted code is the same.
   - **Immutable by default, also with plain classes.** An operation returns
     something new and never changes its receiver or arguments. Its name is the

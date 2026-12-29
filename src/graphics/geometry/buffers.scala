@@ -7,11 +7,13 @@ import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.Vec2Tuple
 import trivalibs.graphics.math.cpu.Vec3
 import trivalibs.graphics.math.cpu.Vec3Tuple
+import trivalibs.graphics.shader.F32Type
+import trivalibs.utils.ClassFields
 import trivalibs.utils.js.*
 import trivalibs.utils.numbers.NumExt.given
 
 import scala.NamedTuple.AnyNamedTuple
-import scala.compiletime.erasedValue
+import scala.compiletime.*
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.Uint16Array
 import scala.scalajs.js.typedarray.Uint32Array
@@ -93,10 +95,19 @@ type UnnamedWithNormal[T] = T match
   case Tuple => Tuple.Append[T & Tuple, Vec3]
   case _     => (T, Vec3)
 
+// Three kinds of vertices, told apart in this order wherever the type decides:
+//
+//   1. tuples, with names or without, which `F32Layout` knows;
+//   2. a single value with an `F32Type`, such as `Vec4`. Before the classes: a
+//      vector is a class with public fields too;
+//   3. a plain class. Only its vertices are classes, in the buffer it is the
+//      named tuple of its fields, `ClassFields.Row`.
+
 /** The geometry with the names its vertices have in a form. A vertex that is
   * only a position (a bare vector, a tuple of two or three numbers) becomes the
-  * field `position`, the name [[Pos2d]] and [[Pos3d]] use too. All others keep
-  * their type. Changes the type only.
+  * field `position`, the name [[Pos2d]] and [[Pos3d]] use too. A plain class
+  * becomes the named tuple of its fields. All others keep their type. Changes
+  * the type only.
   */
 private[geometry] transparent inline def named[T](
     geometry: BufferedGeometry[T],
@@ -106,7 +117,75 @@ private[geometry] transparent inline def named[T](
       geometry.asInstanceOf[BufferedGeometry[(position: Vec2)]]
     case _: (Vec3 | Vec3Tuple) =>
       geometry.asInstanceOf[BufferedGeometry[(position: Vec3)]]
-    case _ => geometry
+    case _: AnyNamedTuple => geometry
+    case _: Tuple         => geometry
+    case _                =>
+      summonFrom:
+        case _: F32Type[T]     => geometry
+        case c: ClassFields[T] =>
+          geometry.asInstanceOf[BufferedGeometry[c.Row]]
+        case _ => noVertex[T]
+
+/** [[named]] for vertices with a normal after their own fields. */
+private[geometry] transparent inline def namedWithNormal[T](
+    geometry: BufferedGeometry[T],
+): Any =
+  inline erasedValue[T] match
+    case _: AnyNamedTuple =>
+      geometry.asInstanceOf[BufferedGeometry[WithNormal[T]]]
+    case _: (Vec3 | Vec3Tuple) =>
+      geometry.asInstanceOf[BufferedGeometry[(position: Vec3, normal: Vec3)]]
+    case _: Tuple =>
+      geometry.asInstanceOf[BufferedGeometry[UnnamedWithNormal[T]]]
+    case _ =>
+      summonFrom:
+        case _: F32Type[T] =>
+          geometry.asInstanceOf[BufferedGeometry[UnnamedWithNormal[T]]]
+        case c: ClassFields[T] =>
+          geometry.asInstanceOf[BufferedGeometry[WithNormal[c.Row]]]
+        case _ => noVertex[T]
+
+/** f32 words of one vertex. */
+private[geometry] inline def vertexStride[T]: Int =
+  inline erasedValue[T] match
+    case _: AnyNamedTuple => F32Layout.stride[T]
+    case _: Tuple         => F32Layout.stride[T]
+    case _                =>
+      summonFrom:
+        case _: F32Type[T]     => F32Layout.stride[T]
+        case c: ClassFields[T] => F32Layout.stride[c.Row]
+        case _                 => noVertex[T]
+
+/** Writes the fields of a vertex at word `off`. */
+private[geometry] inline def writeVertex[T](a: F32Array, off: Int, v: T): Unit =
+  inline erasedValue[T] match
+    case _: AnyNamedTuple => F32Layout.write[T](a, off, v)
+    case _: Tuple         => F32Layout.write[T](a, off, v)
+    case _                =>
+      summonFrom:
+        case _: F32Type[T]     => F32Layout.write[T](a, off, v)
+        case c: ClassFields[T] =>
+          writeClassFields[T, NamedTuple.DropNames[c.Row]](a, off, v, 0)
+        case _ => noVertex[T]
+
+private[geometry] inline def writeClassFields[T, Ts <: Tuple](
+    a: F32Array,
+    off: Int,
+    v: T,
+    inline i: Int,
+): Unit =
+  inline erasedValue[Ts] match
+    case _: EmptyTuple => ()
+    case _: (h *: t)   =>
+      summonInline[F32Type[h]].write(a, off, ClassFields.read[T, h](v, i))
+      writeClassFields[T, t](a, off + F32Layout.floatsOf[h], v, i + 1)
+
+private inline def noVertex[T]: Nothing =
+  ClassFields.refuse[T](
+    "cannot be a vertex",
+    "",
+    "A vertex is a vector, a tuple, or a class whose fields are Float, Double, Vec2, Vec3 or Vec4.",
+  )
 
 // ---------------------------------------------------------------------------
 // Public entry point
@@ -135,32 +214,16 @@ transparent inline def toBufferedGeometry[T: Pos3d, Extra <: Tuple](
 ): Any =
   inline erasedValue[Extra] match
     case _: MeshBufferType.NoExtra =>
-      val write: VertexWriter[T] = (v, a, off) => F32Layout.write[T](a, off, v)
-      val stride = F32Layout.stride[T]
+      val write: VertexWriter[T] = (v, a, off) => writeVertex[T](a, off, v)
+      val stride = vertexStride[T]
       if bufferType == MeshBufferType.FaceVertices then
         named[T](buildFaceVertices[T, T](mesh, stride, write))
       else named[T](buildCompactVertices[T, T](mesh, stride, write))
 
     case _: MeshBufferType.WithNormal =>
-      val stride = F32Layout.stride[T] + 3
+      val stride = vertexStride[T] + 3
       val write = vertexNormalWriter[T]
-      inline erasedValue[T] match
-        case _: AnyNamedTuple =>
-          buildWithNormal[T, WithNormal[T]](mesh, bufferType, stride, write)
-        case _: (Vec3 | Vec3Tuple) =>
-          buildWithNormal[T, (position: Vec3, normal: Vec3)](
-            mesh,
-            bufferType,
-            stride,
-            write,
-          )
-        case _ =>
-          buildWithNormal[T, UnnamedWithNormal[T]](
-            mesh,
-            bufferType,
-            stride,
-            write,
-          )
+      namedWithNormal[T](buildWithNormal[T, T](mesh, bufferType, stride, write))
 
 /** Triangulate a list of [[Quad]]s / [[Triangle]]s straight into a
   * [[BufferedGeometry]] for `painter.form(geometry = …)`, one vertex per face
@@ -181,8 +244,8 @@ transparent inline def facesToBufferedGeometry[T](
   named[T](
     buildFaceList[T, T](
       faces,
-      F32Layout.stride[T],
-      (v, a, off) => F32Layout.write[T](a, off, v),
+      vertexStride[T],
+      (v, a, off) => writeVertex[T](a, off, v),
     ),
   )
 
@@ -205,25 +268,15 @@ transparent inline def facesToBufferedGeometry[T](
 transparent inline def facesToBufferedGeometryWithNormal[T: Pos3d](
     faces: Arr[? <: Face[T]],
 ): Any =
-  val stride = F32Layout.stride[T] + 3
+  val stride = vertexStride[T] + 3
   val write = vertexNormalWriter[T]
-  inline erasedValue[T] match
-    case _: AnyNamedTuple =>
-      buildFaceListWithNormal[T, WithNormal[T]](faces, stride, write)
-    case _: (Vec3 | Vec3Tuple) =>
-      buildFaceListWithNormal[T, (position: Vec3, normal: Vec3)](
-        faces,
-        stride,
-        write,
-      )
-    case _ =>
-      buildFaceListWithNormal[T, UnnamedWithNormal[T]](faces, stride, write)
+  namedWithNormal[T](buildFaceListWithNormal[T, T](faces, stride, write))
 
 /** Writes the fields of a vertex and a normal after them. */
 private[geometry] inline def vertexNormalWriter[T]: VertexNormalWriter[T] =
-  val own = F32Layout.stride[T]
+  val own = vertexStride[T]
   (v, n, a, off) =>
-    F32Layout.write[T](a, off, v)
+    writeVertex[T](a, off, v)
     a(off + own) = n.x
     a(off + own + 1) = n.y
     a(off + own + 2) = n.z
@@ -238,8 +291,8 @@ private[geometry] transparent inline def cornersToBufferedGeometry[T](
   named[T](
     buildFaceList[T, T](
       Arr(Polygon(corners)),
-      F32Layout.stride[T],
-      (v, a, off) => F32Layout.write[T](a, off, v),
+      vertexStride[T],
+      (v, a, off) => writeVertex[T](a, off, v),
     ),
   )
 

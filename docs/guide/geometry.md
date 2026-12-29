@@ -29,8 +29,8 @@ change what they are called on.
 
 ## Vertices
 
-`T` is the vertex: a vector, or a named tuple with more fields. What a polygon
-can do depends on it.
+`T` is the vertex: a vector, or a named tuple or class with more fields. What a
+polygon can do depends on it.
 
 | Vertex                                                            | Position | Offers                                     |
 | ----------------------------------------------------------------- | -------- | ------------------------------------------ |
@@ -48,6 +48,64 @@ def middle[T: Pos2d](segment: Segment[T]): Vec2 =
 ```
 
 `pos` may return the vertex itself, not a copy, so it is only for reading.
+
+### Named tuple or class
+
+Both work everywhere, and nothing has to be declared:
+
+```scala
+type Corner = (position: Vec3, uv: Vec2)
+
+class WallVertex(val position: Vec3, val uv: Vec2, val edges: Vec4)
+```
+
+| Vertex                                                                           | Take          |
+| -------------------------------------------------------------------------------- | ------------- |
+| built and used in one place, few fields                                          | a named tuple |
+| all data of a model: many fields, built in several places, passed to other files | a class       |
+| written by hand into a buffer (`allocateAttribs`)                                | a named tuple |
+
+- **A class** takes its fields in any order, `WallVertex(uv = …, position = …)`,
+  and can have default values and methods. All parameters of its constructor
+  have to be public fields, `val` or `var`.
+- **A class is a vertex only until it goes into a buffer.** The form then has
+  the named tuple of its fields,
+  `Form[(position: Vec3, uv: Vec2, edges: Vec4)]`. Shades never see the
+  difference.
+- **One geometry has one vertex type.** Quads of a class and quads of a named
+  tuple are two geometries.
+
+### Interpolating vertices
+
+`subdivideH`, `subdivideV`, `splitByPlane`, `grid.subdivide` and the data of a
+`Line` calculate new vertices between others. They need a `Lerp` for the vertex.
+Named tuples with up to 8 fields and classes have one if all their fields have
+one: numbers, vectors, `Quat`, and named tuples and classes themselves.
+
+**Every field is interpolated on its own, in a straight line.** So a `normal`
+between two different ones is shorter than 1. Where that is wrong, or for a
+field that cannot be interpolated, write an instance. It wins over the automatic
+one. `LerpBy` is in the painter prelude and in
+`trivalibs.graphics.interpolation`:
+
+```scala
+class Tagged(val position: Vec3, val name: String)
+
+object Tagged:
+  given LerpBy[Tagged, Double]:
+    extension (a: Tagged)
+      def lerp(b: Tagged, t: Double): Tagged =
+        Tagged(a.position.lerp(b.position, t), if t < 0.5 then a.name else b.name)
+```
+
+**A vertex with an own instance should be a class.** In its companion the
+instance is found everywhere. A named tuple has no companion, so its instance
+has to be imported where it is used. If the import is missing, the automatic one
+is taken, without a warning.
+
+Matrices, `Frame` and `Plane` have no `Lerp`: halfway between two of them is no
+valid one. For matrices interpolate a `Transform`. An own class is excluded the
+same way, with `given NoLerp[MyClass]()` in its companion.
 
 ## Segments
 
@@ -258,14 +316,13 @@ val wall = Quad.fromDimensionsCenter(w = 4.0, h = 3.0, n = Vec3.Z, center = Vec3
 wall.tl.uv  // (0, 0)
 wall.normal // +z
 
-val plain = wall.map(_.position)
-val (bottom, top) = plain.subdivideH
-plain.splitByPlane(Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)) // what is above
+val (bottom, top) = wall.subdivideH // position and uv are interpolated
+wall.splitByPlane(Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)) // what is above
 ```
 
-- `subdivideH`, `subdivideV` and `splitByPlane` calculate new vertices, so they
-  need a `Lerp` for the vertex. Vectors have one, for a named tuple it has to be
-  written.
+- `subdivideH`, `subdivideV` and `splitByPlane` calculate new vertices, see
+  [Interpolating vertices](#interpolating-vertices). The first two work for flat
+  quads too.
 - `Quad.fromDimensions` takes any pivot, and a `tangent` if the direction of `u`
   matters. `fromCorners` and `fromThreeCorners` start from given points.
 - `Box(center, width, height, depth).faces` are six quads, `faces(f)` builds

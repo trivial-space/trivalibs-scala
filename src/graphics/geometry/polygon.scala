@@ -1,5 +1,6 @@
 package trivalibs.graphics.geometry
 
+import trivalibs.graphics.interpolation.Lerp
 import trivalibs.graphics.math.*
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.Vec3
@@ -289,8 +290,9 @@ object Triangle:
   * they run counterclockwise.
   *
   * Ops for any `T`: the four corners, `.toTriangles`, `.toBufferedGeometry`;
-  * with a [[Pos3d]]: `.normal`, `.flip`, `.flipVertical`, and (plus
-  * [[trivalibs.graphics.math.Lerp]]) `.subdivideH`/`.subdivideV`,
+  * with a [[trivalibs.graphics.interpolation.Lerp]], which every vertex with
+  * fields that can be interpolated has: `.subdivideH`/`.subdivideV`; with a
+  * [[Pos3d]]: `.normal`, `.flip`, `.flipVertical`, and with both
   * `.splitByPlane`. Build with [[Quad.apply]], `rectFromCenter` or
   * `rectFromCenterLine` in 2D, or the `fromDimensions`/`fromCorners` helpers.
   */
@@ -499,7 +501,7 @@ object Quad:
       val d2 = Vec3(d.x - b.x, d.y - b.y, d.z - b.z) // bl→tr
       d1.cross(d2).normalize
 
-  extension [T: {Pos3d, Lerp}](q: Quad[T])
+  extension [T: Lerp](q: Quad[T])
     // Horizontal split: bottom half and top half.
     def subdivideH: (Quad[T], Quad[T]) =
       val ml = q.tl.lerp(q.bl, 0.5)
@@ -512,6 +514,7 @@ object Quad:
       val mt = q.tl.lerp(q.tr, 0.5)
       (Quad(q.tl, q.bl, mb, mt), Quad(mt, mb, q.br, q.tr))
 
+  extension [T: {Pos3d, Lerp}](q: Quad[T])
     // Returns 0, 1 Triangle, 1 Quad, or 1 Quad + 1 Triangle (5-vert clip output).
     def splitByPlane(
         plane: Plane,

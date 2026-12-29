@@ -2,6 +2,7 @@ package trivalibs.graphics.painter
 
 import munit.FunSuite
 import org.scalajs.dom.HTMLCanvasElement
+import trivalibs.graphics.geometry.Triangle
 import trivalibs.utils.js.jsError
 import trivalibs.prelude.core.{*, given}
 import trivalibs.prelude.painter.{*, given}
@@ -11,6 +12,8 @@ import scala.concurrent.Future
 import scala.scalajs.js
 import scala.scalajs.js.Thenable.Implicits.*
 import scala.scalajs.js.typedarray.*
+
+class PaintedCorner(val position: Vec2, val color: Vec3)
 
 /** GPU integration tests: render offscreen through node-webgpu and assert on
   * the read-back pixels. `webgpu` is a dev dependency, loaded with a dynamic
@@ -870,6 +873,31 @@ class HeadlessPainterTest extends FunSuite:
       p.paint(a, b, c)
       assertEquals(counter.n, 2)
       p.showTo(c, PixelImage(2, 2)).toFuture.map: img =>
+        assertEquals(
+          pixels(img),
+          Seq.fill(4)(Seq(0.0, 255.0, 0.0, 255.0)).flatten,
+        )
+
+  test("a class vertex draws like the named tuple of its fields"):
+    painterOn(PixelImage(2, 2)).flatMap: p =>
+      val shade = colorShade(p)
+      val corners = targetCorners
+      val green = Vec3(0.0, 1.0, 0.0)
+      val face = Triangle(
+        PaintedCorner(corners(0), green),
+        PaintedCorner(corners(1), green),
+        PaintedCorner(corners(2), green),
+      )
+      val a = p.panel(
+        shape = p.shape(p.form(geometry = face.toBufferedGeometry), shade),
+      )
+      val b = p.panel(
+        shape = p.shape(p.form(vertices = narrowVertices(green)), shade),
+      )
+      val counter = countCalls(p, "createRenderPipeline")
+      p.paint(a, b)
+      assertEquals(counter.n, 1)
+      p.showTo(a, PixelImage(2, 2)).toFuture.map: img =>
         assertEquals(
           pixels(img),
           Seq.fill(4)(Seq(0.0, 255.0, 0.0, 255.0)).flatten,

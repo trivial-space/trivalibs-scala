@@ -40,10 +40,12 @@ query the live API — don't read library source by default.
    `p.form(geometry = facesToBufferedGeometryWithNormal(faces))`, or
    `facesToBufferedGeometry(faces)` without normals (builders: `Box`, `Grid` →
    `grid.quads`). For smooth normals or shared vertices a **`Mesh`** →
-   `toBufferedGeometry(mesh, MeshBufferType.…)` (`sphereMesh`, `Mesh(faces)`).
-   Types and builders: `trivalibs/docs/guide/geometry.md`. Use
-   `allocateAttribs[A](n)` + `p.form(vertices = …)` only for simple one-off
-   primitives. Then `p.binding[T]` / `p.binding(init)` for uniforms.
+   `toBufferedGeometry(mesh, MeshBufferType.…)` (`sphereMesh`, `Mesh(faces)`). A
+   vertex is a vector, a named tuple, or for many fields a plain class; quads of
+   all of them can be divided (`subdivideH`, `splitByPlane`). Types and
+   builders: `trivalibs/docs/guide/geometry.md`. Use `allocateAttribs[A](n)` +
+   `p.form(vertices = …)` only for simple one-off primitives. Then
+   `p.binding[T]` / `p.binding(init)` for uniforms.
 4. **Compose**: `p.shape(form, shade).bind("name" := value, …)` and/or
    `p.layer(shade).bind(...)`, then
    `p.panel(shape = …, layer = …, clearColor = …)`.

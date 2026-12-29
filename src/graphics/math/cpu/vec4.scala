@@ -1,5 +1,6 @@
 package trivalibs.graphics.math.cpu
 
+import trivalibs.graphics.interpolation.LerpBy
 import trivalibs.graphics.math.*
 
 // === implementations for common vector types ===

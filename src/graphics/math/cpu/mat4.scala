@@ -1,5 +1,6 @@
 package trivalibs.graphics.math.cpu
 
+import trivalibs.graphics.interpolation.NoLerp
 import trivalibs.graphics.math.*
 
 // === implementations for common matrix types ===
@@ -67,6 +68,7 @@ object Mat4 extends Mat4ImmutableOps[Mat4]:
   ) = new Mat4(m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23, m30, m31, m32, m33)
 
   inline given Mat4ImmutableOps[Mat4] = Mat4
+  given NoLerp[Mat4]()
 
   def fromTranslation(t: Vec3): Mat4 = fromTranslation(t.x, t.y, t.z)
   def fromScale(s: Vec3): Mat4       = fromScale(s.x, s.y, s.z)

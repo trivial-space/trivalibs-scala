@@ -1,6 +1,6 @@
 package trivalibs.graphics.math.gpu
 
-import trivalibs.graphics.math.LerpBy
+import trivalibs.graphics.interpolation.LerpBy
 import trivalibs.utils.js.Arr
 
 import scala.annotation.implicitNotFound
@@ -137,8 +137,8 @@ object Expr:
 
     /** Lets generic `[T: LerpBy[_, FloatExpr]]` code — `t.lerpIn(lo, hi)` with
       * scalar bounds — interpolate a shader scalar. It lives here rather than
-      * in `LerpBy`'s companion so `graphics.math` keeps knowing nothing about
-      * `graphics.math.gpu`; the implicit scope of `LerpBy[FloatExpr,
+      * in `LerpBy`'s companion so `graphics.interpolation` keeps knowing
+      * nothing about `graphics.math`; the implicit scope of `LerpBy[FloatExpr,
       * FloatExpr]` includes this companion either way.
       */
     given floatExprLerp: LerpBy[FloatExpr, FloatExpr]:

@@ -1,6 +1,6 @@
 package trivalibs.graphics.geometry
 
-import trivalibs.graphics.math.Lerp
+import trivalibs.graphics.interpolation.Lerp
 import trivalibs.utils.js.*
 import trivalibs.utils.numbers.IntExt.given
 
@@ -37,7 +37,7 @@ class Vertex[T](
 
 /** A 2D grid of values `T` — the basis for plane/terrain-style geometry. Build
   * it (`addCol`/`addRow`, `Grid.fromCols`/`fromRows`), navigate via [[Vertex]]
-  * neighbours, `map`/`flatMap`, and (with [[trivalibs.graphics.math.Lerp]])
+  * neighbours, `map`/`flatMap`, and (with [[trivalibs.graphics.interpolation.Lerp]])
   * `subdivide`. Its faces are `.quads`. `coordOps` sets edge behavior (clamp vs
   * wrap) for neighbour lookups.
   */

@@ -1,5 +1,6 @@
 package trivalibs.graphics.math.gpu
 
+import trivalibs.graphics.interpolation.LerpBy
 import trivalibs.graphics.math.*
 import trivalibs.utils.numbers.NumExt
 import trivalibs.utils.numbers.NumOps
@@ -218,7 +219,7 @@ given NumExt[FloatExpr]:
 /** Reverse-argument [[lerp]] on `FloatExpr` — the receiver is the interpolation
   * parameter `t`, the bounds are the arguments: `hash.lerpIn(0.6, 1.0)`,
   * `t.lerpIn(vec3(0), tint)`. The generic form is pure type-class dispatch: any
-  * type with a [[trivalibs.graphics.math.LerpBy]] instance for a `FloatExpr`
+  * type with a [[trivalibs.graphics.interpolation.LerpBy]] instance for a `FloatExpr`
   * parameter works as the bounds — `FloatExpr` itself and every `Vec*Expr`
   * width, each of which has a concrete instance in its `Expr` companion. A CPU
   * `Vec*` bound is lifted at the call site (`t.lerpIn(vec3(SkyTint),
@@ -230,7 +231,7 @@ given NumExt[FloatExpr]:
   * into this GPU set and returns a `Vec3Expr` where the caller wrote CPU math
   * and expected a `Vec3` (measured — it is silent, not an error). Each
   * receiver keeps its bounds in its own domain for that reason, and the CPU
-  * `lerpIn` lives in `graphics/math/interpolation.scala`.
+  * `lerpIn` lives in `graphics/interpolation/interpolation.scala`.
   *
   * The two literal overloads are the only non-generic additions, and they are
   * not equals. Measured, by deleting each and rebuilding clean:

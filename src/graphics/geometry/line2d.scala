@@ -2,6 +2,7 @@ package trivalibs.graphics.geometry
 
 import trivalibs.graphics.buffers.F32Array
 import trivalibs.graphics.buffers.VertexArray
+import trivalibs.graphics.interpolation.Lerp
 import trivalibs.graphics.math.*
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.given

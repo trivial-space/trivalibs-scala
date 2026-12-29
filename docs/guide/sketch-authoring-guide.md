@@ -219,6 +219,9 @@ p.shape(form, colorShade)  // attribs (position, color): compile error
   [below](#vertices-without-names-match-by-order).
 - **`form.set` keeps the vertex type.** An empty form, filled later, names it:
   `p.form[LineAttribs](topology = …)`.
+- **The vertices can be a class** with all the data, while the shades name what
+  they read. The form then has the named tuple of its fields. See
+  [Named tuple or class](geometry.md#named-tuple-or-class).
 - **Code for forms of any vertex type** is `inline` if it calls `p.shape`,
   because the check needs the type, or it takes the finished shape. Code that
   creates such forms takes `[A: VertexFields]`.

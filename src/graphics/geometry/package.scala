@@ -1,5 +1,6 @@
 package trivalibs.graphics.geometry
 
+import trivalibs.graphics.interpolation.NoLerp
 import trivalibs.graphics.math.*
 import trivalibs.graphics.math.cpu.Mat4
 import trivalibs.graphics.math.cpu.Vec2
@@ -7,12 +8,14 @@ import trivalibs.graphics.math.cpu.Vec2Tuple
 import trivalibs.graphics.math.cpu.Vec3
 import trivalibs.graphics.math.cpu.Vec3Tuple
 import trivalibs.graphics.math.cpu.given
+import trivalibs.utils.ClassFields
 import trivalibs.utils.js.*
 import trivalibs.utils.numbers.NumExt.given
 
 import scala.NamedTuple.AnyNamedTuple
 import scala.NamedTuple.Elem
 import scala.NamedTuple.Names
+import scala.annotation.implicitNotFound
 import scala.compiletime.constValue
 import scala.compiletime.ops.int.S
 import scala.scalajs.js
@@ -21,23 +24,29 @@ import scala.scalajs.js
 
 /** The 2D position of a vertex `T`. A vertex has one position, 2D or 3D: it is
   * the vertex itself (`Vec2`, a tuple of two numbers) or its field named
-  * `position`. Other fields never count, so `(position: Vec3, uv: Vec2)` is 3D,
-  * see [[Pos3d]].
+  * `position`, in a named tuple or a plain class. Other fields never count, so
+  * `(position: Vec3, uv: Vec2)` is 3D, see [[Pos3d]].
   *
   * `pos` may return the vertex itself or the vector stored in it, not a copy:
   * read it, never change it.
   */
+@implicitNotFound(
+  "${T} has no 2D position. It needs a field `position: Vec2`, or has to be a Vec2 or a tuple of two numbers.",
+)
 trait Pos2d[T]:
   extension (t: T) def pos: Vec2
 
 /** The 3D position of a vertex `T`: the vertex itself (`Vec3`, a tuple of three
   * numbers) or its field named `position`, so `(position: Vec3, uv: Vec2)` just
-  * works. Required by [[Mesh]], [[toBufferedGeometry]] and everything that looks
-  * at a face in space. The 2D counterpart is [[Pos2d]].
+  * works. Required by [[Mesh]], [[toBufferedGeometry]] and everything that
+  * looks at a face in space. The 2D counterpart is [[Pos2d]].
   *
   * `pos` may return the vertex itself or the vector stored in it, not a copy:
   * read it, never change it.
   */
+@implicitNotFound(
+  "${T} has no 3D position. It needs a field `position: Vec3`, or has to be a Vec3 or a tuple of three numbers.",
+)
 trait Pos3d[T]:
   extension (t: T) def pos: Vec3
 
@@ -54,6 +63,16 @@ object Pos2d:
   inline given field: [T <: AnyNamedTuple]
     => (Elem[T, PositionIndex[Names[T]]] =:= Vec2) => Pos2d[T] =
     atIndex[T](constValue[PositionIndex[Names[T]]])
+
+  inline given classField: [T] => (c: ClassFields[T])
+    => (Elem[c.Row, PositionIndex[Names[c.Row]]] =:= Vec2) => Pos2d[T] =
+    fromFunction[T](t =>
+      ClassFields.read[T, Vec2](t, constValue[PositionIndex[Names[c.Row]]]),
+    )
+
+  def fromFunction[T](f: js.Function1[T, Vec2]): Pos2d[T] =
+    new Pos2d[T]:
+      extension (t: T) def pos: Vec2 = f(t)
 
   def atIndex[T](idx: Int): Pos2d[T] =
     new Pos2d[T]:
@@ -74,6 +93,16 @@ object Pos3d:
 
   // The field index is resolved where the instance is summoned and baked in
   // here, so `pos` in generic code reads the right slot without inlining.
+  inline given classField: [T] => (c: ClassFields[T])
+    => (Elem[c.Row, PositionIndex[Names[c.Row]]] =:= Vec3) => Pos3d[T] =
+    fromFunction[T](t =>
+      ClassFields.read[T, Vec3](t, constValue[PositionIndex[Names[c.Row]]]),
+    )
+
+  def fromFunction[T](f: js.Function1[T, Vec3]): Pos3d[T] =
+    new Pos3d[T]:
+      extension (t: T) def pos: Vec3 = f(t)
+
   def atIndex[T](idx: Int): Pos3d[T] =
     new Pos3d[T]:
       extension (t: T)
@@ -129,6 +158,9 @@ class Plane(val normal: Vec3, val d: Double):
     )
 
 object Plane:
+  // The normal would lose its length.
+  given NoLerp[Plane]()
+
   /** The ground plane `y = 0`, normal `(0, 1, 0)`. The default mirror plane. */
   val ground: Plane = Plane(Vec3(0.0, 1.0, 0.0), 0.0)
 

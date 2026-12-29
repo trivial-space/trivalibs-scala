@@ -28,14 +28,15 @@ package trivalibs.prelude
   */
 object painter:
 
-  // ── trivalibs.graphics.math ────────────────────────────────────────────────
+  // ── trivalibs.graphics.interpolation ───────────────────────────────────────
   // The CPU/GPU-shared interpolation layer: the `LerpBy` type class, its `Lerp`
   // alias, and the `t.lerpIn(lo, hi)` extension that reads any `Lerp` bounds.
   // Note the absence of `LerpBy.given` — exporting those would put them in
   // identifier scope, where they would hide the vector ops' own `lerp`. They
   // are found through implicit scope instead; see interpolation.scala.
-  export trivalibs.graphics.math.`interpolation$package`.{*, given}
-  export trivalibs.graphics.math.LerpBy
+  export trivalibs.graphics.interpolation.`interpolation$package`.{*, given}
+  export trivalibs.graphics.interpolation.LerpBy
+  export trivalibs.graphics.interpolation.NoLerp
 
   // ── trivalibs.graphics.lib ─────────────────────────────────────────────────
   // The shared CPU/GPU extensions (`c.hsv2rgb`, `p.polarToCart`,

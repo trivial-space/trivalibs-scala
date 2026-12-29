@@ -1,5 +1,6 @@
 package trivalibs.graphics.geometry
 
+import trivalibs.graphics.interpolation.NoLerp
 import trivalibs.graphics.math.*
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.Vec3
@@ -16,6 +17,9 @@ import trivalibs.graphics.math.cpu.given
 class Frame(val origin: Vec3, val xAxis: Vec3, val yAxis: Vec3)
 
 object Frame:
+  // The axes would lose their length and their right angle.
+  given NoLerp[Frame]()
+
   extension (f: Frame)
     /** The point in space at the flat coordinates `p`. */
     @inline def at(p: Vec2): Vec3 =

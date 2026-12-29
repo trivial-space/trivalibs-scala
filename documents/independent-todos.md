@@ -277,12 +277,9 @@ Roughly noted, not designed. Each is built when something needs it, by the
 guidelines in [geometry.md](../docs/guide/geometry.md), _Extending it_. The
 background is in [geometry-core-plan.md](done/geometry-core-plan.md).
 
-- **A polygon divided into triangles**, faces of a region in a frame, `Lerp` for
-  vertices with several fields. Until then a polygon with more than 4 points
-  cannot go into a `Form`, and `subdivideH` / `subdivideV` / `splitByPlane` need
-  a hand-written `Lerp` for named tuples. Designed in the sketch repo's
-  `room-passages-plan.md`, `Lerp` in its `vertex-lerp-plan.md`. _Waits for:_
-  passages between rooms.
+- **A polygon divided into triangles**, faces of a region in a frame. Until then
+  a polygon with more than 4 points cannot go into a `Form`. Designed in the
+  sketch repo's `room-passages-plan.md`. _Waits for:_ passages between rooms.
 - **`normal` for any polygon in 3D, `edges` for any polygon.** `normal` follows
   the front rule. `edges` of a polygon only follow the path and face nothing.
   _Waits for:_ faces that are not built in place.
