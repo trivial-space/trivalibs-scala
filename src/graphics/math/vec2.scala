@@ -117,6 +117,13 @@ trait Vec2Base[Vec] extends Vec2BaseG[Double, Vec]:
       v.x * other.x + v.y * other.y
     @inline
     def length_squared: Double = v.dot(v)
+
+    /** The z component of the 3D cross product: positive if `other` points to
+      * the left of `v` (x to the right, y up), 0 if they are parallel.
+      */
+    @inline
+    def cross(other: Vec): Double =
+      v.x * other.y - v.y * other.x
     @inline
     def length: Double = v.length_squared.sqrt
     @inline
@@ -199,6 +206,10 @@ trait Vec2ImmutableOps[Vec]:
     def /(scalar: Double): Vec = create(v.x / scalar, v.y / scalar)
     @inline
     def normalize: Vec = v / v.length
+
+    /** `v` turned 90° to the left (x to the right, y up): `(-y, x)`. */
+    @inline
+    def perp: Vec = create(-v.y, v.x)
 
     @inline
     def abs: Vec = create(v.x.abs, v.y.abs)

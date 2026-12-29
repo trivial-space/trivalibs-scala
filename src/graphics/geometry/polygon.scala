@@ -6,13 +6,209 @@ import trivalibs.graphics.math.cpu.Vec3
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
 import trivalibs.utils.numbers.NumExt.given
+import trivalibs.utils.numbers.Tau
 
 // Winding convention for all polygons: CCW viewed from front.
 
+// Inside this file a polygon, a triangle and a quad ARE arrays. The array's own
+// members win over the extensions here, so an extension named like one of them
+// (`map`) must not call it on a polygon: it would call itself.
+
+/** A closed outline of any number of vertices `T`, without a repeated last one.
+  * [[Triangle]] and [[Quad]] are polygons with 3 and 4 vertices.
+  *
+  * Edge `i` runs from vertex `i` to the next one, the last edge back to vertex
+  * 0. In 2D the order of the points decides nothing else: a polygon has no
+  * inside, `polygon.inside` and `polygon.outside` make a [[Region]] of it, and
+  * everything that depends on a side is asked there.
+  *
+  * It is the array it was made from, not a copy, and `vertices` gives that array
+  * back: changing one changes the other.
+  *
+  * Ops for any `T`: `polygon(i)`, `.vertices`, `.map`, `.startAt`; with a
+  * [[Pos2d]]: `.inside`, `.outside`, `.bounds`.
+  */
+opaque type Polygon[T] = Arr[T]
+
+object Polygon:
+  /** The points as an outline. The same array, not a copy. */
+  @inline def apply[T](points: Arr[T]): Polygon[T] = points
+
+  // Point by point. Concrete arities instead of varargs, see `Arr.apply`. More
+  // points go through an `Arr`.
+  @noinline def apply[T](a: T, b: T, c: T): Polygon[T] =
+    Arr(a, b, c)
+
+  @noinline def apply[T](a: T, b: T, c: T, d: T): Polygon[T] =
+    Arr(a, b, c, d)
+
+  @noinline def apply[T](a: T, b: T, c: T, d: T, e: T): Polygon[T] =
+    Arr(a, b, c, d, e)
+
+  @noinline def apply[T](a: T, b: T, c: T, d: T, e: T, f: T): Polygon[T] =
+    Arr(a, b, c, d, e, f)
+
+  @noinline def apply[T](
+      a: T,
+      b: T,
+      c: T,
+      d: T,
+      e: T,
+      f: T,
+      g: T,
+  ): Polygon[T] =
+    Arr(a, b, c, d, e, f, g)
+
+  @noinline def apply[T](
+      a: T,
+      b: T,
+      c: T,
+      d: T,
+      e: T,
+      f: T,
+      g: T,
+      h: T,
+  ): Polygon[T] =
+    Arr(a, b, c, d, e, f, g, h)
+
+  @noinline def apply[T](
+      a: T,
+      b: T,
+      c: T,
+      d: T,
+      e: T,
+      f: T,
+      g: T,
+      h: T,
+      i: T,
+  ): Polygon[T] =
+    Arr(a, b, c, d, e, f, g, h, i)
+
+  @noinline def apply[T](
+      a: T,
+      b: T,
+      c: T,
+      d: T,
+      e: T,
+      f: T,
+      g: T,
+      h: T,
+      i: T,
+      j: T,
+  ): Polygon[T] =
+    Arr(a, b, c, d, e, f, g, h, i, j)
+
+  @noinline def apply[T](
+      a: T,
+      b: T,
+      c: T,
+      d: T,
+      e: T,
+      f: T,
+      g: T,
+      h: T,
+      i: T,
+      j: T,
+      k: T,
+  ): Polygon[T] =
+    Arr(a, b, c, d, e, f, g, h, i, j, k)
+
+  @noinline def apply[T](
+      a: T,
+      b: T,
+      c: T,
+      d: T,
+      e: T,
+      f: T,
+      g: T,
+      h: T,
+      i: T,
+      j: T,
+      k: T,
+      l: T,
+  ): Polygon[T] =
+    Arr(a, b, c, d, e, f, g, h, i, j, k, l)
+
+  /** A regular polygon. Vertex 0 lies in the direction of +x from the center,
+    * the next ones follow towards +y. `radius` is the distance of the corners
+    * from the center.
+    */
+  @noinline def regular(
+      center: Vec2,
+      radius: Double,
+      corners: Int,
+  ): Polygon[Vec2] =
+    val out = Arr[Vec2]()
+    var i = 0
+    while i < corners do
+      val angle = Tau * i / corners
+      out.push(
+        Vec2(center.x + angle.cos * radius, center.y + angle.sin * radius),
+      )
+      i += 1
+    out
+
+  extension [T](p: Polygon[T])
+    /** The vertex at index `i`. */
+    @inline def apply(i: Int): T = p.asInstanceOf[Arr[T]](i)
+
+    /** The vertices as an array. The same array, not a copy. */
+    @inline def vertices: Arr[T] = p
+
+  extension [P[X] <: Polygon[X], T](p: P[T])
+    /** Every vertex changed by `f`. The number of vertices stays, so the type
+      * does too: a quad stays a quad.
+      */
+    @noinline def map[U](f: T => U): P[U] =
+      val ps: Arr[T] = p
+      val out = Arr[U]()
+      var i = 0
+      while i < ps.length do
+        out.push(f(ps(i)))
+        i += 1
+      out.asInstanceOf[P[U]]
+
+    /** The same outline, vertex `i` is the new vertex 0. `i` may be negative or
+      * larger than the number of vertices, it goes around.
+      */
+    @noinline def startAt(i: Int): P[T] =
+      val ps: Arr[T] = p
+      val n = ps.length
+      val out = Arr[T]()
+      var k = 0
+      while k < n do
+        out.push(ps(((i + k) % n + n) % n))
+        k += 1
+      out.asInstanceOf[P[T]]
+
+  extension [T: Pos2d](p: Polygon[T])
+    /** The region inside this outline. */
+    @noinline def inside: Region[T] = Region(p, Side.Inside)
+
+    /** The region around this outline. */
+    @noinline def outside: Region[T] = Region(p, Side.Outside)
+
+    /** The smallest rectangle around the outline, along x and y. */
+    @noinline def bounds: (min: Vec2, max: Vec2) =
+      val ps: Arr[T] = p
+      var minX = Double.PositiveInfinity
+      var minY = Double.PositiveInfinity
+      var maxX = Double.NegativeInfinity
+      var maxY = Double.NegativeInfinity
+      var i = 0
+      while i < ps.length do
+        val v = ps(i).pos
+        minX = minX.min(v.x)
+        minY = minY.min(v.y)
+        maxX = maxX.max(v.x)
+        maxY = maxY.max(v.y)
+        i += 1
+      (min = Vec2(minX, minY), max = Vec2(maxX, maxY))
+
 /** A triangle of three vertices `T` (CCW from the front). A [[Mesh]] [[Face]].
   * Ops for any `T`: `.a`/`.b`/`.c`, `.toBufferedGeometry`; with a
-  * [[Position]]: `.normal`, `.splitByPlane`. */
-opaque type Triangle[T] <: Arr[T] = Arr[T]
+  * [[Pos3d]]: `.normal`, `.splitByPlane`. */
+opaque type Triangle[T] <: Polygon[T] = Arr[T]
 
 object Triangle:
   // Polygon constructors and builders (`Quad.fromDimensions`, `Box` faces, …)
@@ -32,13 +228,13 @@ object Triangle:
     def c: T = tri(2)
 
     /** This triangle alone as a [[BufferedGeometry]] (3 vertices, no index
-      * buffer) — see [[facesToBufferedGeometry]]. Needs no [[Position]], so
+      * buffer) — see [[facesToBufferedGeometry]]. Needs no [[Pos3d]], so
       * a `Triangle[Vec2]` works for 2D drawing.
       */
     transparent inline def toBufferedGeometry: Any =
-      facesToBufferedGeometry[T](Arr(tri))
+      cornersToBufferedGeometry[T](tri)
 
-  extension [T: Position](tri: Triangle[T])
+  extension [T: Pos3d](tri: Triangle[T])
     def normal: Vec3 =
       val pa = tri.a.pos
       val pb = tri.b.pos
@@ -47,7 +243,7 @@ object Triangle:
       val e2 = Vec3(pc.x - pa.x, pc.y - pa.y, pc.z - pa.z)
       e1.cross(e2).normalize
 
-  extension [T: {Position, Lerp}](tri: Triangle[T])
+  extension [T: {Pos3d, Lerp}](tri: Triangle[T])
     // Returns 0-2 triangles (clipped away, or split into 1 or 2 triangles).
     def splitByPlane(
         plane: Plane,
@@ -58,11 +254,11 @@ object Triangle:
 // Quad winding: tl(0), bl(1), br(2), tr(3) — CCW viewed from front.
 /** A quad of four vertices `T`, ordered `tl, bl, br, tr` (CCW from the front).
   * A [[Mesh]] [[Face]]. Ops for any `T`: `.tl`/`.bl`/`.br`/`.tr`,
-  * `.toTriangles`, `.toBufferedGeometry`; with a [[Position]]: `.normal`, and
+  * `.toTriangles`, `.toBufferedGeometry`; with a [[Pos3d]]: `.normal`, and
   * (plus [[trivalibs.graphics.math.Lerp]]) `.subdivideH`/`.subdivideV`,
   * `.splitByPlane`. Build with [[Quad.apply]] or the `fromDimensions`/
   * `fromCorners` helpers. */
-opaque type Quad[T] <: Arr[T] = Arr[T]
+opaque type Quad[T] <: Polygon[T] = Arr[T]
 
 /** A corner index of a [[Quad]] (`TopLeft`/`BottomLeft`/`BottomRight`/`TopRight`). */
 opaque type QuadCorner = Int
@@ -78,6 +274,37 @@ object Quad:
     * bottom-right, top-right. */
   @noinline def apply[T](tl: T, bl: T, br: T, tr: T): Quad[T] =
     Arr(tl, bl, br, tr)
+
+  /** A rectangle along x and y around `center`. `size` is measured along x and
+    * along y.
+    *
+    * Vertices: `(min x, max y)`, `(min x, min y)`, `(max x, min y)`,
+    * `(max x, max y)`.
+    */
+  @noinline def rectFromCenter(center: Vec2, size: Vec2): Quad[Vec2] =
+    val hx = size.x * 0.5
+    val hy = size.y * 0.5
+    Quad(
+      Vec2(center.x - hx, center.y + hy),
+      Vec2(center.x - hx, center.y - hy),
+      Vec2(center.x + hx, center.y - hy),
+      Vec2(center.x + hx, center.y + hy),
+    )
+
+  /** A rectangle around a line, in any direction. `start` and `end` lie in the
+    * middle of its two short sides, `width` is its size across the line, half on
+    * each side.
+    *
+    * Vertices, left and right seen walking from `start` to `end`: left of
+    * `start`, right of `start`, right of `end`, left of `end`.
+    */
+  @noinline def rectFromCenterLine(
+      start: Vec2,
+      end: Vec2,
+      width: Double,
+  ): Quad[Vec2] =
+    val left = (end - start).normalize.perp * (width * 0.5)
+    Quad(start + left, start - left, end - left, end + left)
 
   /** Dimensioned construction with the in-plane orientation **inferred** from
     * world up (swapping the reference to `-Z` when the normal is near-vertical
@@ -206,16 +433,16 @@ object Quad:
       (Triangle(q.tl, q.bl, q.br), Triangle(q.tl, q.br, q.tr))
 
     /** This quad alone as a [[BufferedGeometry]] (4 vertices, indexed as two
-      * triangles) — see [[facesToBufferedGeometry]]. Needs no [[Position]],
+      * triangles) — see [[facesToBufferedGeometry]]. Needs no [[Pos3d]],
       * so a `Quad[Vec2]` works for 2D drawing:
       * {{{
       * painter.form(geometry = quad.toBufferedGeometry)
       * }}}
       */
     transparent inline def toBufferedGeometry: Any =
-      facesToBufferedGeometry[T](Arr(q))
+      cornersToBufferedGeometry[T](q)
 
-  extension [T: Position](q: Quad[T])
+  extension [T: Pos3d](q: Quad[T])
     // Both-diagonals cross product handles non-planar quads.
     def normal: Vec3 =
       val a = q.tl.pos
@@ -226,7 +453,7 @@ object Quad:
       val d2 = Vec3(d.x - b.x, d.y - b.y, d.z - b.z) // bl→tr
       d1.cross(d2).normalize
 
-  extension [T: {Position, Lerp}](q: Quad[T])
+  extension [T: {Pos3d, Lerp}](q: Quad[T])
     // Horizontal split: bottom half and top half.
     def subdivideH: (Quad[T], Quad[T]) =
       val ml = q.tl.lerp(q.bl, 0.5)
@@ -259,7 +486,7 @@ object Quad:
 // Shared Sutherland-Hodgman clipping core
 // ---------------------------------------------------------------------------
 
-private def clipPolygon[T: {Position, Lerp}](
+private def clipPolygon[T: {Pos3d, Lerp}](
     verts: Arr[T],
     n: Int,
     plane: Plane,

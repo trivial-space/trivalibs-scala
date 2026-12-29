@@ -182,7 +182,7 @@ object Box:
   * (scale/translate inside `f`), `uv.x` ∈ [0,1] is longitude and `uv.y` ∈ [0,1]
   * goes south-pole → north-pole. Feed the result to [[toBufferedGeometry]].
   */
-def sphereMesh[T: Position](
+def sphereMesh[T: Pos3d](
     verticalSegments: Int,
     horizontalSegments: Int,
 )(f: (Vec3, Vec2) => T): Mesh[T] =

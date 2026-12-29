@@ -2,7 +2,10 @@ package trivalibs.graphics.geometry
 
 import trivalibs.graphics.math.*
 import trivalibs.graphics.math.cpu.Mat4
+import trivalibs.graphics.math.cpu.Vec2
+import trivalibs.graphics.math.cpu.Vec2Tuple
 import trivalibs.graphics.math.cpu.Vec3
+import trivalibs.graphics.math.cpu.Vec3Tuple
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
 import trivalibs.utils.numbers.NumExt.given
@@ -14,39 +17,75 @@ import scala.compiletime.constValue
 import scala.compiletime.ops.int.S
 import scala.scalajs.js
 
-// position type class and givens
+// position type classes and givens
 
-/** Extracts a `Vec3` position from a vertex `T`. Given automatically for any
-  * `Vec3`-like type and for any named tuple / case class with a
-  * `position: Vec3` field (so `(position: Vec3, uv: Vec2)` just works).
-  * Required by [[Mesh]], [[toBufferedGeometry]], and the polygon ops.
+/** The 2D position of a vertex `T`. A vertex has one position, 2D or 3D: it is
+  * the vertex itself (`Vec2`, a tuple of two numbers) or its field named
+  * `position`. Other fields never count, so `(position: Vec3, uv: Vec2)` is 3D,
+  * see [[Pos3d]].
+  *
+  * `pos` may return the vertex itself or the vector stored in it, not a copy:
+  * read it, never change it.
   */
-trait Position[T]:
+trait Pos2d[T]:
+  extension (t: T) def pos: Vec2
+
+/** The 3D position of a vertex `T`: the vertex itself (`Vec3`, a tuple of three
+  * numbers) or its field named `position`, so `(position: Vec3, uv: Vec2)` just
+  * works. Required by [[Mesh]], [[toBufferedGeometry]] and everything that looks
+  * at a face in space. The 2D counterpart is [[Pos2d]].
+  *
+  * `pos` may return the vertex itself or the vector stored in it, not a copy:
+  * read it, never change it.
+  */
+trait Pos3d[T]:
   extension (t: T) def pos: Vec3
 
-given [V] => Vec3Base[V] => Position[V]:
-  extension (v: V) def pos: Vec3 = Vec3(v.x, v.y, v.z)
+// The instances for vectors return the vector itself. A copy per read is slow
+// in loops, above all once a program has several vertex types.
 
-// Index of the literal "position" field within a named tuple's names. The
-// match stays stuck (a compile error) for tuples lacking such a field, so the
-// derived given below only applies to vertex types that actually carry one.
+object Pos2d:
+  given vec2: Pos2d[Vec2]:
+    extension (v: Vec2) def pos: Vec2 = v
+
+  given vec2Tuple: Pos2d[Vec2Tuple]:
+    extension (v: Vec2Tuple) def pos: Vec2 = Vec2(v._1, v._2)
+
+  inline given field: [T <: AnyNamedTuple]
+    => (Elem[T, PositionIndex[Names[T]]] =:= Vec2) => Pos2d[T] =
+    atIndex[T](constValue[PositionIndex[Names[T]]])
+
+  def atIndex[T](idx: Int): Pos2d[T] =
+    new Pos2d[T]:
+      extension (t: T)
+        def pos: Vec2 =
+          t.asInstanceOf[Product].productElement(idx).asInstanceOf[Vec2]
+
+object Pos3d:
+  given vec3: Pos3d[Vec3]:
+    extension (v: Vec3) def pos: Vec3 = v
+
+  given vec3Tuple: Pos3d[Vec3Tuple]:
+    extension (v: Vec3Tuple) def pos: Vec3 = Vec3(v._1, v._2, v._3)
+
+  inline given field: [T <: AnyNamedTuple]
+    => (Elem[T, PositionIndex[Names[T]]] =:= Vec3) => Pos3d[T] =
+    atIndex[T](constValue[PositionIndex[Names[T]]])
+
+  // The field index is resolved where the instance is summoned and baked in
+  // here, so `pos` in generic code reads the right slot without inlining.
+  def atIndex[T](idx: Int): Pos3d[T] =
+    new Pos3d[T]:
+      extension (t: T)
+        def pos: Vec3 =
+          t.asInstanceOf[Product].productElement(idx).asInstanceOf[Vec3]
+
+/** Index of the field `position` within a named tuple's names. Stuck, so a
+  * compile error, for a tuple without that field.
+  */
 type PositionIndex[N <: Tuple] <: Int = N match
   case "position" *: _ => 0
   case _ *: rest       => S[PositionIndex[rest]]
-
-// Bakes the resolved field index into a runtime instance so the abstract `.pos`
-// used inside `Mesh[T]` reads the right slot without per-call inlining.
-private def positionAtIndex[T](idx: Int): Position[T] =
-  new Position[T]:
-    extension (t: T)
-      def pos: Vec3 =
-        t.asInstanceOf[Product].productElement(idx).asInstanceOf[Vec3]
-
-// Generic Position for any named tuple / case class with a `position: Vec3`
-// field — derives the index at the (concrete) summon site via `constValue`.
-inline given [T <: AnyNamedTuple]
-  => (Elem[T, PositionIndex[Names[T]]] =:= Vec3) => Position[T] =
-  positionAtIndex[T](constValue[PositionIndex[Names[T]]])
 
 // geometry types
 

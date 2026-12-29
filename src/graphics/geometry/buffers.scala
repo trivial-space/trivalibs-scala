@@ -95,7 +95,7 @@ type NormalSchema[T] = T match
   * (vertex data + index buffer) ready for `painter.form(geometry = …)`. This
   * is the idiomatic path for 3D geometry; `bufferType` picks the vertex
   * strategy and optional generated normals (see [[MeshBufferType]]). The
-  * vertex type `T` must have a `Position` (any named tuple with a
+  * vertex type `T` must have a [[Pos3d]] (any named tuple with a
   * `position: Vec3` field qualifies):
   * {{{
   * type V = (position: Vec3, uv: Vec2)
@@ -106,7 +106,7 @@ type NormalSchema[T] = T match
   * Each vertex is written field by field at compile-time offsets; nothing is
   * allocated per vertex.
   */
-transparent inline def toBufferedGeometry[T: Position, Extra <: Tuple](
+transparent inline def toBufferedGeometry[T: Pos3d, Extra <: Tuple](
     mesh: Mesh[T],
     bufferType: MeshBufferType[Extra],
 ): Any =
@@ -139,7 +139,7 @@ transparent inline def toBufferedGeometry[T: Position, Extra <: Tuple](
 /** Triangulate a list of [[Quad]]s / [[Triangle]]s straight into a
   * [[BufferedGeometry]] for `painter.form(geometry = …)` — the
   * [[MeshBufferType.FaceVertices]] layout, without a [[Mesh]]. Unlike
-  * [[toBufferedGeometry]] the vertex type needs no [[Position]]: any vertex
+  * [[toBufferedGeometry]] the vertex type needs no [[Pos3d]]: any vertex
   * schema works, including a bare `Vec2` for 2D drawing. For a single face use
   * `quad.toBufferedGeometry` / `triangle.toBufferedGeometry`.
   * {{{
@@ -148,10 +148,23 @@ transparent inline def toBufferedGeometry[T: Position, Extra <: Tuple](
   * }}}
   */
 inline def facesToBufferedGeometry[T](
-    faces: Arr[? <: Arr[T]],
+    faces: Arr[? <: Face[T]],
 ): BufferedGeometry[T] =
   buildFaceList[T, T](
     faces,
+    F32Layout.stride[T],
+    (v, a, off) => F32Layout.write[T](a, off, v),
+  )
+
+/** [[facesToBufferedGeometry]] for the 3 or 4 corners of a single face. For
+  * `quad.toBufferedGeometry` / `triangle.toBufferedGeometry`, which are inlined
+  * from where a face is an array.
+  */
+private[geometry] inline def cornersToBufferedGeometry[T](
+    corners: Arr[T],
+): BufferedGeometry[T] =
+  buildFaceList[T, T](
+    Arr(Polygon(corners)),
     F32Layout.stride[T],
     (v, a, off) => F32Layout.write[T](a, off, v),
   )
@@ -162,20 +175,20 @@ inline def facesToBufferedGeometry[T](
 // ---------------------------------------------------------------------------
 
 /** [[MeshBufferType.FaceVertices]]: one vertex per face corner. */
-def buildFaceVertices[T: Position, A](
+def buildFaceVertices[T: Pos3d, A](
     mesh: Mesh[T],
     stride: Int,
     write: VertexWriter[T],
 ): BufferedGeometry[A] =
-  buildFaceList[T, A](mesh.faces.asInstanceOf[Arr[Arr[T]]], stride, write)
+  buildFaceList[T, A](mesh.faces, stride, write)
 
 /** The [[MeshBufferType.FaceVertices]] strategy over a plain face list — no
-  * [[Mesh]], so no [[Position]] needed. One vertex per face corner; triangles
+  * [[Mesh]], so no [[Pos3d]] needed. One vertex per face corner; triangles
   * only → no index buffer, any quad → every face indexed (a quad as two
-  * triangles `0-1-2`, `0-2-3`).
+  * triangles `0-1-2`, `0-2-3`). Every polygon must have 3 or 4 vertices.
   */
 def buildFaceList[T, A](
-    faces: Arr[? <: Arr[T]],
+    faces: Arr[? <: Polygon[T]],
     stride: Int,
     write: VertexWriter[T],
 ): BufferedGeometry[A] =
@@ -184,7 +197,7 @@ def buildFaceList[T, A](
   var vi = 0
   var fi = 0
   while fi < faces.length do
-    val arr = faces(fi)
+    val arr = faces(fi).vertices
     var si = 0
     while si < arr.length do
       write(arr(si), data, vi * stride)
@@ -197,7 +210,7 @@ def buildFaceList[T, A](
   )
 
 /** The three `…WithNormal` strategies, picked by `bufferType`. */
-def buildWithNormal[T: Position, A](
+def buildWithNormal[T: Pos3d, A](
     mesh: Mesh[T],
     bufferType: MeshBufferType[MeshBufferType.WithNormal],
     stride: Int,
@@ -210,19 +223,19 @@ def buildWithNormal[T: Position, A](
   else buildCompactVerticesWithNormal[T, A](mesh, stride, write)
 
 /** [[MeshBufferType.FaceVerticesWithFaceNormal]]. */
-def buildFaceVerticesWithFaceNormal[T: Position, A](
+def buildFaceVerticesWithFaceNormal[T: Pos3d, A](
     mesh: Mesh[T],
     stride: Int,
     write: VertexNormalWriter[T],
 ): BufferedGeometry[A] =
   mesh.ensureFaceNormals()
-  val faces = mesh.faces.asInstanceOf[Arr[Arr[T]]]
+  val faces = mesh.faces
   val vertexCount = countCorners(faces)
   val data = new F32Array(vertexCount * stride)
   var vi = 0
   var fi = 0
   while fi < faces.length do
-    val arr = faces(fi)
+    val arr = faces(fi).vertices
     val normal = mesh.faceData(fi).normal.get
     var si = 0
     while si < arr.length do
@@ -236,19 +249,19 @@ def buildFaceVerticesWithFaceNormal[T: Position, A](
   )
 
 /** [[MeshBufferType.FaceVerticesWithVertexNormal]]. */
-def buildFaceVerticesWithVertexNormal[T: Position, A](
+def buildFaceVerticesWithVertexNormal[T: Pos3d, A](
     mesh: Mesh[T],
     stride: Int,
     write: VertexNormalWriter[T],
 ): BufferedGeometry[A] =
   mesh.ensureFaceNormals()
-  val faces = mesh.faces.asInstanceOf[Arr[Arr[T]]]
+  val faces = mesh.faces
   val vertexCount = countCorners(faces)
   val data = new F32Array(vertexCount * stride)
   var vi = 0
   var fi = 0
   while fi < faces.length do
-    val arr = faces(fi)
+    val arr = faces(fi).vertices
     val section = mesh.faceData(fi).section
     var si = 0
     while si < arr.length do
@@ -263,7 +276,7 @@ def buildFaceVerticesWithVertexNormal[T: Position, A](
   )
 
 /** [[MeshBufferType.CompactVertices]]: one vertex per distinct position. */
-def buildCompactVertices[T: Position, A](
+def buildCompactVertices[T: Pos3d, A](
     mesh: Mesh[T],
     stride: Int,
     write: VertexWriter[T],
@@ -273,7 +286,7 @@ def buildCompactVertices[T: Position, A](
   var pi = 0
   while pi < vertexCount do
     val ref = mesh.positions(pi).faces(0)
-    val v = mesh.faces(ref.faceIndex).asInstanceOf[Arr[T]](ref.vertexSlot)
+    val v = mesh.faces(ref.faceIndex).vertices(ref.vertexSlot)
     write(v, data, pi * stride)
     pi += 1
   BufferedGeometry(
@@ -282,7 +295,7 @@ def buildCompactVertices[T: Position, A](
   )
 
 /** [[MeshBufferType.CompactVerticesWithNormal]]. */
-def buildCompactVerticesWithNormal[T: Position, A](
+def buildCompactVerticesWithNormal[T: Pos3d, A](
     mesh: Mesh[T],
     stride: Int,
     write: VertexNormalWriter[T],
@@ -294,7 +307,7 @@ def buildCompactVerticesWithNormal[T: Position, A](
   while pi < vertexCount do
     val vp = mesh.positions(pi)
     val ref = vp.faces(0)
-    val v = mesh.faces(ref.faceIndex).asInstanceOf[Arr[T]](ref.vertexSlot)
+    val v = mesh.faces(ref.faceIndex).vertices(ref.vertexSlot)
     val normal =
       calcVertexNormal(mesh, vp.position, mesh.faceData(ref.faceIndex).section)
     write(v, normal, data, pi * stride)
@@ -308,25 +321,25 @@ def buildCompactVerticesWithNormal[T: Position, A](
 // Helpers
 // ---------------------------------------------------------------------------
 
-private def countCorners(faces: Arr[? <: Arr[?]]): Int =
+private def countCorners[T](faces: Arr[? <: Polygon[T]]): Int =
   var count = 0
   var fi = 0
   while fi < faces.length do
-    count += faces(fi).length
+    count += faces(fi).vertices.length
     fi += 1
   count
 
 /** Triangles only → no index buffer; any quad → every face indexed, a quad as
   * two triangles `0-1-2`, `0-2-3`.
   */
-private def faceIndices(
-    faces: Arr[? <: Arr[?]],
+private def faceIndices[T](
+    faces: Arr[? <: Polygon[T]],
     vertexCount: Int,
 ): Opt[Uint16Array | Uint32Array] =
   var hasQuads = false
   var fi = 0
   while fi < faces.length do
-    if faces(fi).length == 4 then hasQuads = true
+    if faces(fi).vertices.length == 4 then hasQuads = true
     fi += 1
   if !hasQuads then null
   else
@@ -334,7 +347,7 @@ private def faceIndices(
     var base = 0
     fi = 0
     while fi < faces.length do
-      val n = faces(fi).length
+      val n = faces(fi).vertices.length
       if n == 3 then idxBuf.push(base, base + 1, base + 2)
       else
         idxBuf.push(base, base + 1, base + 2)
@@ -343,14 +356,14 @@ private def faceIndices(
       fi += 1
     makeIndexArray(idxBuf, vertexCount)
 
-private def compactIndices[T: Position](
+private def compactIndices[T: Pos3d](
     mesh: Mesh[T],
     vertexCount: Int,
 ): Opt[Uint16Array | Uint32Array] =
   val idxBuf = Arr[Int]()
   var fi = 0
   while fi < mesh.faces.length do
-    val arr = mesh.faces(fi).asInstanceOf[Arr[T]]
+    val arr = mesh.faces(fi).vertices
     val i0 = mesh.positionMap.at(posKey(arr(0).pos))
     val i1 = mesh.positionMap.at(posKey(arr(1).pos))
     val i2 = mesh.positionMap.at(posKey(arr(2).pos))
@@ -360,7 +373,7 @@ private def compactIndices[T: Position](
     fi += 1
   makeIndexArray(idxBuf, vertexCount)
 
-private def calcVertexNormal[T: Position](
+private def calcVertexNormal[T: Pos3d](
     mesh: Mesh[T],
     p: Vec3,
     section: Int,

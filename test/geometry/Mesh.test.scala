@@ -9,24 +9,24 @@ import trivalibs.utils.js.*
 class MeshTest extends FunSuite:
 
   // ---------------------------------------------------------------------------
-  // derived Position for named-tuple / case-class vertices
+  // derived Pos3d for named-tuple / case-class vertices
   // ---------------------------------------------------------------------------
 
-  test("Position is derived for a named tuple with a position field"):
+  test("Pos3d is derived for a named tuple with a position field"):
     type Vertex = (position: Vec3, uv: Vec2)
     val v: Vertex = (position = Vec3(1, 2, 3), uv = Vec2(0.5, 0.25))
-    val p = summon[Position[Vertex]]
+    val p = summon[Pos3d[Vertex]]
     assert(p.pos(v).approxEq(Vec3(1, 2, 3)))
 
-  test("derived Position locates position field at a non-zero index"):
+  test("derived Pos3d locates position field at a non-zero index"):
     type Vertex = (uv: Vec2, color: Vec3, position: Vec3)
     val v: Vertex =
       (uv = Vec2(0.5, 0.25), color = Vec3(9, 9, 9), position = Vec3(1, 2, 3))
-    val p = summon[Position[Vertex]]
+    val p = summon[Pos3d[Vertex]]
     // Must read index 2, not 0 (which would be the uv → garbage).
     assert(p.pos(v).approxEq(Vec3(1, 2, 3)))
 
-  test("derived Position welds named-tuple vertices by position"):
+  test("derived Pos3d welds named-tuple vertices by position"):
     type Vertex = (position: Vec3, uv: Vec2)
     val m = new Mesh[Vertex]()
     def vert(x: Double, y: Double) =
@@ -118,11 +118,11 @@ class MeshTest extends FunSuite:
     m.removeFace(0)
     // After swap-remove, the surviving face's refs should point to index 0
     val face = m.faces(0)
-    val arr  = face.asInstanceOf[Arr[Vec3]]
+    val arr  = face.vertices
     var ok   = true
     var i    = 0
     while i < arr.length do
-      val key = posKey(arr(i).pos)
+      val key = posKey(arr(i))
       if m.positionMap.contains(key) then
         val vp = m.positions(m.positionMap(key))
         // All refs in vp.faces should have faceIndex == 0 (the only remaining face)

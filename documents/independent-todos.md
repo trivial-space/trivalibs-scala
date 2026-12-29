@@ -242,7 +242,7 @@ already covers `FaceVertices` without it; there is no face-normal variant.
 - `facesToBufferedGeometry` with face normals: a `withFaceNormal` flag or a
   sibling, writing the schema plus `normal` like
   `buildFaceVerticesWithFaceNormal` does, the normal computed per face from its
-  corners. Needs `Position` (the plain variant does not).
+  corners. Needs `Pos3d` (the plain variant does not).
 - Docs: point to it as the default for face lists; `Mesh` for what needs shared
   positions (vertex normals, compact vertices, `map` / `flatMap`, sections).
 - Consumer sweep: 5 `FaceVertices` and 10 `FaceVerticesWithFaceNormal` sites in

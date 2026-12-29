@@ -1,0 +1,315 @@
+# Geometry Guide
+
+Points, outlines, regions and faces, on top of the math types. Models are built
+from simple primitives in a chain of operations, and what comes out goes into a
+`Form`.
+
+- [Using it](#using-it): the types and operations by topic.
+- [Extending it](#extending-it): the guidelines for every addition.
+
+```scala
+import trivalibs.graphics.geometry.{*, given}
+import trivalibs.graphics.math.cpu.{*, given}
+```
+
+# Using it
+
+| Type                     | What it is                                             |
+| ------------------------ | ------------------------------------------------------ |
+| `Segment[T]`             | two vertices, `a` and `b`                              |
+| `Polygon[T]`             | any number of vertices, a closed outline               |
+| `Triangle[T]`, `Quad[T]` | polygons with 3 and 4 vertices, the faces of a mesh    |
+| `Region[T]`              | flat: everything on one side of an outline             |
+| `Arr[Region[T]]`         | what several regions have in common, e.g. a floor plan |
+| `Frame`                  | flat coordinates in space: an origin and two axes      |
+| `Mesh[T]`                | faces that share positions                             |
+
+All are plain data. Operations are extensions, return something new and never
+change what they are called on.
+
+## Vertices
+
+`T` is the vertex: a vector, or a named tuple with more fields. What a polygon
+can do depends on it.
+
+| Vertex                                                            | Position | Offers                                     |
+| ----------------------------------------------------------------- | -------- | ------------------------------------------ |
+| `Vec2`, a tuple of two numbers, `(position: Vec2, …)`             | 2D       | regions, lengths, `bounds`                 |
+| `Vec3`, a tuple of three numbers, `(position: Vec3, …)`           | 3D       | `normal`, `Mesh`                           |
+| anything else, such as `Vec4`, `(uv: Vec2)` or a mix of 2D and 3D | none     | `polygon(i)`, `vertices`, `map`, `startAt` |
+
+Only the vertex itself or its field named `position` counts, so
+`(position: Vec3, uv: Vec2)` is 3D. Code that is generic in the vertex says what
+it needs, `[T: Pos2d]` or `[T: Pos3d]`:
+
+```scala
+def middle[T: Pos2d](segment: Segment[T]): Vec2 =
+  (segment.a.pos + segment.b.pos) * 0.5
+```
+
+`pos` may return the vertex itself, not a copy, so it is only for reading.
+
+## Segments
+
+```scala
+val segment = Segment(Vec2(0.0, 0.0), Vec2(4.0, 0.0))
+
+segment.length    // 4
+segment.direction // from a to b, with length 1
+segment.normal    // points to the left of the way from a to b, with length 1
+segment.at(0.5)   // the point in the middle; 0 is a, 1 is b
+```
+
+On vectors, `v.perp` is `v` turned 90° to the left, and `v.cross(w)` is positive
+if `w` points to the left of `v`. Left is meant with x to the right and y up.
+
+## Outlines
+
+```scala
+Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(6.5, 9.5))
+Quad.rectFromCenterLine(start = Vec2(-1.3, -1.5), end = Vec2(1.3, -1.5), width = 0.25)
+Polygon.regular(center = Vec2(0.0, 0.0), radius = 5.0, corners = 6)
+Polygon(Vec2(0.0, 0.0), Vec2(6.0, 0.0), Vec2(6.0, 4.0)) // up to 12 points
+Polygon(Arr(Vec2(0.0, 0.0), Vec2(6.0, 0.0), Vec2(6.0, 4.0))) // any number
+```
+
+`rectFromCenterLine` puts a rectangle around a line in any direction: `start`
+and `end` lie in the middle of its two short sides.
+
+The index of a vertex is what everything else refers to:
+
+| Builder              | Vertex 0        | 1                | 2              | 3             |
+| -------------------- | --------------- | ---------------- | -------------- | ------------- |
+| every `Quad`         | top left        | bottom left      | bottom right   | top right     |
+| `rectFromCenter`     | min x, max y    | min x, min y     | max x, min y   | max x, max y  |
+| `rectFromCenterLine` | left of `start` | right of `start` | right of `end` | left of `end` |
+
+`Polygon.regular` starts in the direction of +x from the center and goes on
+towards +y. Edge `i` runs from vertex `i` to the next one, the last edge back to
+vertex 0.
+
+```scala
+val outline = Polygon.regular(center = Vec2(0.0, 0.0), radius = 5.0, corners = 6)
+
+outline(2)                         // the vertex at index 2
+outline.map(_ + Vec2(1.0, 0.0))    // a polygon again; a Quad stays a Quad
+outline.startAt(1)                 // the same outline, vertex 1 is the new vertex 0
+outline.bounds                     // (min, max), the rectangle around it
+outline.vertices.length            // everything an array can do
+```
+
+**A polygon and its array are the same object.** `Polygon(points)` and
+`vertices` copy nothing: changing one changes the other.
+
+## Regions
+
+A polygon is only an outline and has no side. `inside` and `outside` make a
+region of it, and everything that depends on the side is asked there:
+
+```scala
+val outline = Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(12.0, 8.0))
+val core = Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(3.0, 2.0))
+val p = Vec2(1.7, 0.2)
+
+val room = outline.inside
+val aroundCore = core.outside
+
+aroundCore.contains(p)                 // true around the core, false in it
+aroundCore.closest(p)                  // (point, distance), nearest on the outline
+aroundCore.keepInside(p, margin = 0.5) // moved so that it stays around the core
+aroundCore.edges                       // segments, their normals point into the region
+aroundCore.isOuterCorner(0)            // true: the core's corner sticks out into it
+aroundCore.invert                      // the core itself, the same as core.inside
+aroundCore.map(_ + Vec2(1.0, 0.0))     // everything around the moved core
+
+// the parts of a line that lie in the region, and the same for parallel lines
+room.clipLine(through = p, dir = Vec2(1.0, 0.0))
+room.hatchLines(dir = Vec2(1.0, 0.0), spacing = 0.5, through = p)
+```
+
+- **The order of the points never decides the side.** It only decides the index:
+  edge `i` always lies between point `i` and the next one. Two outlines written
+  in the same order have edges that face each other at the same index.
+- **`invert`** keeps the points and the index of the edges. Every point belongs
+  to exactly one of the two regions, so staying out of a region is
+  `region.invert.keepInside(p, margin)`.
+- **`isOuterCorner(i)`**: the region covers more than 180° around point `i`. A
+  rectangular room has no such corner, an L-shaped one has one.
+- **`keepInside`** is made for every frame. A point that moves against an edge
+  slides along it. It is exact in corners of 90° and more. In sharper ones the
+  margin gets smaller, and in very sharp ones, about 30°, the point can end up
+  outside.
+- **`clipLine` and `hatchLines`** leave out parts without an end, as around an
+  object that stands in the open.
+- **Points may be moved in place**, the region follows its outline. To mirror it
+  or to reverse the points, use `map` or build a new region.
+- An outline must not cross itself.
+
+## Several regions
+
+A list of regions, `Arr[Region[T]]`, means what all of them have in common. A
+floor plan is such a list:
+
+```scala
+val outline = Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(12.0, 8.0))
+val core = Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(3.0, 2.0))
+val partition =
+  Quad.rectFromCenterLine(start = Vec2(2.0, 2.5), end = Vec2(7.0, 2.5), width = 0.2)
+val p = Vec2(1.7, 0.2)
+
+val plan = Arr(outline.inside, core.outside, partition.outside)
+
+plan.contains(p)                 // in every region
+plan.closest(p)                  // nearest point on any outline, and its distance
+plan.keepInside(p, margin = 0.5) // in the room, away from the core and the partition
+plan.clipLine(through = p, dir = Vec2(1.0, 0.0))
+plan.hatchLines(dir = Vec2(1.0, 0.0), spacing = 0.5, through = p)
+plan.bounds                      // (min, max) of the room
+```
+
+- **The outlines have no restrictions among each other.** They may touch,
+  overlap, cross, or stick out of each other, like the partition above.
+- **Open space** with a few objects is a list of their `outside` regions. It has
+  no `bounds`, asking for them is an error.
+- **`closest` is meant for points of the plan.** For a point outside, the
+  nearest edge can be one that another region hides.
+- **A list has no `invert` and no `edges`.** What a list leaves out is not a
+  list again, and edges have neighbors only within their region.
+- Where two outlines cross, there is no corner point.
+
+## From flat to space
+
+A `Frame` holds an origin and two axes of length 1 at a right angle, so lengths
+stay the same:
+
+```scala
+val frame = Frame(origin = Vec3(0.0, 0.0, 4.0), xAxis = Vec3.X, yAxis = Vec3.Y)
+val window = Quad.rectFromCenter(center = Vec2(1.0, 1.5), size = Vec2(0.8, 1.2))
+
+frame.at(Vec2(1.2, 1.55))            // the point in space
+frame.coordsOf(Vec3(1.2, 1.55, 4.0)) // back to 2D
+frame.normal                         // xAxis × yAxis
+
+val face = window.map(frame.at)      // a Quad[Vec3]
+val textured =                       // more fields, in the same step
+  window.map(p => (position = frame.at(p), uv = p))
+```
+
+A face in space has a front: seen from there, its points run counterclockwise,
+and `normal` points to it. The faces of the 2D builders look along
+`frame.normal`.
+
+## Faces in space
+
+Quads and triangles are also built directly in space. `f` makes the vertex from
+a position and its `uv`, which runs from the top left to the bottom right:
+
+```scala
+val wall = Quad.fromDimensionsCenter(w = 4.0, h = 3.0, n = Vec3.Z, center = Vec3(0.0, 1.5, 0.0)):
+  (pos, uv) => (position = pos, uv = uv)
+
+wall.tl.uv  // (0, 0)
+wall.normal // +z
+
+val plain = wall.map(_.position)
+val (bottom, top) = plain.subdivideH
+plain.splitByPlane(Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)) // what is above
+```
+
+- `subdivideH`, `subdivideV` and `splitByPlane` calculate new vertices, so they
+  need a `Lerp` for the vertex. Vectors have one, for a named tuple it has to be
+  written.
+- `Quad.fromDimensions` takes any pivot, and a `tangent` if the direction of `u`
+  matters. `fromCorners` and `fromThreeCorners` start from given points.
+- `Box(center, width, height, depth).faces` are six quads with their normals.
+  `frontFace(f)`, `topFace(f)`, … build one of them with own vertices.
+- `sphereMesh(verticalSegments, horizontalSegments)(f)` is a finished mesh.
+- `Grid` holds rows and columns of vertices, for a terrain or a bent surface.
+  `grid.quads` are its faces.
+- `Plane` divides faces (`splitByPlane`) and mirrors (`reflectionMat`).
+
+## Into a form
+
+```scala
+val quads = Arr(
+  Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(1.0, 1.0)),
+  Quad.rectFromCenter(center = Vec2(2.0, 0.0), size = Vec2(1.0, 1.0)),
+)
+facesToBufferedGeometry(quads)
+quads(0).toBufferedGeometry
+
+val mesh = Mesh(Box(Vec3.zero, 1.0, 1.0, 1.0).faces.map(_._1))
+toBufferedGeometry(mesh, MeshBufferType.FaceVerticesWithFaceNormal)
+```
+
+Pass the result to `painter.form(geometry = …)`, see
+[sketch-authoring-guide.md](sketch-authoring-guide.md). Faces are quads and
+triangles; a polygon with more points does not compile there.
+
+# Extending it
+
+Read this before adding to the library, and update it in the same change.
+
+**What it is for**
+
+- **Complex models from simple primitives**, in a chain of operations. The code
+  describes the model.
+- **The same geometry serves drawing, ray tracing and physics.** So it stays
+  plain data, numbers and vectors, and becomes a render buffer only at the end.
+- **It is not a painter, and it knows no rooms.** It does not import the
+  `Painter`. Words like wall, floor or height above ground belong to the code
+  that uses it.
+
+**Which operations there are**
+
+- **Few primitives, everything else is composed of them.** `keepInside` is made
+  of `contains` and `closest`, `hatchLines` of `clipLine`.
+- **An operation belongs to the type that knows enough to answer it**, without a
+  shortcut on another one. What depends on a side is on a region, not on a
+  polygon.
+- **An operation asks a vertex only for what it needs:** nothing, a 2D or a 3D
+  position. All other fields are kept.
+- **An operation returns the most specific type that is still true.** One that
+  keeps the number of points keeps the type, so a quad stays a quad and still
+  fits into a form.
+
+**Names**
+
+- **A shared name means the same in 2D and 3D.** What only makes sense on a flat
+  drawing exists in 2D only.
+- **A builder names its anchor** (`rectFromCenter`), has no defaults for
+  position and size, and states which vertex is where.
+- **A function that also exists in shaders has one name and one body per side**,
+  with a test for both. Sharing one formula makes the shader text far too long.
+
+**The order of the points**
+
+- **In 2D it never decides a side**, only the index of the vertices and edges.
+  Nobody has to think about clockwise or counterclockwise in a drawing.
+- **In 3D it decides the front**, by one rule for everything that has a face:
+  seen from the front, the points run counterclockwise, and `normal` points to
+  the front.
+
+**What it costs**
+
+The linker replaces vectors and tuples by plain variables, but gives up on a
+whole method if too many of them have to exist after all (`trivalibs/CLAUDE.md`,
+_Inlining has a budget_). Geometry is the typical case, because its vectors end
+up in polygons, regions and meshes. So one question decides for every new
+function: is the result kept, or used up at once?
+
+| Kind of function                                         | Annotation  | Examples                             |
+| -------------------------------------------------------- | ----------- | ------------------------------------ |
+| builds something that is kept                            | `@noinline` | the builders, `map`, `edges`         |
+| small arithmetic, used at once, or only a change of type | `@inline`   | `segment.at`, `frame.at`, `vertices` |
+| loops over many elements                                 | `@noinline` | `closest`, `contains`, `keepInside`  |
+
+- **The boundary goes around the whole builder**, not only around the
+  constructor inside it. Otherwise its arithmetic is copied into every caller.
+- **Loops keep numbers, not vectors.** A vector in a `var` that is replaced on
+  the way is a new object in every round. Remember the index and the position on
+  the edge, and build the point once at the end.
+- **A loop reads the position of a vertex once.** It is a call per vertex. For
+  the edges of an outline, the last vertex is kept as numbers.
+- **An instance of `Pos2d` or `Pos3d` returns the stored vector, not a copy.**
+  So no operation may change a vector it reads.
