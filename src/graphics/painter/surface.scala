@@ -17,7 +17,8 @@ trait Surface:
   def height: Int
 
   /** Format of the textures [[currentTexture]] hands out; the painter's
-    * `preferredFormat` (panel default and `show` target).
+    * `preferredFormat` (the `show` target, and what `TextureFormat.Surface`
+    * stands for).
     */
   def format: TextureFormat
 

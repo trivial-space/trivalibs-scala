@@ -55,10 +55,16 @@ class HeadlessPainterTest extends FunSuite:
   private def painterOn(
       target: PixelTarget,
       features: Arr[String] = Arr(),
+      panelFormat: Maybe[TextureFormat] = Maybe.Not,
   ): Future[Painter] =
     gpuOrSkip.flatMap: g =>
       Painter
-        .init(target, g, requiredFeatures = features)
+        .init(
+          target,
+          g,
+          requiredFeatures = features,
+          panelFormat = panelFormat,
+        )
         .toFuture
         .recover:
           case e =>
@@ -506,6 +512,71 @@ class HeadlessPainterTest extends FunSuite:
           pixels(out),
           Seq.fill(15)(Seq(40.0, 80.0, 160.0, 255.0)).flatten,
         )
+
+  // ---- panel format ----
+
+  private def formatOf(panel: Panel): String =
+    panel.painter.paint(panel)
+    panel.effectiveFormats(0).asString
+
+  // Doubles 1.0 in a first panel and halves it in a second one.
+  private def doubledAndHalved(p: Painter): Future[Double] =
+    val bright = p.panel(clearColor = (2.0, 0.0, 0.0, 1.0))
+    val shade = p.layerShade[EmptyTuple, (tex: FragmentPanel)]: program =>
+      program.frag: ctx =>
+        ctx.out.color := ctx.textures.tex.load(ivec2(ctx.fragCoord.xy)) * 0.5
+    val halved = p.panel(layer = p.layer(shade).bind("tex" := bright))
+    p.paint(bright, halved)
+    val out = PixelImage(1, 1, PixelFormat.Rgba16Float)
+    p.showTo(halved, out).toFuture.map(image => channel(image, 0, 0, 0))
+
+  test("panels are float by default and keep values above 1"):
+    painterOn(PixelImage(1, 1)).flatMap: p =>
+      assertEquals(p.panelFormat.asString, "rgba16float")
+      assertEquals(p.preferredFormat.asString, "rgba8unorm")
+      assertEquals(formatOf(p.panel(clearColor = Vec4(1.0))), "rgba16float")
+      doubledAndHalved(p).map(red => assertEqualsDouble(red, 1.0, 1e-3))
+
+  test("panelFormat = Surface gives panels the surface format"):
+    painterOn(
+      PixelImage(1, 1),
+      panelFormat = TextureFormat.Surface,
+    ).flatMap: p =>
+      assertEquals(p.panelFormat.asString, "rgba8unorm")
+      assertEquals(formatOf(p.panel(clearColor = Vec4(1.0))), "rgba8unorm")
+      doubledAndHalved(p).map(red => assertEqualsDouble(red, 0.5, 0.01))
+
+  test("a single panel can ask for the surface format"):
+    painterOn(PixelImage(1, 1)).map: p =>
+      val single =
+        p.panel(clearColor = Vec4(1.0), format = TextureFormat.Surface)
+      assertEquals(formatOf(single), "rgba8unorm")
+      val mrt = p.panel(
+        formats = Arr(TextureFormat.Surface, TextureFormat.Rgba16Float),
+      )
+      assertEquals(
+        mrt.effectiveFormats.map(_.asString).toSeq,
+        Seq("rgba8unorm", "rgba16float"),
+      )
+
+  test("a source keeps its own format whatever the painter's default is"):
+    painterOn(PixelImage(2, 2)).map: p =>
+      val source = p.panel(source = solid(2, 2, 40, 80, 160, 255))
+      assertEquals(formatOf(source), "rgba8unorm")
+
+  test("panels on an rgba32float target default to rgba32float"):
+    val target = PixelImage(1, 1, PixelFormat.Rgba32Float)
+    painterOn(target, Arr("float32-filterable")).map: p =>
+      assertEquals(p.panelFormat.asString, "rgba32float")
+
+  test("init on a device takes a panelFormat"):
+    painterOn(PixelImage(1, 1)).map: host =>
+      val p = Painter.init(
+        PixelImage(1, 1),
+        host.device,
+        panelFormat = TextureFormat.Surface,
+      )
+      assertEquals(p.panelFormat.asString, "rgba8unorm")
 
   // ---- panel size ----
 

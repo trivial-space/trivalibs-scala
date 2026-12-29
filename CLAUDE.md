@@ -397,8 +397,10 @@ that `full` mode erases. Code that casts a `Double` to `Float` (or any narrowing
 `asInstanceOf`) compiles fine under `full` but throws `ClassCastException` under
 `fast`. `full` is the deployment target, but the consuming repo's dev lane
 (`sketch:watch`) links in `dev`, so library code must not rely on that erasure.
-Narrowing a JS number for a native API: pass the value through untyped instead
-of casting it, like `NarrowingDataView` in `utils/bufferdata.scala`.
+Reading a missing key is such a cast too when the values are Scala classes: test
+`dict.has(key)` before `dict.at(key)`. Narrowing a JS number for a native API:
+pass the value through untyped instead of casting it, like `NarrowingDataView`
+in `utils/bufferdata.scala`.
 
 ## Conventions
 

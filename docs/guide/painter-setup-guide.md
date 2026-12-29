@@ -185,6 +185,12 @@ Synchronous, no lookups. For adapter-level control, do the two steps by hand
 | `Painter.init(target, gpu, …)` | pixel target, canvas, `Surface` | caller's `GPU`       | `js.Promise[Painter]` |
 | `Painter.init(target, device)` | pixel target, canvas, `Surface` | caller's `GPUDevice` | `Painter`             |
 
+Every form also takes a `panelFormat`: `init(canvas, panelFormat = …)`, with or
+without `(setup)`, `init(target, device, panelFormat = …)`, and as an option of
+the `gpu` form. It is the format of all panels that name none, `Rgba16Float` by
+default. `TextureFormat.Surface` stands for the format of the surface, which is
+8-bit on a canvas.
+
 Only `init(canvas)` looks the GPU up for its adapter and device. One smaller
 lookup remains: a raw canvas passed to `init(canvas, device)` reads
 `navigator.gpu` for its preferred format (`bgra8unorm` where there is none) —
@@ -205,6 +211,7 @@ of `init(target, gpu, …)`:
 | `requiredFeatures`     | none    | device features, e.g. `Arr("float32-filterable")`                           |
 | `requiredLimits`       | none    | device limits object                                                        |
 | `logAdapter`           | `false` | prints `WebGPU adapter: vendor / architecture / device / description` once  |
+| `panelFormat`          | float   | format of all panels that name none, see above                              |
 
 `init` validates a pixel target right away and throws on an unknown format, a
 non-positive size, a `frames` that is not an array, or `data` of the wrong array
@@ -229,11 +236,12 @@ WebGPU
 ### 2.3 Feature-dependent setups
 
 **`rgba32float` output needs `float32-filterable`.** On an `rgba32float` pixel
-target panels default to `rgba32float`, and the `show` blit samples them with a
-filtering sampler. Pass `requiredFeatures = Arr("float32-filterable")`; every
-desktop GPU offers it. Without it `init` throws right away with that hint. Where
-the feature is missing, use `rgba16float`. `showTo` into an `rgba32float` target
-needs nothing extra — only an `rgba32float` _panel_ needs the feature.
+target panels default to `rgba32float`, so they are never less precise than the
+target, and the `show` blit samples them with a filtering sampler. Pass
+`requiredFeatures = Arr("float32-filterable")`; every desktop GPU offers it.
+Without it `init` throws right away with that hint. Where the feature is
+missing, use `rgba16float`. `showTo` into an `rgba32float` target needs nothing
+extra — only an `rgba32float` _panel_ needs the feature.
 
 ### 2.4 What the painter holds
 
@@ -244,7 +252,8 @@ needs nothing extra — only an `rgba32float` _panel_ needs the feature.
 | `gpu`             | the `GPU` it was created from; null after `init(target, device)`   |
 | `adapter`         | the adapter it was created from; null after `init(target, device)` |
 | `adapterInfo`     | its `GPUAdapterInfo`; null after `init(target, device)`            |
-| `preferredFormat` | the surface format: default panel format and `show` target         |
+| `preferredFormat` | the surface format, which `show` and `draw` render to              |
+| `panelFormat`     | the format of panels that name none                                |
 | `width`, `height` | the target size: the surface's, or the `atSize` override           |
 | `canvas`          | the canvas; throws on an offscreen painter                         |
 
@@ -394,9 +403,8 @@ objects built or received elsewhere.
 Rows tightly packed (no row padding), **top row first**, RGBA, straight alpha,
 length `width · height · 4`. A panel the size of its target comes out exact.
 Another size is scaled (nearest sampling), another format converted: floats
-never clamp, `rgba8unorm` clamps to `[0,1]`. An HDR chain needs float panels
-throughout — on a canvas painter panels default to the canvas format, so give
-them an explicit float format before an HDR `showTo`.
+never clamp, `rgba8unorm` clamps to `[0,1]`. An HDR `showTo` needs float panels
+throughout, which is the default; an 8-bit panel in between cuts the values off.
 
 ### 5.4 When the data is there
 

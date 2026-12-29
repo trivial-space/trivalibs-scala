@@ -104,6 +104,7 @@ class Painter private[painter] (
       * holds it. Exported because the linker drops fields that are never read.
       */
     @JSExport val gpu: Opt[GPU],
+    requestedPanelFormat: Maybe[TextureFormat],
 ):
   // =========================================================================
   // State
@@ -115,8 +116,25 @@ class Painter private[painter] (
   val adapterInfo: Opt[GPUAdapterInfo] =
     if adapter == null then null else adapter.info
 
-  /** The surface's format: the default panel format and the `show` target. */
+  /** The surface's format, which `show` and `draw` render to. Panels use
+    * [[panelFormat]].
+    */
   val preferredFormat: TextureFormat = surface.format
+
+  /** The format of a panel that gets no `format` and has no `source`: the
+    * `panelFormat` given to `Painter.init`, by default `Rgba16Float`. On an
+    * `Rgba32Float` surface the default is `Rgba32Float`, so panels are never
+    * less precise than the surface.
+    */
+  val panelFormat: TextureFormat =
+    val default =
+      if preferredFormat.asString == TextureFormat.Rgba32Float.asString then
+        TextureFormat.Rgba32Float
+      else TextureFormat.Rgba16Float
+    requestedPanelFormat.getOr(default).resolve(preferredFormat)
+
+  // The formats of a panel without explicit ones; never mutated.
+  private[painter] val defaultFormats: Arr[TextureFormat] = Arr(panelFormat)
 
   /** Print the generated WGSL of every shade created while this is true, to the
     * console. Off by default; for a debug session set `p.logShaders = true`
@@ -669,8 +687,7 @@ class Painter private[painter] (
       val format = fields.types(i).asInstanceOf[F32Type[?]].vertexFormat
       key += s"${fields.names(i)}:$format,"
       i += 1
-    val cached = vertexLayouts.at(key)
-    if !js.isUndefined(cached.asInstanceOf[js.Any]) then cached
+    if vertexLayouts.has(key) then vertexLayouts.at(key)
     else
       val layout = VertexLayout(nextVertexLayoutId, fields)
       nextVertexLayoutId += 1
@@ -761,8 +778,9 @@ class Painter private[painter] (
   // =========================================================================
 
   /** Create a [[Panel]] — a render target holding ordered shapes then ordered
-    * layers, rendered by [[paint]]. Defaults to the canvas size and the
-    * preferred format; all options are also settable later via `panel.set`.
+    * layers, rendered by [[paint]]. Defaults to the canvas size and to
+    * [[panelFormat]], a float format unless `Painter.init` got another one; all
+    * options are also settable later via `panel.set`.
     *
     *   - `clearColor` — a [[ClearColor]] (`Vec4`); an `(r, g, b, a)` tuple
     *     converts implicitly. Omit to load (not clear) previous contents.
@@ -770,8 +788,9 @@ class Painter private[painter] (
     *     plural form takes precedence.
     *   - `width`/`height` — fixed size; omit to track the canvas.
     *   - `format`/`formats` — a [[TextureFormat]] (e.g.
-    *     `TextureFormat.Rgba16Float` for HDR); `formats` (multiple) declares an
-    *     MRT target matching a shader's `FO` output.
+    *     `TextureFormat.Rgba8Unorm` for half the memory of a float panel, with
+    *     values cut off at 0 and 1); `formats` (multiple) declares an MRT
+    *     target matching a shader's `FO` output.
     *   - `mips = true` (or `mipLevels = N`) — allocate a mip chain (see
     *     [[layer]] for hand-built chains vs auto-generation).
     *   - `depthTest`, `multisample` — enable depth buffering / MSAA.
@@ -2089,6 +2108,23 @@ object Painter:
     * painter.
     */
   def init(canvas: HTMLCanvasElement): js.Promise[Painter] =
+    initCanvas(canvas, Maybe.Not)
+
+  /** `init(canvas)` with another format than `Rgba16Float` for the panels that
+    * do not name one, see [[Painter.panelFormat]]. `TextureFormat.Surface`
+    * gives them the 8-bit format of the canvas: half the memory, and values are
+    * cut off at 0 and 1 between two panels.
+    */
+  def init(
+      canvas: HTMLCanvasElement,
+      panelFormat: TextureFormat,
+  ): js.Promise[Painter] =
+    initCanvas(canvas, panelFormat)
+
+  private def initCanvas(
+      canvas: HTMLCanvasElement,
+      panelFormat: Maybe[TextureFormat],
+  ): js.Promise[Painter] =
     val maybeGpu = WebGPU.getGPU()
     if maybeGpu.isEmpty then
       js.Promise.reject(
@@ -2109,7 +2145,7 @@ object Painter:
           WebGPU
             .requestDevice(adapter)
             .map: device =>
-              createPainter(device, surface, adapter, gpu)
+              createPainter(device, surface, adapter, gpu, panelFormat)
 
   /** Initialise WebGPU and run `setup` with the ready [[Painter]] — the
     * standard sketch entry point. All resource creation, `onResize`, and the
@@ -2125,6 +2161,16 @@ object Painter:
   ): js.Promise[Unit] =
     init(canvas).map(setup)
 
+  /** `init(canvas)(setup)` with a `panelFormat`:
+    * {{{
+    * Painter.init(canvas, panelFormat = TextureFormat.Surface): p => …
+    * }}}
+    */
+  def init(canvas: HTMLCanvasElement, panelFormat: TextureFormat)(
+      setup: Painter => Unit,
+  ): js.Promise[Unit] =
+    init(canvas, panelFormat).map(setup)
+
   /** Initialise a painter on `target` with a caller-supplied `gpu` — offscreen
     * (node-webgpu's `create([...])`) or in the browser with adapter options.
     * Unlike `init(canvas)`, never looks the GPU up. The painter keeps `gpu` and
@@ -2132,11 +2178,12 @@ object Painter:
     *
     *   - `target` — a [[PixelFrames]] / [[PixelImage]] (an offscreen painter:
     *     `show` reads back into it), a canvas, or a [[Surface]] such as
-    *     `CanvasSurface(canvas, format = …)`. Panels default to its format.
+    *     `CanvasSurface(canvas, format = …)`.
     *   - `powerPreference`, `forceFallbackAdapter`, `requireAdapter`,
     *     `logAdapter` — see [[WebGPU.requestAdapter]].
     *   - `requiredFeatures`, `requiredLimits` — see [[WebGPU.requestDevice]].
     *     An `rgba32float` pixel target needs `Arr("float32-filterable")`.
+    *   - `panelFormat` — see [[Painter.panelFormat]].
     */
   def init(
       target: PixelTarget | HTMLCanvasElement | Surface,
@@ -2147,6 +2194,7 @@ object Painter:
       requiredFeatures: Maybe[Arr[String]] = Maybe.Not,
       requiredLimits: Maybe[js.Object] = Maybe.Not,
       logAdapter: Boolean = false,
+      panelFormat: Maybe[TextureFormat] = Maybe.Not,
   ): js.Promise[Painter] =
     WebGPU
       .requestAdapter(
@@ -2160,7 +2208,13 @@ object Painter:
         WebGPU
           .requestDevice(adapter, requiredFeatures, requiredLimits)
           .map: device =>
-            createPainter(device, surfaceFor(target, gpu), adapter, gpu)
+            createPainter(
+              device,
+              surfaceFor(target, gpu),
+              adapter,
+              gpu,
+              panelFormat,
+            )
 
   /** Initialise a painter on `target` with a caller-supplied `device`;
     * synchronous, no adapter or device lookup. For adapter-level control in
@@ -2174,7 +2228,16 @@ object Painter:
       target: PixelTarget | HTMLCanvasElement | Surface,
       device: GPUDevice,
   ): Painter =
-    createPainter(device, surfaceFor(target, null), null, null)
+    createPainter(device, surfaceFor(target, null), null, null, Maybe.Not)
+
+  /** `init(target, device)` with a `panelFormat`, see [[Painter.panelFormat]].
+    */
+  def init(
+      target: PixelTarget | HTMLCanvasElement | Surface,
+      device: GPUDevice,
+      panelFormat: TextureFormat,
+  ): Painter =
+    createPainter(device, surfaceFor(target, null), null, null, panelFormat)
 
   // A pixel target is recognized by its shape, not by `instanceof
   // HTMLCanvasElement`: that global is missing outside browsers, and a
@@ -2202,7 +2265,8 @@ object Painter:
       surface: Surface,
       adapter: Opt[GPUAdapter],
       gpu: Opt[GPU],
+      panelFormat: Maybe[TextureFormat],
   ): Painter =
-    val painter = new Painter(device, surface, adapter, gpu)
+    val painter = new Painter(device, surface, adapter, gpu, panelFormat)
     painter.initializeSurface()
     painter

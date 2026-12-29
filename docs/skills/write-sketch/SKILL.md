@@ -112,9 +112,12 @@ mutators are `set(...)` / `bind(...)` / `instances`:
 - **`tpf` is milliseconds** (Rust used seconds) — scale (`t += tpf * 0.001`).
 - **`onResize` runs immediately** and on every resize — init aspect/resolution
   uniforms there.
-- **HDR needs a float format**: `format = TextureFormat.Rgba16Float` (default
-  canvas format clamps > 1.0). Formats are typed `TextureFormat` constants, not
-  strings.
+- **Panels are `Rgba16Float` by default**: values outside 0–1 survive until
+  `p.show`, so `.clamp01` where a shader relies on the cut. Give textures that
+  are painted once and kept `format = TextureFormat.Rgba8Unorm`: half the
+  memory, which decides whether a sketch runs on mobile. For all panels:
+  `Painter.init(canvas, panelFormat = TextureFormat.Surface)`. Formats are typed
+  `TextureFormat` constants, not strings.
 - **Mip chains**: `mips = true` auto-generates; to hand-build a pyramid use
   mip-target layers (`mipSource`/`mipTarget`) — the painter then skips
   auto-generation. A `Layer`'s first texture slot auto-reads the previous pass

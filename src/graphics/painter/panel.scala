@@ -77,6 +77,7 @@ class Panel private[painter] (val painter: Painter):
   private[painter] var depthTest: Boolean = false
   private[painter] var multisample: Boolean = false
   private[painter] var mipLevels: Int = 1
+  // Never holds `TextureFormat.Surface`: `set` resolves it.
   private[painter] var formats: Arr[TextureFormat] = Arr()
   private[painter] var shapes: Arr[AnyShape] = Arr()
   private[painter] var layers: Arr[AnyLayer] = Arr()
@@ -193,7 +194,7 @@ class Panel private[painter] (val painter: Painter):
   private[painter] def effectiveFormats: Arr[TextureFormat] =
     if formats.length > 0 then formats
     else if hasSource then Arr(sourceDefaultFormat)
-    else Arr(painter.preferredFormat)
+    else painter.defaultFormats
 
   /** The content depends on the source alone: nothing drawn or composed over
     * it, no surface tracking. `set` produces it and `paint` skips the panel.
@@ -396,7 +397,10 @@ class Panel private[painter] (val painter: Painter):
     multisample.foreach(v => this.multisample = v)
     mips.foreach(v => if v then this.mipLevels = 0)
     mipLevels.foreach(v => if v > 0 then this.mipLevels = v)
-    formats.orElse(format.map(f => Arr(f))).foreach(v => this.formats = v)
+    formats
+      .orElse(format.map(f => Arr(f)))
+      .foreach: v =>
+        this.formats = v.map(f => f.resolve(painter.preferredFormat))
     shapes
       .orElse(shape.map(s => Arr(s)))
       .foreach(v => this.shapes = v.asInstanceOf[Arr[AnyShape]])
@@ -725,14 +729,14 @@ class Panel private[painter] (val painter: Painter):
     new TextureViewBundle(perMip, tex.createView())
 
   // What the color slots are allocated from, apart from size and usage: the
-  // formats (a source's default one when none are set; the preferred format
+  // formats (a source's default one when none are set; the painter's default
   // never changes), MSAA, depth, the mip setting and the pong slot. `set`
   // compares it before and after, and raises `needsRealloc` on a difference.
   private def allocationKey: String =
     val formatKey =
       if formats.length > 0 then formats.asInstanceOf[Arr[String]].join(",")
       else if hasSource then sourceDefaultFormat.asString
-      else "preferred"
+      else "default"
     s"$formatKey|$multisample|$depthTest|$mipLevels|$needsPong"
 
   // Every color slot of a source panel can trade places with the source

@@ -162,13 +162,30 @@ A painted panel stays blank until painted — no error — and after each
 doubt, put the panel in the `paint` list: on a source-only panel `paint` does
 nothing, so it costs nothing.
 
-### HDR needs a float format
+### Panels are float, the canvas is not
 
-For values > 1.0 (bloom, tone-mapping) use
-`p.panel(format = TextureFormat.Rgba16Float)`; the default canvas format clamps.
-MRT: `formats = Arr(TextureFormat.Rgba8Unorm, TextureFormat.Rgba16Float, …)`
-matching the shader's `FO` output schema. Formats are the typed `TextureFormat`
-constants — not raw strings.
+A panel without a `format` is `Rgba16Float`: values above 1 and below 0 survive
+from panel to panel (bloom, tone-mapping), and only `p.show` cuts them off. What
+follows from it:
+
+- A shader that relied on the cut has to `.clamp01` itself, mainly before
+  `BlendState.Additive` or in a panel that keeps drawing over itself.
+- NaN survives too, e.g. from `pow` of a negative number, and spreads through
+  blending and mips.
+- Float does not mean linear: shaders write finished display values, `p.show`
+  copies them unchanged.
+- It takes twice the memory of an 8-bit panel. **Give every texture that is
+  painted once and kept `format = TextureFormat.Rgba8Unorm`**, unless it holds
+  values above 1: many or large ones run a mobile GPU out of memory, which
+  crashes the page, not always at the same point. The few panels painted per
+  frame at canvas size can stay float.
+- `Painter.init(canvas, panelFormat = TextureFormat.Surface)` makes all panels
+  of a sketch 8-bit, the format of the canvas.
+
+A panel with a `source` keeps the format of the source. MRT:
+`formats = Arr(TextureFormat.Rgba8Unorm, TextureFormat.Rgba16Float, …)` matching
+the shader's `FO` output schema. Formats are the typed `TextureFormat` constants
+— not raw strings.
 
 ## CPU math & buffers
 
