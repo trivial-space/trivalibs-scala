@@ -264,9 +264,12 @@ p.form(geometry = g.result)   // BufferedGeometry[RoomVertex]
   replacement boilerplate the optimizer emits today; and a second way to build
   geometry, which the docs must place.
 
-Rejected: an `@inline` class per vertex schema (needs a macro, diverges from
-named-tuple schemas); vertices as JS objects (still allocates, removes only the
-tuple level).
+Rejected: vertices as JS objects (still allocates, removes only the tuple
+level). An `@inline` class per vertex schema was rejected too, because it needs
+a macro and diverges from named-tuple schemas. Both reasons are gone: plain
+classes can be vertices now ([vertex-lerp-plan.md](done/vertex-lerp-plan.md)).
+Whether an `@inline` class avoids the rollbacks is not measured; try it before
+building a writer.
 
 **Priority:** Low — no sketch crosses the budget today. Revisit when one does,
 or when geometry is regenerated per frame.
@@ -277,9 +280,14 @@ Roughly noted, not designed. Each is built when something needs it, by the
 guidelines in [geometry.md](../docs/guide/geometry.md), _Extending it_. The
 background is in [geometry-core-plan.md](done/geometry-core-plan.md).
 
-- **A polygon divided into triangles**, faces of a region in a frame. Until then
-  a polygon with more than 4 points cannot go into a `Form`. Designed in the
-  sketch repo's `room-passages-plan.md`. _Waits for:_ passages between rooms.
+- **`toRects`: a list of regions divided into rectangles**, for drawings whose
+  edges all run along x or y. It cuts openings into flat walls and makes exact
+  floors. Designed in the sketch repo's `gallery-api-plan.md`, step 3a. _Next in
+  line_, before the gallery library.
+- **A polygon divided into triangles**, for everything slanted, always facing
+  the front of its frame. Until then a polygon with more than 4 points cannot go
+  into a `Form`. See the sketch repo's `room-passages-plan.md`, _Floors_. _Waits
+  for:_ a slanted room with a passage.
 - **`normal` for any polygon in 3D, `edges` for any polygon.** `normal` follows
   the front rule. `edges` of a polygon only follow the path and face nothing.
   _Waits for:_ faces that are not built in place.
