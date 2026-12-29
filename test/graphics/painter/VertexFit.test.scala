@@ -91,6 +91,19 @@ class VertexFitTest extends FunSuite:
     val other = compileErrors("p.shape(form[Vec3], shade[(position: Vec2)])")
     assert(other.contains("\"position\" has another type"), other)
 
+  test("without names a wrong order is only found by the types"):
+    assert(
+      !typeChecks(
+        "p.shape(form[(Vec3, Vec2)], shade[(uv: Vec2, position: Vec3)])",
+      ),
+    )
+    // Not detected: documented in `Painter.shape` and the sketch guide.
+    assert(
+      typeChecks(
+        "p.shape(form[(Vec3, Vec3)], shade[(normal: Vec3, position: Vec3)])",
+      ),
+    )
+
   // ---- types that are not known ----
 
   test("a function for any form is inline"):
@@ -149,6 +162,109 @@ class VertexFitTest extends FunSuite:
     p.shape(
       p.form(geometry = facesToBufferedGeometryWithNormal(faces)),
       shade[(normal: Vec3, position: Vec3)],
+    )
+
+  // ---- the vertex type comes from the geometry, without annotations ----
+
+  private inline def hasType[E] = [A] => (f: Form[A]) => (ev: A =:= E) ?=> ()
+
+  private def inferredFromFaces(p: Painter, faces: Arr[Quad[V]]) =
+    hasType[V](p.form(geometry = facesToBufferedGeometry(faces)))
+    hasType[V](p.form(geometry = faces(0).toBufferedGeometry))
+    hasType[VN](p.form(geometry = facesToBufferedGeometryWithNormal(faces)))
+
+  private def inferredFromMesh(p: Painter, faces: Arr[Quad[V]]) =
+    val geometry =
+      toBufferedGeometry(Mesh(faces), MeshBufferType.CompactVerticesWithNormal)
+    hasType[VN](p.form(geometry = geometry))
+
+  // Bare vectors get the default names.
+  private def namedFromBare3d(p: Painter, faces: Arr[Quad[Vec3]]) =
+    type P = (position: Vec3)
+    type PN = (position: Vec3, normal: Vec3)
+    val mesh = Mesh(faces)
+    hasType[P](p.form(geometry = facesToBufferedGeometry(faces)))
+    hasType[P](p.form(geometry = faces(0).toBufferedGeometry))
+    hasType[P](
+      p.form(geometry = toBufferedGeometry(mesh, MeshBufferType.FaceVertices)),
+    )
+    hasType[PN](
+      p.form(geometry = facesToBufferedGeometryWithNormal(faces)),
+    )
+    hasType[PN](
+      p.form(geometry =
+        toBufferedGeometry(mesh, MeshBufferType.CompactVerticesWithNormal),
+      ),
+    )
+    p.shape(
+      p.form(geometry = facesToBufferedGeometryWithNormal(faces)),
+      shade[(normal: Vec3, position: Vec3)],
+    )
+    p.shape(
+      p.form(geometry = facesToBufferedGeometryWithNormal(faces)),
+      shade[(position: Vec3)],
+    )
+
+  private def namedFromBare2d(p: Painter, faces: Arr[Quad[Vec2]]) =
+    type P = (position: Vec2)
+    hasType[P](p.form(geometry = facesToBufferedGeometry(faces)))
+    hasType[P](p.form(geometry = faces(0).toBufferedGeometry))
+    hasType[P](
+      p.form(geometries =
+        Arr(
+          facesToBufferedGeometry(faces),
+          faces(0).toTriangles._1.toBufferedGeometry,
+        ),
+      ),
+    )
+
+  private def namedFromNumbers(
+      p: Painter,
+      flat: Arr[Quad[(Double, Double)]],
+      faces: Arr[Quad[(Double, Double, Double)]],
+  ) =
+    hasType[(position: Vec2)](
+      p.form(geometry = facesToBufferedGeometry(flat)),
+    )
+    hasType[(position: Vec3, normal: Vec3)](
+      p.form(geometry = facesToBufferedGeometryWithNormal(faces)),
+    )
+
+  // Other vertices without names keep their type, and match by order.
+  private def unnamedStays(p: Painter, faces: Arr[Quad[(Vec3, Vec2)]]) =
+    hasType[(Vec3, Vec2)](p.form(geometry = facesToBufferedGeometry(faces)))
+    given Pos3d[(Vec3, Vec2)]:
+      extension (v: (Vec3, Vec2)) def pos: Vec3 = v._1
+    type WithNormal = (Vec3, Vec2, Vec3)
+    hasType[WithNormal](
+      p.form(geometry = facesToBufferedGeometryWithNormal(faces)),
+    )
+    hasType[WithNormal](
+      p.form(geometries =
+        Arr(
+          facesToBufferedGeometryWithNormal(faces),
+          toBufferedGeometry(
+            Mesh(faces),
+            MeshBufferType.CompactVerticesWithNormal,
+          ),
+        ),
+      ),
+    )
+
+  private def inferredFromVertices(p: Painter) =
+    hasType[V](p.form(vertices = allocateAttribs[V](3)))
+
+  private def inferredFromSeveral(p: Painter, faces: Arr[Quad[V]]) =
+    hasType[VN](
+      p.form(geometries =
+        Arr(
+          facesToBufferedGeometryWithNormal(faces),
+          toBufferedGeometry(
+            Mesh(faces),
+            MeshBufferType.FaceVerticesWithFaceNormal,
+          ),
+        ),
+      ),
     )
 
   // ---- the buffer layout ----

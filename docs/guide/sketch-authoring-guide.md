@@ -126,10 +126,12 @@ val shape = p.shape(form, shade, cullMode = CullMode.Back).bind("mvp" := mvp)
 val panel = p.panel(shape = shape, clearColor = (0.05, 0.06, 0.1, 1.0), depthTest = true)
 ```
 
-- **A generated normal is the last field** of the vertex, `normal: Vec3`. If the
-  vertex is a named tuple `V` like `(position: Vec3, uv: Vec2)`, the form has
-  the vertex type `WithNormal[V]`. The box above has plain `Vec3` corners
-  instead, so its fields have no names and match the attribs by order.
+- **The default names are `position`, `uv` and `normal`.** A vertex that is only
+  a position, like the `Vec3` corners of the box above, becomes the field
+  `position` in the form, a `Vec2` too.
+- **A generated normal is the last field** of the vertex, `normal: Vec3`. For
+  vertices of a type `V` like `(position: Vec3, uv: Vec2)`, the form has the
+  vertex type `WithNormal[V]`.
 - **With a `Mesh`**, `MeshBufferType` picks the vertices:
   `FaceVerticesWithVertexNormal` for smooth normals, `CompactVertices` /
   `CompactVerticesWithNormal` for shared vertices. `mesh.map` / `flatMap` change
@@ -203,7 +205,7 @@ attributes of the form are ignored. So a shade lists only what it reads.
 
 ```scala
 type WallVertex = (position: Vec3, uv: Vec2, normal: Vec3)
-val form: Form[WallVertex] = p.form(geometry = wallGeometry)
+val form = p.form(geometry = wallGeometry)   // Form[WallVertex], inferred
 
 p.shape(form, bakeShade)   // attribs (position, uv, normal)
 p.shape(form, wallShade)   // attribs (uv, position)
@@ -213,8 +215,8 @@ p.shape(form, colorShade)  // attribs (position, color): compile error
 - **The same name means the same thing.** A second set of texture coordinates
   gets its own name, such as `wallUv`. `pos` and `position` are different
   attributes. `Float` and `Double` are the same type for a vertex.
-- **Vertices without names** — a bare `Vec2`, a plain tuple, `Vec3` corners with
-  a generated normal — are matched by order, and have to match completely.
+- **Vertices without names are the exception**: they match by order, see
+  [below](#vertices-without-names-match-by-order).
 - **`form.set` keeps the vertex type.** An empty form, filled later, names it:
   `p.form[LineAttribs](topology = …)`.
 - **Code for forms of any vertex type** is `inline` if it calls `p.shape`,
@@ -223,6 +225,32 @@ p.shape(form, colorShade)  // attribs (position, color): compile error
 
 A new pair of shade and vertex type is one more pipeline for the driver to
 prepare, at its first draw. See the `shared_form` example.
+
+#### Vertices without names match by order
+
+Between CPU and GPU everything goes by name: uniforms, panels and attributes.
+Geometry built from faces or a mesh has names on its own, with `position` for a
+bare vector. The one exception is data that is a plain tuple, such as faces of
+`(Vec3, Vec2)`, or `allocateAttribs` with a type without names. It lacks what
+names give:
+
+|                                    | Named vertices | Without names                     |
+| ---------------------------------- | -------------- | --------------------------------- |
+| the shade reads fewer attributes   | fits           | compile error                     |
+| the shade has another order        | fits           | compile error if the types differ |
+| the same, with equal types         | fits           | **compiles and draws wrong**      |
+| the shade calls an attribute `pos` | compile error  | fits, any name does               |
+
+So the shade has to list all fields of the vertex, in the order of the data.
+**Prefer names**, they cost nothing at runtime:
+
+```scala
+allocateAttribs[(Vec3, Vec3)](3)                     // by order
+allocateAttribs[(position: Vec3, color: Vec3)](3)    // by name
+
+// faces of plain tuples
+faces.map(_.map(v => (position = v._1, uv = v._2)))
+```
 
 ### 2a‴. Several buffers in one form, and per-frame updates
 

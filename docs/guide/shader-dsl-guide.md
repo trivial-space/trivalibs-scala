@@ -28,6 +28,9 @@ type Panels = (tex: FragmentPanel)                 // P — panel textures (opti
   form by name, which may have more of them, in another order; a missing one is
   a compile error at `p.shape`. See
   [One form for many shades](sketch-authoring-guide.md#2a-one-form-for-many-shades).
+  Only for vertices without names the order of `Attribs` counts, and it has to
+  be complete:
+  [Vertices without names](sketch-authoring-guide.md#vertices-without-names-match-by-order).
 - `VertexUniform[T]` / `FragmentUniform[T]` set stage visibility; bare `T` =
   both.
 - In `layerShade`, every uniform is fragment-stage, so drop the wrappers.

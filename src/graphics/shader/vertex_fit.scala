@@ -17,7 +17,8 @@ object VertexFit:
     *     the same name and format. The order and further fields of `A` do not
     *     matter.
     *   - `A` is a plain tuple or a single type: its fields are the attributes
-    *     of `S`, in order and complete.
+    *     of `S`, in order and complete. Without names, two attributes of the
+    *     same type in the wrong order are not detected.
     *
     * `Float` and `Double` are the same format. Both schemas must be known at
     * the call: code generic in one of them has to be `inline`.

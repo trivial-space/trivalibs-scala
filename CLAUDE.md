@@ -189,6 +189,14 @@ with minimal low-level overhead.
 tuple position = layout index, field name = WGSL variable name, type = WGSLType
 mapping.
 
+**CPU and GPU meet by name**: uniforms, panels and vertex attributes are all
+matched by field name, and a new interop API does the same. The default vertex
+names are `position`, `uv` and `normal`; geometry builders use them, and a bare
+vector becomes `position` (`named` in `geometry/buffers.scala`). The one
+exception are vertices that are plain tuples: they match a shade by order and
+completely, and swapped fields of the same type are not detected
+(`shader/vertex_fit.scala`). Say so wherever an API takes them.
+
 **Named tuple aliases don't reduce in match types**: The compiler can't prove a
 type alias is a `NamedTuple`. Walk the schema with an
 `inline erasedValue[T] match` on `AnyNamedTuple`, which runs after the alias is

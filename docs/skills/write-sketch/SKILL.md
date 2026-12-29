@@ -32,7 +32,10 @@ query the live API — don't read library source by default.
 2. **Write the shader(s)** with the DSL (`p.shade[A,V,U]` for geometry,
    `p.layerShade[U]` for full-screen passes). Schemas are named tuples; field
    order = layout index, field name = WGSL name. Attribs list only what the
-   shader reads: a shade takes them from the form by name.
+   shader reads: a shade takes them from the form by name. Default names:
+   `position`, `uv`, `normal`; a bare `Vec2` / `Vec3` corner becomes `position`.
+   Always name the fields of other vertices: plain tuples match by order and
+   completely, and a wrong order of equal types is no compile error.
 3. **Geometry**: for 3D, the default path is a list of `Quad`/`Triangle` faces →
    `p.form(geometry = facesToBufferedGeometryWithNormal(faces))`, or
    `facesToBufferedGeometry(faces)` without normals (builders: `Box`, `Grid` →

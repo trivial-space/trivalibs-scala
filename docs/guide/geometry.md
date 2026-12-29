@@ -283,7 +283,7 @@ val drawing = Arr(
   Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(1.0, 1.0)),
   Quad.rectFromCenter(center = Vec2(2.0, 0.0), size = Vec2(1.0, 1.0)),
 )
-facesToBufferedGeometry(drawing) // the vertices as they are, of any type
+facesToBufferedGeometry(drawing) // the vertices of any type, a Vec2 as `position`
 drawing(0).toBufferedGeometry    // a single face
 
 val box = Box(Vec3.zero, 1.0, 1.0, 1.0)
@@ -297,6 +297,13 @@ toBufferedGeometry(sphere, MeshBufferType.FaceVerticesWithVertexNormal)
 position, which takes time and is only needed for smooth normals, compact
 vertices, `mesh.map` / `flatMap` and sections. A generated normal is added to
 the vertex as its last field, `normal: Vec3`, see `WithNormal`.
+
+**The fields have names in the form**, and shades take the ones they need by
+name. A vertex that is only a position, such as `Vec2` or the `Vec3` corners of
+`box.faces`, becomes the field `position`, so with a normal it is
+`(position: Vec3, normal: Vec3)`. Only a plain tuple of several fields stays
+without names, see
+[Vertices without names](sketch-authoring-guide.md#vertices-without-names-match-by-order).
 
 **Own normals** instead of the calculated ones are given in one of two ways:
 

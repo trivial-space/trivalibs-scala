@@ -183,6 +183,14 @@ accumulates frame over frame in `Double` classes when the rounding matters.
 F32 — the `…dBuffer` (F64) struct layouts in `trivalibs.bufferdata.math` are
 CPU-side only, never uploaded to the GPU.
 
+### Vertices without names match a shade by order
+
+A form gives a shade its attributes by name. Only vertices that are plain
+tuples, such as `allocateAttribs[(Vec3, Vec3)]`, have no names, so the shade has
+to list all fields in the order of the data. Two fields of the same type in the
+wrong order compile and draw wrong. Name the fields to avoid it, see
+[sketch-authoring-guide.md](sketch-authoring-guide.md#vertices-without-names-match-by-order).
+
 ### A `panel.bind` array is sized by the values you pass
 
 `shape.bind` / `layer.bind` read the shade's schema, so a bare `Arr` takes the

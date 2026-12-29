@@ -167,6 +167,24 @@ class BuffersTest extends FunSuite:
     assertEquals(compileErrors("facesToBufferedGeometry(flat)"), "")
     assert(compileErrors("facesToBufferedGeometryWithNormal(flat)").nonEmpty)
 
+  test("facesToBufferedGeometryWithNormal: an own Pos3d without names"):
+    given Pos3d[(Vec3, Vec2)]:
+      extension (v: (Vec3, Vec2)) def pos: Vec3 = v._1
+    val faces = Arr(
+      Triangle(
+        (Vec3(0.0, 0.0, 0.0), Vec2(0.0, 0.0)),
+        (Vec3(1.0, 0.0, 0.0), Vec2(1.0, 0.0)),
+        (Vec3(1.0, 1.0, 0.0), Vec2(1.0, 1.0)),
+      ),
+    )
+    val bg: BufferedGeometry[(Vec3, Vec2, Vec3)] =
+      facesToBufferedGeometryWithNormal(faces)
+    assertEquals(
+      words(bg).drop(8),
+      List(1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0) ++
+        List(1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0),
+    )
+
   // ---------------------------------------------------------------------------
   // FaceVertices
   // ---------------------------------------------------------------------------

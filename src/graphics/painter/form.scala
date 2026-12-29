@@ -48,7 +48,8 @@ private[painter] final class VertexLayout(val id: Int, val fields: SchemaFields)
   * `A` is the vertex type, e.g. `Form[(position: Vec3, uv: Vec2)]`. A form can
   * hold more attributes than a shade reads: every shade takes the ones it needs
   * by name, so one form, uploaded once, serves many shades. [[Painter.shape]]
-  * checks at compile time that the form has them.
+  * checks at compile time that the form has them. If `A` has no names (a
+  * plain tuple), a shade has to list all fields in their order instead.
   *
   * A form holding several buffers draws them in sequence with the same
   * pipeline, bind groups, topology and front face — one shape, N geometry

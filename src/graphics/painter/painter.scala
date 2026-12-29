@@ -380,7 +380,8 @@ class Painter private[painter] (
     * name = WGSL variable name):
     *   - `A` — vertex attributes, e.g. `(position: Vec3, uv: Vec2)`. List only
     *     those the shader reads: they are taken from the form by name, and it
-    *     may have more, in another order (see [[shape]])
+    *     may have more, in another order. Only for vertices without names the
+    *     order counts (see [[shape]])
     *   - `V` — varyings passed vertex→fragment
     *   - `U` — uniforms; wrap fields in `VertexUniform[T]`/`FragmentUniform[T]`
     *     to restrict stage visibility (bare `T` = both stages)
@@ -706,8 +707,10 @@ class Painter private[painter] (
     *
     * The form must have every attribute the shade needs, checked at compile
     * time: by name, in any order, further attributes are ignored. Vertices
-    * without names (a plain tuple, a bare `Vec2`) are matched by order instead,
-    * and completely. See [[VertexFit]].
+    * without names (plain tuples) are matched by order instead, and completely:
+    * the shade lists all their fields in the order of the data, and two fields
+    * of the same type in the wrong order draw wrong without an error. See
+    * [[VertexFit]].
     *
     * The check needs both vertex types, so a function that makes a shape from a
     * form of any type is `inline`, or takes the finished shape.
