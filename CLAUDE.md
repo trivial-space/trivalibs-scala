@@ -147,7 +147,9 @@ with minimal low-level overhead.
   `BufferBinding[T]` (uniform sync, `UniformArray`), `VertexArray[A]` from
   `allocateAttribs[A]` (field refs with the vector ops), `F32Layout`
   (compile-time vertex offsets).
-- `src/graphics/geometry/` — mesh / plane / grid / polygon / shape geometry.
+- `src/graphics/geometry/` — segments, polygons, regions, frames, and mesh /
+  plane / grid / shape geometry. **Before adding to it, read "Extending it" in
+  `docs/guide/geometry.md`, and update that guide in the same change.**
 - `src/graphics/scene/` — transform / camera / scene graph.
 - `src/graphics/painter/` — the Painter abstraction. `webgpu.scala` holds the
   manual WebGPU JS facade traits — painter-internal, not a generic binding. Bind

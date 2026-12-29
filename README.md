@@ -256,7 +256,8 @@ feature-planning docs (for _extending_ it) live under `documents/`.
 - **Guides** — [`docs/guide/`](docs/guide/): the
   [sketch authoring guide](docs/guide/sketch-authoring-guide.md) (end-to-end
   flow + render model), the [shader DSL guide](docs/guide/shader-dsl-guide.md)
-  (schemas, ctx, ops, `WgslFn`), the
+  (schemas, ctx, ops, `WgslFn`), the [geometry guide](docs/guide/geometry.md)
+  (outlines, regions, faces, meshes), the
   [painter setup guide](docs/guide/painter-setup-guide.md) (offscreen and
   headless rendering, readback, adapter selection), and
   [gotchas](docs/guide/gotchas.md).

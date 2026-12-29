@@ -176,6 +176,7 @@ plan.bounds                      // (min, max) of the room
   nearest edge can be one that another region hides.
 - **A list has no `invert` and no `edges`.** What a list leaves out is not a
   list again, and edges have neighbors only within their region.
+- **Two separate rooms are two lists**, because they have nothing in common.
 - Where two outlines cross, there is no corner point.
 
 ## From flat to space

@@ -297,6 +297,52 @@ tuple level).
 **Priority:** Low — no sketch crosses the budget today. Revisit when one does,
 or when geometry is regenerated per frame.
 
+### 🔄 Additions to the geometry library
+
+Roughly noted, not designed. Each is built when something needs it, by the
+guidelines in [geometry.md](../docs/guide/geometry.md), _Extending it_. The
+background is in [geometry-core-plan.md](done/geometry-core-plan.md).
+
+- **A polygon divided into triangles**, faces of a region in a frame, `Lerp` for
+  vertices with several fields. Until then a polygon with more than 4 points
+  cannot go into a `Form`, and `subdivideH` / `subdivideV` / `splitByPlane` need
+  a hand-written `Lerp` for named tuples. Designed in the sketch repo's
+  `room-passages-plan.md`. _Waits for:_ passages between rooms.
+- **`normal` for any polygon in 3D, `edges` for any polygon.** `normal` follows
+  the front rule. `edges` of a polygon only follow the path and face nothing.
+  _Waits for:_ faces that are not built in place.
+- **Operations for 2D and 3D:** center, perimeter, 3D `bounds`. One body per
+  dimension; a `transparent inline` extension picks one, as in `graphics/lib`.
+  "Center" has to say of what: the points or the area. _Waits for:_ a model that
+  needs them.
+- **Nearest point on a surface in 3D.** Not the same as `closest` on an outline,
+  so it needs its own name. _Waits for:_ physics.
+- **`signedDist(p)` for regions, on the CPU and in shaders.** Positive inside,
+  like `Plane.signedDist` on the front side; for a list the smallest value.
+  _Waits for:_ a second use besides the sketch repo's gallery.
+- **`clip(segment)` for regions and lists:** the parts of a line with a start
+  and an end. Always complete, also in open space, where `clipLine` leaves out
+  the parts without an end. Start and end are two more limits on the walk along
+  the line. _Waits for:_ a line in open space.
+- **An exact `keepInside` for sharp corners**, only calculated where the two
+  passes were not enough, so the usual case costs the same. _Waits for:_ such a
+  corner, or physics.
+- **2D builders with a vertex function (`uv`)**, like the 3D ones, then also one
+  naming scheme for both. _Waits for:_ flat drawings.
+- **`rectFromDiagonal(min, max)`.** _Waits for:_ a use.
+- **`clean`:** an outline without repeated points and points on a straight side.
+  Never called automatically. _Waits for:_ generated or imported outlines.
+- **The methods of `Plane` as extensions**, to follow the conventions. _Waits
+  for:_ the next change to `Plane`.
+- **`mesh.map(f, keepNormals = true)`**, for own normals that stay valid. _Waits
+  for:_ a mesh with own normals that is mapped.
+- **`frame.at` for any 2D vertex, keeping its other fields**, so
+  `quad.map(frame.at)` turns a `Quad[(position: Vec2, uv: Vec2)]` into a
+  `Quad[(position: Vec3, uv: Vec2)]`. A prototype works, see _Later_ in the
+  plan. _Waits for:_ outlines whose vertices have more fields.
+
+**Priority:** Low — nothing depends on them today.
+
 ---
 
 ## Uniforms
