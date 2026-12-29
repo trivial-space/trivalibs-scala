@@ -170,7 +170,8 @@ plan.bounds                      // (min, max) of the room
 - **The outlines have no restrictions among each other.** They may touch,
   overlap, cross, or stick out of each other, like the partition above.
 - **Open space** with a few objects is a list of their `outside` regions. It has
-  no `bounds`, asking for them is an error.
+  no `bounds`, asking for them is an error. The same goes for `inside` regions
+  that have nothing in common.
 - **`closest` is meant for points of the plan.** For a point outside, the
   nearest edge can be one that another region hides.
 - **A list has no `invert` and no `edges`.** What a list leaves out is not a

@@ -214,7 +214,8 @@ object Region:
       out
 
     /** The rectangle that all outlines with an inside region share. An error
-      * without such a region, because the space is open then.
+      * without such a region, because the space is open then, and if they share
+      * none, because then no point lies in every region.
       */
     @noinline def bounds: (min: Vec2, max: Vec2) =
       var minX = Double.NegativeInfinity
@@ -234,6 +235,8 @@ object Region:
         i += 1
       if !found then
         throw jsError("bounds: the space is open, no region is an inside one")
+      if minX >= maxX || minY >= maxY then
+        throw jsError("bounds: the regions have nothing in common")
       (min = Vec2(minX, minY), max = Vec2(maxX, maxY))
 
 // ---------------------------------------------------------------------------

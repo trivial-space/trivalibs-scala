@@ -316,6 +316,14 @@ class RegionTest extends FunSuite:
     at(shared.min, 6.0, 3.0)
     at(shared.max, 10.0, 7.0)
 
+  test("bounds of regions that have nothing in common is an error"):
+    val far = Quad.rectFromCenter(Vec2(30.0, 5.0), Vec2(4.0, 4.0))
+    val above = Quad.rectFromCenter(Vec2(5.0, 30.0), Vec2(4.0, 4.0))
+    val touching = Quad.rectFromCenter(Vec2(12.0, 5.0), Vec2(4.0, 4.0))
+    intercept[Throwable](Arr(box.inside, far.inside).bounds)
+    intercept[Throwable](Arr(box.inside, above.inside).bounds)
+    intercept[Throwable](Arr(box.inside, touching.inside).bounds)
+
   test("bounds of open space is an error"):
     intercept[Throwable](Arr(core.outside).bounds)
     intercept[Throwable](Arr[Region[Vec2]]().bounds)
