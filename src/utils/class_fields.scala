@@ -9,7 +9,7 @@ import scala.scalajs.js
   * generic in a named tuple can work with classes through it:
   * {{{
   * class WallVertex(val position: Vec3, val uv: Vec2)
-  * // ClassFields[WallVertex] { type Row = (position: Vec3, uv: Vec2) }
+  * // ClassFields[WallVertex] { type AsTuple = (position: Vec3, uv: Vec2) }
   * }}}
   * Every class has one whose constructor takes one list of public fields (`val`
   * or `var`); nothing is declared. Tuples, traits and JS classes have none.
@@ -20,7 +20,7 @@ import scala.scalajs.js
   */
 sealed trait ClassFields[T]:
   /** The named tuple with the same fields, in the order of the constructor. */
-  type Row <: AnyNamedTuple
+  type AsTuple <: AnyNamedTuple
 
 object ClassFields:
 
@@ -90,12 +90,12 @@ object ClassFields:
           types.foldRight(TypeRepr.of[EmptyTuple]): (head, tail) =>
             TypeRepr.of[*:].appliedTo(List(head, tail))
         val names = fields.map((f, _) => ConstantType(StringConstant(f.name)))
-        val row = TypeRepr
+        val named = TypeRepr
           .of[NamedTuple]
           .appliedTo(List(tuple(names), tuple(fields.map(_._2))))
-        row.asType match
+        named.asType match
           case '[type r <: AnyNamedTuple; r] =>
-            '{ null.asInstanceOf[ClassFields[T] { type Row = r }] }
+            '{ null.asInstanceOf[ClassFields[T] { type AsTuple = r }] }
 
   private def readImpl[T: Type, H: Type](t: Expr[T], i: Expr[Int])(using
       Quotes,

@@ -39,8 +39,8 @@ type WithNormal[T] = T match
 // BufferedGeometry + builders
 // ===========================================================================
 
-/** GPU-ready geometry produced by [[toBufferedGeometry]]: vertex data of
-  * schema `A` plus an optional index buffer. Pass straight to
+/** GPU-ready geometry produced by [[toBufferedGeometry]]: vertex data of schema
+  * `A` plus an optional index buffer. Pass straight to
   * `painter.form(geometry = …)`.
   */
 class BufferedGeometry[A](
@@ -55,9 +55,9 @@ class BufferedGeometry[A](
 // construct new values; the inline match below is closed by the named vals.
 // ---------------------------------------------------------------------------
 
-/** How [[toBufferedGeometry]] turns a [[Mesh]] into vertex + index buffers.
-  * The `Extra` type param tracks any extra buffer fields (e.g. a generated
-  * normal), which become part of the vertex type (see [[WithNormal]]).
+/** How [[toBufferedGeometry]] turns a [[Mesh]] into vertex + index buffers. The
+  * `Extra` type param tracks any extra buffer fields (e.g. a generated normal),
+  * which become part of the vertex type (see [[WithNormal]]).
   */
 opaque type MeshBufferType[Extra <: Tuple] = Int
 
@@ -66,21 +66,28 @@ object MeshBufferType:
   opaque type WithNormal <: Tuple = Vec3 *: EmptyTuple
 
   /** One vertex per face-corner (faces don't share vertices); indexed by
-    * triangulating each face. The common default. */
+    * triangulating each face. The common default.
+    */
   val FaceVertices: MeshBufferType[NoExtra] = 0
+
   /** De-duplicated vertices shared between faces (smaller buffer, smooth
-    * shading); indexed. */
+    * shading); indexed.
+    */
   val CompactVertices: MeshBufferType[NoExtra] = 1
+
   /** [[FaceVertices]] plus a generated per-face (flat) normal appended to each
-    * vertex — pair the shader attribs with [[WithNormal]]. */
+    * vertex — pair the shader attribs with [[WithNormal]].
+    */
   val FaceVerticesWithFaceNormal: MeshBufferType[WithNormal] = 2
+
   /** [[FaceVertices]] plus a per-vertex (smoothed) normal. */
   val FaceVerticesWithVertexNormal: MeshBufferType[WithNormal] = 3
+
   /** [[CompactVertices]] plus a per-vertex normal. */
   val CompactVerticesWithNormal: MeshBufferType[WithNormal] = 4
 
-/** Writes one vertex `T` at a word offset of the array. A JS function: built
-  * at the call site, where the schema is known, so its body is plain stores.
+/** Writes one vertex `T` at a word offset of the array. A JS function: built at
+  * the call site, where the schema is known, so its body is plain stores.
   */
 type VertexWriter[T] = js.Function3[T, F32Array, Int, Unit]
 
@@ -101,7 +108,7 @@ type UnnamedWithNormal[T] = T match
 //   2. a single value with an `F32Type`, such as `Vec4`. Before the classes: a
 //      vector is a class with public fields too;
 //   3. a plain class. Only its vertices are classes, in the buffer it is the
-//      named tuple of its fields, `ClassFields.Row`.
+//      named tuple of its fields, `ClassFields.AsTuple`.
 
 /** The geometry with the names its vertices have in a form. A vertex that is
   * only a position (a bare vector, a tuple of two or three numbers) becomes the
@@ -123,7 +130,7 @@ private[geometry] transparent inline def named[T](
       summonFrom:
         case _: F32Type[T]     => geometry
         case c: ClassFields[T] =>
-          geometry.asInstanceOf[BufferedGeometry[c.Row]]
+          geometry.asInstanceOf[BufferedGeometry[c.AsTuple]]
         case _ => noVertex[T]
 
 /** [[named]] for vertices with a normal after their own fields. */
@@ -142,7 +149,7 @@ private[geometry] transparent inline def namedWithNormal[T](
         case _: F32Type[T] =>
           geometry.asInstanceOf[BufferedGeometry[UnnamedWithNormal[T]]]
         case c: ClassFields[T] =>
-          geometry.asInstanceOf[BufferedGeometry[WithNormal[c.Row]]]
+          geometry.asInstanceOf[BufferedGeometry[WithNormal[c.AsTuple]]]
         case _ => noVertex[T]
 
 /** f32 words of one vertex. */
@@ -153,7 +160,7 @@ private[geometry] inline def vertexStride[T]: Int =
     case _                =>
       summonFrom:
         case _: F32Type[T]     => F32Layout.stride[T]
-        case c: ClassFields[T] => F32Layout.stride[c.Row]
+        case c: ClassFields[T] => F32Layout.stride[c.AsTuple]
         case _                 => noVertex[T]
 
 /** Writes the fields of a vertex at word `off`. */
@@ -165,7 +172,7 @@ private[geometry] inline def writeVertex[T](a: F32Array, off: Int, v: T): Unit =
       summonFrom:
         case _: F32Type[T]     => F32Layout.write[T](a, off, v)
         case c: ClassFields[T] =>
-          writeClassFields[T, NamedTuple.DropNames[c.Row]](a, off, v, 0)
+          writeClassFields[T, NamedTuple.DropNames[c.AsTuple]](a, off, v, 0)
         case _ => noVertex[T]
 
 private[geometry] inline def writeClassFields[T, Ts <: Tuple](
@@ -196,10 +203,9 @@ private inline def noVertex[T]: Nothing =
   * everything that needs shared positions: smooth normals and compact vertices.
   * Plain faces need no mesh, see [[facesToBufferedGeometry]] and
   * [[facesToBufferedGeometryWithNormal]]. `bufferType` picks the vertex
-  * strategy and optional generated normals (see [[MeshBufferType]]). The
-  * vertex type `T` must have a [[Pos3d]] (any named tuple with a
-  * `position: Vec3` field qualifies). A bare `Vec3` becomes the field
-  * `position`:
+  * strategy and optional generated normals (see [[MeshBufferType]]). The vertex
+  * type `T` must have a [[Pos3d]] (any named tuple with a `position: Vec3`
+  * field qualifies). A bare `Vec3` becomes the field `position`:
   * {{{
   * val mesh = sphereMesh(14, 20)((pos, uv) => (position = pos, uv = uv))
   * val form = painter.form(geometry =
@@ -228,9 +234,9 @@ transparent inline def toBufferedGeometry[T: Pos3d, Extra <: Tuple](
 /** Triangulate a list of [[Quad]]s / [[Triangle]]s straight into a
   * [[BufferedGeometry]] for `painter.form(geometry = …)`, one vertex per face
   * corner. The default for plain faces; with a normal per face it is
-  * [[facesToBufferedGeometryWithNormal]]. The vertex type needs no position: any
-  * vertex schema works, including a bare `Vec2` for 2D drawing. A bare vector
-  * becomes the field `position`. For a single face use
+  * [[facesToBufferedGeometryWithNormal]]. The vertex type needs no position:
+  * any vertex schema works, including a bare `Vec2` for 2D drawing. A bare
+  * vector becomes the field `position`. For a single face use
   * `quad.toBufferedGeometry` / `triangle.toBufferedGeometry`.
   * {{{
   * val quads: Arr[Quad[Vec2]] = …
@@ -249,19 +255,19 @@ transparent inline def facesToBufferedGeometry[T](
     ),
   )
 
-/** [[facesToBufferedGeometry]] plus the normal of its face on every vertex, as a
-  * last field `normal: Vec3`, calculated from the corners. The default for plain
-  * 3D faces with hard edges. The vertex type must have a [[Pos3d]]; the vertex
-  * type of the geometry is [[WithNormal]] of it:
+/** [[facesToBufferedGeometry]] plus the normal of its face on every vertex, as
+  * a last field `normal: Vec3`, calculated from the corners. The default for
+  * plain 3D faces with hard edges. The vertex type must have a [[Pos3d]]; the
+  * vertex type of the geometry is [[WithNormal]] of it:
   * {{{
   * type V = (position: Vec3, uv: Vec2)
   * val walls: Arr[Quad[V]] = …
   * // has the attributes (position: Vec3, uv: Vec2, normal: Vec3)
   * val form = painter.form(geometry = facesToBufferedGeometryWithNormal(walls))
   * }}}
-  * Bare `Vec3` corners, as in `box.faces`, give `(position: Vec3, normal: Vec3)`.
-  * A plain tuple works with an own [[Pos3d]] and stays without names, see
-  * [[UnnamedWithNormal]].
+  * Bare `Vec3` corners, as in `box.faces`, give
+  * `(position: Vec3, normal: Vec3)`. A plain tuple works with an own [[Pos3d]]
+  * and stays without names, see [[UnnamedWithNormal]].
   *
   * Smooth normals need shared positions: [[toBufferedGeometry]] of a [[Mesh]].
   */
@@ -310,9 +316,9 @@ def buildFaceVertices[T: Pos3d, A](
   buildFaceList[T, A](mesh.faces, stride, write)
 
 /** The [[MeshBufferType.FaceVertices]] strategy over a plain face list — no
-  * [[Mesh]], so no [[Pos3d]] needed. One vertex per face corner; triangles
-  * only → no index buffer, any quad → every face indexed (a quad as two
-  * triangles `0-1-2`, `0-2-3`). Every polygon must have 3 or 4 vertices.
+  * [[Mesh]], so no [[Pos3d]] needed. One vertex per face corner; triangles only
+  * → no index buffer, any quad → every face indexed (a quad as two triangles
+  * `0-1-2`, `0-2-3`). Every polygon must have 3 or 4 vertices.
   */
 def buildFaceList[T, A](
     faces: Arr[? <: Polygon[T]],

@@ -65,9 +65,9 @@ object Pos2d:
     atIndex[T](constValue[PositionIndex[Names[T]]])
 
   inline given classField: [T] => (c: ClassFields[T])
-    => (Elem[c.Row, PositionIndex[Names[c.Row]]] =:= Vec2) => Pos2d[T] =
+    => (Elem[c.AsTuple, PositionIndex[Names[c.AsTuple]]] =:= Vec2) => Pos2d[T] =
     fromFunction[T](t =>
-      ClassFields.read[T, Vec2](t, constValue[PositionIndex[Names[c.Row]]]),
+      ClassFields.read[T, Vec2](t, constValue[PositionIndex[Names[c.AsTuple]]]),
     )
 
   def fromFunction[T](f: js.Function1[T, Vec2]): Pos2d[T] =
@@ -94,9 +94,9 @@ object Pos3d:
   // The field index is resolved where the instance is summoned and baked in
   // here, so `pos` in generic code reads the right slot without inlining.
   inline given classField: [T] => (c: ClassFields[T])
-    => (Elem[c.Row, PositionIndex[Names[c.Row]]] =:= Vec3) => Pos3d[T] =
+    => (Elem[c.AsTuple, PositionIndex[Names[c.AsTuple]]] =:= Vec3) => Pos3d[T] =
     fromFunction[T](t =>
-      ClassFields.read[T, Vec3](t, constValue[PositionIndex[Names[c.Row]]]),
+      ClassFields.read[T, Vec3](t, constValue[PositionIndex[Names[c.AsTuple]]]),
     )
 
   def fromFunction[T](f: js.Function1[T, Vec3]): Pos3d[T] =

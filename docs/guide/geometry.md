@@ -75,6 +75,22 @@ class WallVertex(val position: Vec3, val uv: Vec2, val edges: Vec4)
 - **One geometry has one vertex type.** Quads of a class and quads of a named
   tuple are two geometries.
 
+Where the tuple has to be written, as in the type of a stored or empty form,
+write it out, or take it from the class:
+
+```scala
+import trivalibs.utils.ClassFields
+
+object WallVertex:
+  val fields = summon[ClassFields[WallVertex]]
+  type Attribs = fields.AsTuple // (position: Vec3, uv: Vec2, edges: Vec4)
+
+val form = p.form[WallVertex.Attribs]()
+```
+
+With a generated normal it is `WithNormal[WallVertex.Attribs]`. A shade better
+names only what it reads: with `Attribs` it needs a form with all the fields.
+
 ### Interpolating vertices
 
 `subdivideH`, `subdivideV`, `splitByPlane`, `grid.subdivide` and the data of a

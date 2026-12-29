@@ -163,15 +163,15 @@ named tuple of its fields. Bare vectors already work that way: a `Vec3` becomes
 and `VertexArray` do not change.
 
 `ClassFields[T]` stands for the fields of a class while compiling, with the type
-`Row <: AnyNamedTuple`, `(position: Vec3, uv: Vec2, edges: Vec4)`. Nothing of it
-is left when the program runs. Its macros write plain code:
+`AsTuple <: AnyNamedTuple`, `(position: Vec3, uv: Vec2, edges: Vec4)`. Nothing
+of it is left when the program runs. Its macros write plain code:
 
 | Needs the fields                 | Gets                                                               |
 | -------------------------------- | ------------------------------------------------------------------ |
 | `Lerp`                           | a function `new WallVertex(l0.lerp(a.position)(b.position, t), …)` |
 | `Pos2d`, `Pos3d`                 | a function that reads `v.position`                                 |
-| the functions that fill a buffer | the layout of `Row`, and `v.position` for every field              |
-| the generated normal             | `WithNormal[Row]`                                                  |
+| the functions that fill a buffer | the layout of `AsTuple`, and `v.position` for every field          |
+| the generated normal             | `WithNormal[AsTuple]`                                              |
 
 - **It lives in `trivalibs.utils`.** `interpolation` and `geometry` both use it,
   and it knows nothing about graphics.
@@ -179,7 +179,7 @@ is left when the program runs. Its macros write plain code:
   (`val` or `var`), in one list. Type parameters, fields that are classes or
   named tuples, and case classes work too.
 - **Nothing to declare**, no `derives`. `derives` would also lose the type
-  `Row`.
+  `AsTuple`.
 - **No class of its own per vertex type**, only one JS function for each use.
   Neither reading nor interpolating a vertex creates anything besides the new
   vertex. A first version with a general `get(vertex, i)` and `make(values)` was

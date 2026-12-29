@@ -184,7 +184,7 @@ object FieldLerp:
     summonFrom:
       case _: NoLerp[T]      => none[T]
       case c: ClassFields[T] =>
-        val fields = all[DropNames[c.Row]](Arr())
+        val fields = all[DropNames[c.AsTuple]](Arr())
         new FunctionLerp[T]((a, b, t) =>
           ClassFields.combine[T](a, b, (i, x, y) => fields(i).lerp(x)(y, t)),
         )

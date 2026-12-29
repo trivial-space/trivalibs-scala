@@ -5,11 +5,16 @@ import trivalibs.graphics.buffers.*
 import trivalibs.graphics.math.cpu.{*, given}
 import trivalibs.graphics.painter.*
 import trivalibs.graphics.shader.given
+import trivalibs.utils.ClassFields
 import trivalibs.utils.js.*
 
 import scala.compiletime.testing.typeChecks
 
 class ClassCorner(val position: Vec3, val uv: Vec2, val width: Double)
+object ClassCorner:
+  val fields = summon[ClassFields[ClassCorner]]
+  type Attribs = fields.AsTuple
+
 class FlatCorner(val uv: Vec2, val position: Vec2)
 class NoPosition(val pos: Vec3)
 class HiddenUv(val position: Vec3, uv: Vec2)
@@ -18,14 +23,14 @@ class TextField(val position: Vec3, val name: String)
 /** Plain classes as vertices: the same as the named tuple of their fields. */
 class ClassVertexTest extends FunSuite:
 
-  type Row = (position: Vec3, uv: Vec2, width: Double)
-  type RowNormal = (position: Vec3, uv: Vec2, width: Double, normal: Vec3)
+  type Attribs = (position: Vec3, uv: Vec2, width: Double)
+  type AttribsNormal = (position: Vec3, uv: Vec2, width: Double, normal: Vec3)
 
   private def classQuad: Quad[ClassCorner] =
     Quad.fromDimensionsCenter(4.0, 3.0, Vec3.Z, Vec3(0.0, 1.5, 0.0)):
       (pos, uv) => ClassCorner(pos, uv, pos.x + pos.y)
 
-  private def rowQuad: Quad[Row] =
+  private def tupleQuad: Quad[Attribs] =
     Quad.fromDimensionsCenter(4.0, 3.0, Vec3.Z, Vec3(0.0, 1.5, 0.0)):
       (pos, uv) => (position = pos, uv = uv, width = pos.x + pos.y)
 
@@ -47,7 +52,7 @@ class ClassVertexTest extends FunSuite:
 
   test("position, normal and all ways to divide a quad"):
     val q = classQuad
-    val r = rowQuad
+    val r = tupleQuad
     assertEqualsDouble(q.normal.z, 1.0, 0.0)
     val (bottom, top) = q.subdivideH
     val (rBottom, rTop) = r.subdivideH
@@ -73,12 +78,12 @@ class ClassVertexTest extends FunSuite:
 
   test("faces, a single face, faces with a normal"):
     val q = Arr(classQuad)
-    val r = Arr(rowQuad)
-    val plain: BufferedGeometry[Row] = facesToBufferedGeometry(q)
+    val r = Arr(tupleQuad)
+    val plain: BufferedGeometry[Attribs] = facesToBufferedGeometry(q)
     assertSame(plain, facesToBufferedGeometry(r))
-    val one: BufferedGeometry[Row] = classQuad.toBufferedGeometry
-    assertSame(one, rowQuad.toBufferedGeometry)
-    val normals: BufferedGeometry[RowNormal] =
+    val one: BufferedGeometry[Attribs] = classQuad.toBufferedGeometry
+    assertSame(one, tupleQuad.toBufferedGeometry)
+    val normals: BufferedGeometry[AttribsNormal] =
       facesToBufferedGeometryWithNormal(q)
     assertSame(normals, facesToBufferedGeometryWithNormal(r))
 
@@ -87,17 +92,17 @@ class ClassVertexTest extends FunSuite:
     val r =
       sphereMesh(5, 6)((pos, uv) => (position = pos, uv = uv, width = pos.x))
     import MeshBufferType.*
-    val a: BufferedGeometry[Row] = toBufferedGeometry(m, FaceVertices)
+    val a: BufferedGeometry[Attribs] = toBufferedGeometry(m, FaceVertices)
     assertSame(a, toBufferedGeometry(r, FaceVertices))
-    val b: BufferedGeometry[Row] = toBufferedGeometry(m, CompactVertices)
+    val b: BufferedGeometry[Attribs] = toBufferedGeometry(m, CompactVertices)
     assertSame(b, toBufferedGeometry(r, CompactVertices))
-    val c: BufferedGeometry[RowNormal] =
+    val c: BufferedGeometry[AttribsNormal] =
       toBufferedGeometry(m, FaceVerticesWithFaceNormal)
     assertSame(c, toBufferedGeometry(r, FaceVerticesWithFaceNormal))
-    val d: BufferedGeometry[RowNormal] =
+    val d: BufferedGeometry[AttribsNormal] =
       toBufferedGeometry(m, FaceVerticesWithVertexNormal)
     assertSame(d, toBufferedGeometry(r, FaceVerticesWithVertexNormal))
-    val e: BufferedGeometry[RowNormal] =
+    val e: BufferedGeometry[AttribsNormal] =
       toBufferedGeometry(m, CompactVerticesWithNormal)
     assertSame(e, toBufferedGeometry(r, CompactVerticesWithNormal))
 
@@ -130,6 +135,13 @@ class ClassVertexTest extends FunSuite:
     val q = Quad(Vec4(1.0), Vec4(2.0), Vec4(3.0), Vec4(4.0))
     val g: BufferedGeometry[Vec4] = facesToBufferedGeometry(Arr(q))
     assertEquals(words(g.vertices.data).length, 16)
+
+  test("a class names the tuple of its fields in its companion"):
+    summon[ClassCorner.Attribs =:= Attribs]
+    summon[WithNormal[ClassCorner.Attribs] =:= AttribsNormal]
+    val g: BufferedGeometry[ClassCorner.Attribs] =
+      facesToBufferedGeometry(Arr(classQuad))
+    assertSame(g, facesToBufferedGeometry(Arr(tupleQuad)))
 
   test("a shade reads the fields of a class by name"):
     def p: Painter = ???
