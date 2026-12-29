@@ -44,8 +44,7 @@ object Vec3 extends Vec3ImmutableOps[Vec3]:
     * anonymous class at each call site and allocate on every call. The tuple
     * representation has its own concrete instance in `LerpBy`'s companion,
     * since `Vec3Tuple`'s companion is not in the implicit scope of `Lerp[…]`.
-    * The buffer representation has none. See
-    * `documents/lerp-typeclass-refactor.md`.
+    * The buffer representation has none.
     */
   given lerpInstance: LerpBy[Vec3, Double]:
     extension (a: Vec3) inline def lerp(b: Vec3, t: Double): Vec3 = a.mix(b, t)

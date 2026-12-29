@@ -16,8 +16,7 @@ import trivalibs.utils.numbers.NumExt.given
 // exported into identifier scope by the preludes: an extension method resolves
 // by name from a single source, so an imported `LerpBy` given would *hide* the
 // ops traits' own `lerp` — collapsing their overload sets (component-wise `t`,
-// CPU-value bounds, literal bounds) to this single signature. See
-// `documents/lerp-typeclass-refactor.md`.
+// CPU-value bounds, literal bounds) to this single signature.
 //
 // If a generic curve consumer ever appears (a spline / catmull-rom builder, or
 // `Line[T]` growing curved segments in T-space), extend this module with an
@@ -55,14 +54,13 @@ type Lerp[T] = LerpBy[T, Double]
 // Every instance is concrete and non-parameterized — a module, which costs one
 // singleton and no allocation at any call site. A parameterized given would
 // instead materialise an anonymous class per call site and `new` it on every
-// call; that is measured in `documents/lerp-typeclass-refactor.md`, and it is
-// why there is no generic `[V] => Vec3ImmutableOps[V] => Lerp[V]` here. The
-// price is that a new representation needs its instance added by hand.
+// call, which is why there is no generic
+// `[V] => Vec3ImmutableOps[V] => Lerp[V]` here. The price is that a new
+// representation needs its instance added by hand.
 object LerpBy:
 
   /** `Double` interpolates by itself. Two deliberate choices here, both
-    * performance rather than style, both measured (see
-    * `documents/lerp-typeclass-refactor.md`):
+    * performance rather than style, both measured:
     *
     *   - **concrete instances, not one `[P: NumExt] => LerpBy[P, P]`.** A
     *     parameterized given compiles to a class, and at an `inline` use site

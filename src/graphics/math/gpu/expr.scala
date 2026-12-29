@@ -88,7 +88,6 @@ class VarExpr[T <: Expr](name: String) extends LetExpr[T](name):
   // `:=` could — a mismatch here fails in WGSL at the line as written. They are
   // also legitimately mixed-type (`vec3 *= f32` broadcasts, `mat3 *= f32` too
   // but `mat3 += f32` does not), so typing them needs its own operand rules.
-  // See documents/typed-shader-assignment.md.
   def +=(value: Expr): Stmt = Stmt.compound(name, "+", value)
   def +=(value: Double): Stmt = this += FloatExpr(floatToWgsl(value))
   def +=(value: Int): Stmt = this += FloatExpr(s"f32($value)")
@@ -161,8 +160,7 @@ object Expr:
 
     /** Concrete instance in the companion, so generic `[T: LerpBy[_,
       * FloatExpr]]` code resolves to a module rather than a parameterized given
-      * that materialises a class per call site. See
-      * `documents/lerp-typeclass-refactor.md`.
+      * that materialises a class per call site.
       *
       * The WGSL is built here rather than delegating to `.mix`: inside `object
       * Expr` the opaque types are transparent, so `Vec2Expr` and `FloatExpr`
@@ -183,8 +181,7 @@ object Expr:
 
     /** Concrete instance in the companion, so generic `[T: LerpBy[_,
       * FloatExpr]]` code resolves to a module rather than a parameterized given
-      * that materialises a class per call site. See
-      * `documents/lerp-typeclass-refactor.md`.
+      * that materialises a class per call site.
       *
       * The WGSL is built here rather than delegating to `.mix`: inside `object
       * Expr` the opaque types are transparent, so `Vec3Expr` and `FloatExpr`
@@ -205,8 +202,7 @@ object Expr:
 
     /** Concrete instance in the companion, so generic `[T: LerpBy[_,
       * FloatExpr]]` code resolves to a module rather than a parameterized given
-      * that materialises a class per call site. See
-      * `documents/lerp-typeclass-refactor.md`.
+      * that materialises a class per call site.
       *
       * The WGSL is built here rather than delegating to `.mix`: inside `object
       * Expr` the opaque types are transparent, so `Vec4Expr` and `FloatExpr`
