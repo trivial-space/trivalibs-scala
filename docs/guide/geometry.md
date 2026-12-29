@@ -232,16 +232,24 @@ plain.splitByPlane(Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)) // what i
 ## Into a form
 
 ```scala
-val quads = Arr(
+val drawing = Arr(
   Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(1.0, 1.0)),
   Quad.rectFromCenter(center = Vec2(2.0, 0.0), size = Vec2(1.0, 1.0)),
 )
-facesToBufferedGeometry(quads)
-quads(0).toBufferedGeometry
+facesToBufferedGeometry(drawing) // the vertices as they are, of any type
+drawing(0).toBufferedGeometry    // a single face
 
-val mesh = Mesh(Box(Vec3.zero, 1.0, 1.0, 1.0).faces.map(_._1))
-toBufferedGeometry(mesh, MeshBufferType.FaceVerticesWithFaceNormal)
+val boxFaces = Box(Vec3.zero, 1.0, 1.0, 1.0).faces.map((face, normal) => face)
+facesToBufferedGeometryWithNormal(boxFaces) // plus the normal of each face
+
+val sphere = sphereMesh(14, 20)((pos, uv) => (position = pos, uv = uv))
+toBufferedGeometry(sphere, MeshBufferType.FaceVerticesWithVertexNormal)
 ```
+
+**A list of faces is the default.** A `Mesh` finds out which faces share a
+position, which takes time and is only needed for smooth normals, compact
+vertices, `mesh.map` / `flatMap` and sections. A generated normal is added to
+the vertex as its last field, `normal: Vec3`, see `WithNormal`.
 
 Pass the result to `painter.form(geometry = …)`, see
 [sketch-authoring-guide.md](sketch-authoring-guide.md). Faces are quads and

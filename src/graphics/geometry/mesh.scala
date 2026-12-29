@@ -9,14 +9,20 @@ import scala.scalajs.js
 /** A mesh face: either a [[Triangle]] or a [[Quad]] of vertices `T`. */
 type Face[T] = Triangle[T] | Quad[T]
 
+private[geometry] def faceNormal[T: Pos3d](face: Face[T]): Vec3 =
+  if face.vertices.length == 3 then face.asInstanceOf[Triangle[T]].normal
+  else face.asInstanceOf[Quad[T]].normal
+
 class PositionFaceRef(val faceIndex: Int, val vertexSlot: Int)
 
 class VertexPosition[T](val position: Vec3, val faces: Arr[PositionFaceRef])
 
 class FaceData(var normal: Opt[Vec3], val section: Int)
 
-/** A collection of [[Face]]s (triangles/quads) with shared-position tracking —
-  * the idiomatic way to build 3D geometry. Construct from faces with
+/** A collection of [[Face]]s (triangles/quads) that knows which of them share a
+  * position. Needed for smooth normals, compact vertices, [[map]] / [[flatMap]]
+  * over faces and sections. Plain faces go into a form without it, see
+  * [[facesToBufferedGeometry]]. Construct from faces with
   * `Mesh(faces)` / `Mesh.apply`, transform with [[map]] / [[flatMap]], then hand
   * to [[toBufferedGeometry]] for `painter.form`. The vertex type `T` needs a
   * [[Pos3d]] (any named tuple with a `position: Vec3` field). Generators like
@@ -115,14 +121,9 @@ class Mesh[T: Pos3d]:
     var hasQuads = false
     var i = 0
     while i < faces.length do
-      val arr = faces(i).vertices
       if faceData(i).normal == null then
-        faceData(i).normal =
-          if arr.length == 3 then faces(i).asInstanceOf[Triangle[T]].normal
-          else
-            hasQuads = true
-            faces(i).asInstanceOf[Quad[T]].normal
-
+        if faces(i).vertices.length == 4 then hasQuads = true
+        faceData(i).normal = faceNormal(faces(i))
       i += 1
     hasQuads
 

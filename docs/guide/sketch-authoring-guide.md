@@ -88,12 +88,16 @@ Panel   = render target: clears, draws its shapes, then runs its layers
 paint   = render panels off-screen;  show = present one to the canvas
 ```
 
-### 2a. 3D geometry — Mesh + `toBufferedGeometry` (the default path)
+### 2a. 3D geometry — lists of faces (the default path)
 
-For anything beyond a single primitive, build a **`Mesh`** of `Quad`/`Triangle`
-faces and convert it with **`toBufferedGeometry`** — this is the idiomatic way
-to make 3D geometry. It gives you indexed buffers and optional generated
-normals, and works with the `geometry` builders (`Box`, `sphereMesh`, `Grid`).
+For anything beyond a single primitive, build a list of `Quad`/`Triangle` faces
+and convert it. [geometry.md](geometry.md) has all types and builders.
+
+| Geometry                                                          | Function                                       |
+| ----------------------------------------------------------------- | ---------------------------------------------- |
+| plain faces with hard edges and generated normals                 | **`facesToBufferedGeometryWithNormal(faces)`** |
+| plain faces, any vertex type, also 2D                             | `facesToBufferedGeometry(faces)`               |
+| shared positions: smooth normals, compact vertices, face sections | a **`Mesh`** and `toBufferedGeometry(mesh, …)` |
 
 ```scala
 import trivalibs.graphics.geometry.{*, given}
@@ -102,15 +106,12 @@ type Attribs  = (position: Vec3, normal: Vec3)   // normal is generated (see bel
 type Varyings = (normal: Vec3)
 type Uniforms = (mvp: Mat4)
 
-// Box → Mesh: vertices are Vec3 positions.
-val box  = Box(Vec3.zero, 1.0, 1.0, 1.0)
-val mesh = new Mesh[Vec3]()
-box.faces.foreach((face, normal) => mesh.addFace(face, normal))  // normal optional
-// (mesh.addFace(face) is fine too — normals are computed below when requested.)
+// The faces of a box: vertices are Vec3 positions.
+val box   = Box(Vec3.zero, 1.0, 1.0, 1.0)
+val faces = box.faces.map((face, normal) => face)
 
-// FaceVerticesWithFaceNormal generates a per-face normal → matches Attribs:
-val form = p.form(geometry =
-  toBufferedGeometry(mesh, MeshBufferType.FaceVerticesWithFaceNormal))
+// Adds the normal of its face to every vertex → matches Attribs:
+val form = p.form(geometry = facesToBufferedGeometryWithNormal(faces))
 
 val shade = p.shade[Attribs, Varyings, Uniforms]: program =>
   program.vert: ctx =>
@@ -126,23 +127,27 @@ val shape = p.shape(form, shade, cullMode = CullMode.Back).bind("mvp" := mvp)
 val panel = p.panel(shape = shape, clearColor = (0.05, 0.06, 0.1, 1.0), depthTest = true)
 ```
 
-- **`MeshBufferType`** picks the vertex strategy: `FaceVertices` (default, no
-  normals), `CompactVertices` (shared/de-duplicated vertices), or the
-  `…WithFaceNormal` / `…WithVertexNormal` variants that **append a generated
-  normal** to each vertex — so a trailing `normal: Vec3` appears in your
-  `Attribs` (if the mesh vertex is itself a named tuple like
-  `(position: Vec3, uv: Vec2)`, use `WithNormal[V]` for the attribs schema).
+- **A generated normal is the last field** of the vertex, so a trailing
+  `normal: Vec3` appears in your `Attribs`. If the vertex is a named tuple `V`
+  like `(position: Vec3, uv: Vec2)`, the attribs are `WithNormal[V]`.
+- **With a `Mesh`**, `MeshBufferType` picks the vertices:
+  `FaceVerticesWithVertexNormal` for smooth normals, `CompactVertices` /
+  `CompactVerticesWithNormal` for shared vertices. `mesh.map` / `flatMap` change
+  its faces.
+  ```scala
+  toBufferedGeometry(sphereMesh(14, 20)((pos, uv) => pos),
+    MeshBufferType.FaceVerticesWithVertexNormal)
+  ```
 - **Builders**: `Box` — `.faces` (each as `(quad, normal)`), or per-face
   `.frontFace`/`.topFace`/… with a `(corner, uvw) => vertex` fn for custom
-  per-vertex attributes (UVs etc.); `sphereMesh(vSeg, hSeg)(f)`; `Grid` →
-  `Mesh(grid.ccwQuads)`.
-- Transform meshes with `mesh.map` / `flatMap`. All three builders are in the
-  `geometry3d_scene` example (box + sphere + terrain grid).
+  per-vertex attributes (UVs etc.); `sphereMesh(vSeg, hSeg)(f)`; `Grid` with its
+  faces `grid.quads`. All three are in the `geometry3d_scene` example (box +
+  sphere + terrain grid).
 
 ### 2a′. Simple primitives — `allocateAttribs` (raw vertices)
 
 For a one-off primitive (a single triangle / quad, a handful of vertices) where
-a mesh is overkill, write raw vertices directly:
+a list of faces is overkill, write raw vertices directly:
 
 ```scala
 type Attribs = (position: Vec3, color: Vec3)
@@ -189,7 +194,7 @@ for p <- ps do
 
 runs at the speed of a hand-written `Float32Array` loop on both engines.
 
-Reach for the `Mesh` path (2a) as soon as the geometry is non-trivial.
+Reach for lists of faces (2a) as soon as the geometry is non-trivial.
 
 ### 2a″. Several buffers in one form, and per-frame updates
 

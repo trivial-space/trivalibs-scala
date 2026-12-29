@@ -234,17 +234,13 @@ loop.
 `…FaceVerticesWithFaceNormal` need nothing a `Mesh` adds: both write one vertex
 per face corner, and a face normal comes from the face's own corners. The `Mesh`
 still does its bookkeeping per vertex (a position-key string, a `Dict` lookup, a
-`PositionFaceRef`), all setup time and garbage. `facesToBufferedGeometry(faces)`
-already covers `FaceVertices` without it; there is no face-normal variant.
+`PositionFaceRef`), all setup time and garbage.
 
-**Required changes:**
+**Done:** `facesToBufferedGeometryWithNormal(faces)` next to
+`facesToBufferedGeometry(faces)`, and the docs name both as the default.
 
-- `facesToBufferedGeometry` with face normals: a `withFaceNormal` flag or a
-  sibling, writing the schema plus `normal` like
-  `buildFaceVerticesWithFaceNormal` does, the normal computed per face from its
-  corners. Needs `Pos3d` (the plain variant does not).
-- Docs: point to it as the default for face lists; `Mesh` for what needs shared
-  positions (vertex normals, compact vertices, `map` / `flatMap`, sections).
+**Left:**
+
 - Consumer sweep: 5 `FaceVertices` and 10 `FaceVerticesWithFaceNormal` sites in
   the sketch repo wrap a face list in `Mesh(…)` (rooms, templates, experiments,
   `src/utils/room/Hanging.scala`).

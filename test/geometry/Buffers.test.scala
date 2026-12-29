@@ -77,6 +77,87 @@ class BuffersTest extends FunSuite:
     assertEquals(ui.toArray.toList.drop(6), List(4, 5, 6, 4, 6, 7))
 
   // ---------------------------------------------------------------------------
+  // facesToBufferedGeometryWithNormal
+  // ---------------------------------------------------------------------------
+
+  type V = (position: Vec3, uv: Vec2)
+
+  def quadV(shift: Double): Quad[V] =
+    Quad.fromDimensionsCenter(
+      w = 2.0,
+      h = 3.0,
+      n = Vec3(1.0, shift, 0.5),
+      center = Vec3(shift, 0.0, 1.0),
+    )((pos, uv) => (position = pos, uv = uv))
+
+  def triangleV(shift: Double): Triangle[V] =
+    val q = quadV(shift)
+    Triangle(q.tr, q.tl, q.br)
+
+  def words(bg: BufferedGeometry[?]): List[Double] =
+    val out = List.newBuilder[Double]
+    var i = 0
+    while i < bg.vertices.data.length do
+      out += bg.vertices.data(i).toDouble
+      i += 1
+    out.result()
+
+  def indices(bg: BufferedGeometry[?]): List[Double] =
+    if bg.indices == null then Nil
+    else
+      bg.indices
+        .asInstanceOf[scala.scalajs.js.typedarray.Uint16Array]
+        .toArray
+        .toList
+        .map(_.toDouble)
+
+  def sameAsMesh(faces: Arr[Face[V]])(using munit.Location): Unit =
+    val direct = facesToBufferedGeometryWithNormal(faces)
+    val viaMesh = toBufferedGeometry(
+      Mesh(faces),
+      MeshBufferType.FaceVerticesWithFaceNormal,
+    )
+    assertEquals(direct.vertices.length, viaMesh.vertices.length)
+    assertEquals(words(direct), words(viaMesh))
+    assertEquals(indices(direct), indices(viaMesh))
+
+  test("facesToBufferedGeometryWithNormal: the same data as through a Mesh"):
+    sameAsMesh(Arr(quadV(0.0), quadV(1.0), quadV(-2.0)))
+    sameAsMesh(Arr(triangleV(0.0), triangleV(1.0)))
+    sameAsMesh(Arr(triangleV(0.0), quadV(1.0), triangleV(2.0), quadV(3.0)))
+
+  test("facesToBufferedGeometryWithNormal: one normal per face, as last field"):
+    val quads = Arr(quadV(0.0), quadV(1.0))
+    val bg: BufferedGeometry[(position: Vec3, uv: Vec2, normal: Vec3)] =
+      facesToBufferedGeometryWithNormal(quads)
+    var i = 0
+    while i < 8 do
+      val expected = quads(i / 4).normal
+      val n = bg.vertices(i)(2)
+      assertEqualsDouble(n.x, expected.x, 1e-6)
+      assertEqualsDouble(n.y, expected.y, 1e-6)
+      assertEqualsDouble(n.z, expected.z, 1e-6)
+      i += 1
+
+  test("facesToBufferedGeometryWithNormal: plain vectors, and the faces of a box"):
+    val box = Box(Vec3(1.0, 2.0, 3.0), 1.0, 2.0, 3.0)
+    val direct =
+      facesToBufferedGeometryWithNormal(box.faces.map((face, _) => face))
+    // the mesh gets the normals of the box itself here
+    val mesh = new Mesh[Vec3]()
+    box.faces.foreach((face, normal) => mesh.addFace(face, normal))
+    val viaMesh =
+      toBufferedGeometry(mesh, MeshBufferType.FaceVerticesWithFaceNormal)
+    assertEquals(words(direct).map(_ + 0.0), words(viaMesh).map(_ + 0.0))
+    assertEquals(indices(direct), indices(viaMesh))
+
+  test("facesToBufferedGeometryWithNormal: needs a 3D position"):
+    val flat = Arr(Quad.rectFromCenter(Vec2(0.0, 0.0), Vec2(1.0, 1.0)))
+    assertEquals(flat.length, 1)
+    assertEquals(compileErrors("facesToBufferedGeometry(flat)"), "")
+    assert(compileErrors("facesToBufferedGeometryWithNormal(flat)").nonEmpty)
+
+  // ---------------------------------------------------------------------------
   // FaceVertices
   // ---------------------------------------------------------------------------
 

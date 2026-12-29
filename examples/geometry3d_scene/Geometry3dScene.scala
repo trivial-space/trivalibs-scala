@@ -81,15 +81,8 @@ def main(): Unit =
     // -------------------------------------------------------------------------
 
     def makeBoxShape(box: Box) =
-      val mesh = new Mesh[Vec3]()
-      val faces = box.faces
-      faces.foreach: (face, normal) =>
-        mesh.addFace(face, normal)
-
-      val geo = toBufferedGeometry(
-        mesh,
-        MeshBufferType.FaceVerticesWithFaceNormal,
-      )
+      val faces = box.faces.map((face, _) => face)
+      val geo = facesToBufferedGeometryWithNormal(faces)
       painter.shape(
         painter.form(geometry = geo),
         shade,

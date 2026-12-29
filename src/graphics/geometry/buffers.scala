@@ -92,16 +92,17 @@ type NormalSchema[T] = T match
 // ---------------------------------------------------------------------------
 
 /** Convert a [[Mesh]] of `Quad`/`Triangle` faces into a [[BufferedGeometry]]
-  * (vertex data + index buffer) ready for `painter.form(geometry = …)`. This
-  * is the idiomatic path for 3D geometry; `bufferType` picks the vertex
+  * (vertex data + index buffer) ready for `painter.form(geometry = …)`. For
+  * everything that needs shared positions: smooth normals and compact vertices.
+  * Plain faces need no mesh, see [[facesToBufferedGeometry]] and
+  * [[facesToBufferedGeometryWithNormal]]. `bufferType` picks the vertex
   * strategy and optional generated normals (see [[MeshBufferType]]). The
   * vertex type `T` must have a [[Pos3d]] (any named tuple with a
   * `position: Vec3` field qualifies):
   * {{{
-  * type V = (position: Vec3, uv: Vec2)
-  * val mesh = Mesh(box.faces((c, uvw) => (position = c, uv = uvw.xy)))
+  * val mesh = sphereMesh(14, 20)((pos, uv) => (position = pos, uv = uv))
   * val form = painter.form(geometry =
-  *   toBufferedGeometry(mesh, MeshBufferType.FaceVertices))
+  *   toBufferedGeometry(mesh, MeshBufferType.FaceVerticesWithVertexNormal))
   * }}}
   * Each vertex is written field by field at compile-time offsets; nothing is
   * allocated per vertex.
@@ -119,28 +120,25 @@ transparent inline def toBufferedGeometry[T: Pos3d, Extra <: Tuple](
       else buildCompactVertices[T, T](mesh, stride, write)
 
     case _: MeshBufferType.WithNormal =>
-      val own = F32Layout.stride[T]
-      val write: VertexNormalWriter[T] = (v, n, a, off) =>
-        F32Layout.write[T](a, off, v)
-        a(off + own) = n.x
-        a(off + own + 1) = n.y
-        a(off + own + 2) = n.z
+      val stride = F32Layout.stride[T] + 3
+      val write = vertexNormalWriter[T]
       inline erasedValue[T] match
         case _: AnyNamedTuple =>
           buildWithNormal[T, WithNormal[T & AnyNamedTuple]](
             mesh,
             bufferType,
-            own + 3,
+            stride,
             write,
           )
         case _ =>
-          buildWithNormal[T, NormalSchema[T]](mesh, bufferType, own + 3, write)
+          buildWithNormal[T, NormalSchema[T]](mesh, bufferType, stride, write)
 
 /** Triangulate a list of [[Quad]]s / [[Triangle]]s straight into a
-  * [[BufferedGeometry]] for `painter.form(geometry = …)` — the
-  * [[MeshBufferType.FaceVertices]] layout, without a [[Mesh]]. Unlike
-  * [[toBufferedGeometry]] the vertex type needs no [[Pos3d]]: any vertex
-  * schema works, including a bare `Vec2` for 2D drawing. For a single face use
+  * [[BufferedGeometry]] for `painter.form(geometry = …)`, one vertex per face
+  * corner. The default for plain faces; with a normal per face it is
+  * [[facesToBufferedGeometryWithNormal]]. The vertex type needs no position: any
+  * vertex schema works, including a bare `Vec2` for 2D drawing. For a single
+  * face use
   * `quad.toBufferedGeometry` / `triangle.toBufferedGeometry`.
   * {{{
   * val quads: Arr[Quad[Vec2]] = …
@@ -155,6 +153,42 @@ inline def facesToBufferedGeometry[T](
     F32Layout.stride[T],
     (v, a, off) => F32Layout.write[T](a, off, v),
   )
+
+/** [[facesToBufferedGeometry]] plus the normal of its face on every vertex, as a
+  * last field `normal: Vec3`, calculated from the corners. The default for plain
+  * 3D faces with hard edges. The vertex type must have a [[Pos3d]], and the
+  * attribs of the shade are [[WithNormal]] of it:
+  * {{{
+  * type V = (position: Vec3, uv: Vec2)
+  * val walls: Arr[Quad[V]] = …
+  * // for a shade with the attribs (position: Vec3, uv: Vec2, normal: Vec3)
+  * val form = painter.form(geometry = facesToBufferedGeometryWithNormal(walls))
+  * }}}
+  * Smooth normals need shared positions: [[toBufferedGeometry]] of a [[Mesh]].
+  */
+transparent inline def facesToBufferedGeometryWithNormal[T: Pos3d](
+    faces: Arr[? <: Face[T]],
+): Any =
+  val stride = F32Layout.stride[T] + 3
+  val write = vertexNormalWriter[T]
+  inline erasedValue[T] match
+    case _: AnyNamedTuple =>
+      buildFaceListWithNormal[T, WithNormal[T & AnyNamedTuple]](
+        faces,
+        stride,
+        write,
+      )
+    case _ =>
+      buildFaceListWithNormal[T, NormalSchema[T]](faces, stride, write)
+
+/** Writes the fields of a vertex and a normal after them. */
+private[geometry] inline def vertexNormalWriter[T]: VertexNormalWriter[T] =
+  val own = F32Layout.stride[T]
+  (v, n, a, off) =>
+    F32Layout.write[T](a, off, v)
+    a(off + own) = n.x
+    a(off + own + 1) = n.y
+    a(off + own + 2) = n.z
 
 /** [[facesToBufferedGeometry]] for the 3 or 4 corners of a single face. For
   * `quad.toBufferedGeometry` / `triangle.toBufferedGeometry`, which are inlined
@@ -209,6 +243,35 @@ def buildFaceList[T, A](
     faceIndices(faces, vertexCount),
   )
 
+/** [[buildFaceList]] plus a normal per face: the one in `known`, or else
+  * calculated from the corners.
+  */
+def buildFaceListWithNormal[T: Pos3d, A](
+    faces: Arr[? <: Face[T]],
+    stride: Int,
+    write: VertexNormalWriter[T],
+    known: Opt[Arr[FaceData]] = null,
+): BufferedGeometry[A] =
+  val vertexCount = countCorners(faces)
+  val data = new F32Array(vertexCount * stride)
+  var vi = 0
+  var fi = 0
+  while fi < faces.length do
+    val face: Face[T] = faces(fi)
+    val stored = if known == null then null else known(fi).normal
+    val normal = if stored == null then faceNormal(face) else stored
+    val arr = face.vertices
+    var si = 0
+    while si < arr.length do
+      write(arr(si), normal, data, vi * stride)
+      vi += 1
+      si += 1
+    fi += 1
+  BufferedGeometry(
+    new VertexArray[A](data, vertexCount),
+    faceIndices(faces, vertexCount),
+  )
+
 /** The three `…WithNormal` strategies, picked by `bufferType`. */
 def buildWithNormal[T: Pos3d, A](
     mesh: Mesh[T],
@@ -229,24 +292,7 @@ def buildFaceVerticesWithFaceNormal[T: Pos3d, A](
     write: VertexNormalWriter[T],
 ): BufferedGeometry[A] =
   mesh.ensureFaceNormals()
-  val faces = mesh.faces
-  val vertexCount = countCorners(faces)
-  val data = new F32Array(vertexCount * stride)
-  var vi = 0
-  var fi = 0
-  while fi < faces.length do
-    val arr = faces(fi).vertices
-    val normal = mesh.faceData(fi).normal.get
-    var si = 0
-    while si < arr.length do
-      write(arr(si), normal, data, vi * stride)
-      vi += 1
-      si += 1
-    fi += 1
-  BufferedGeometry(
-    new VertexArray[A](data, vertexCount),
-    faceIndices(faces, vertexCount),
-  )
+  buildFaceListWithNormal[T, A](mesh.faces, stride, write, mesh.faceData)
 
 /** [[MeshBufferType.FaceVerticesWithVertexNormal]]. */
 def buildFaceVerticesWithVertexNormal[T: Pos3d, A](

@@ -32,10 +32,12 @@ query the live API — don't read library source by default.
 2. **Write the shader(s)** with the DSL (`p.shade[A,V,U]` for geometry,
    `p.layerShade[U]` for full-screen passes). Schemas are named tuples; field
    order = layout index, field name = WGSL name.
-3. **Geometry**: for 3D, the default path is a **`Mesh`** of `Quad`/`Triangle`
-   faces → `p.form(geometry = toBufferedGeometry(mesh, MeshBufferType.…))`
-   (builders: `Box`, `sphereMesh`, `Grid` → `Mesh(grid.ccwQuads)`;
-   `…WithFaceNormal`/`…WithVertexNormal` generate normals). Use
+3. **Geometry**: for 3D, the default path is a list of `Quad`/`Triangle` faces →
+   `p.form(geometry = facesToBufferedGeometryWithNormal(faces))`, or
+   `facesToBufferedGeometry(faces)` without normals (builders: `Box`, `Grid` →
+   `grid.quads`). For smooth normals or shared vertices a **`Mesh`** →
+   `toBufferedGeometry(mesh, MeshBufferType.…)` (`sphereMesh`, `Mesh(faces)`).
+   Types and builders: `trivalibs/docs/guide/geometry.md`. Use
    `allocateAttribs[A](n)` + `p.form(vertices = …)` only for simple one-off
    primitives. Then `p.binding[T]` / `p.binding(init)` for uniforms.
 4. **Compose**: `p.shape(form, shade).bind("name" := value, …)` and/or
