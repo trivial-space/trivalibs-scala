@@ -597,16 +597,114 @@ class HeadlessPainterTest extends FunSuite:
   private class Counter:
     var n = 0
 
-  // Count the device's `createBindGroup` calls from here on.
-  private def countBindGroups(p: Painter): Counter =
+  // Count the device's calls of `method` (one argument) from here on.
+  private def countCalls(p: Painter, method: String): Counter =
     val counter = Counter()
     val device = p.device.asInstanceOf[js.Dynamic]
-    val original = device.createBindGroup.bind(device)
-    device.createBindGroup = ((descriptor: js.Dynamic) =>
+    val original = device.selectDynamic(method).bind(device)
+    device.updateDynamic(method)(((descriptor: js.Dynamic) =>
       counter.n += 1
       original(descriptor)
-    ): js.Function1[js.Dynamic, js.Dynamic]
+    ): js.Function1[js.Dynamic, js.Dynamic])
     counter
+
+  private def countBindGroups(p: Painter): Counter =
+    countCalls(p, "createBindGroup")
+
+  // ---- one form, many shades ----
+
+  // A triangle over the whole target, the same other values on every vertex.
+  private type Wide = (color: Vec3, position: Vec2, weight: Double, tint: Vec4)
+  private type Narrow = (position: Vec2, color: Vec3)
+
+  private def targetCorners =
+    Arr(Vec2(-1.0, -1.0), Vec2(3.0, -1.0), Vec2(-1.0, 3.0))
+
+  private def wideVertices(color: Vec3): VertexArray[Wide] =
+    val vertices = allocateAttribs[Wide](3)
+    val corners = targetCorners
+    var i = 0
+    while i < 3 do
+      val vertex: Wide = (color, corners(i), 1.0, Vec4(0.0, 0.0, 1.0, 1.0))
+      vertices(i) := vertex
+      i += 1
+    vertices
+
+  private def narrowVertices(color: Vec3): VertexArray[Narrow] =
+    val vertices = allocateAttribs[Narrow](3)
+    val corners = targetCorners
+    var i = 0
+    while i < 3 do
+      val vertex: Narrow = (corners(i), color)
+      vertices(i) := vertex
+      i += 1
+    vertices
+
+  private def colorShade(p: Painter) =
+    p.shade[(position: Vec2, color: Vec3), (color: Vec3), EmptyTuple]:
+      program =>
+        program.vert: ctx =>
+          Block(
+            ctx.out.color := ctx.in.color,
+            ctx.out.position := vec4(ctx.in.position, 0.0, 1.0),
+          )
+        program.frag: ctx =>
+          ctx.out.color := vec4(ctx.in.color, 1.0)
+
+  private def tintShade(p: Painter) =
+    p.shade[(tint: Vec4, position: Vec2), (tint: Vec4), EmptyTuple]:
+      program =>
+        program.vert: ctx =>
+          Block(
+            ctx.out.tint := ctx.in.tint,
+            ctx.out.position := vec4(ctx.in.position, 0.0, 1.0),
+          )
+        program.frag: ctx =>
+          ctx.out.color := ctx.in.tint
+
+  test("two shades read different attributes of one form, by name"):
+    painterOn(PixelImage(2, 2)).flatMap: p =>
+      val form = p.form(vertices = wideVertices(Vec3(1.0, 0.0, 0.0)))
+      val first = p.panel(shape = p.shape(form, colorShade(p)))
+      val second = p.panel(shape = p.shape(form, tintShade(p)))
+      p.paint(first, second)
+      for
+        a <- p.showTo(first, PixelImage(2, 2)).toFuture
+        b <- p.showTo(second, PixelImage(2, 2)).toFuture
+      yield
+        assertEquals(
+          pixels(a),
+          Seq.fill(4)(Seq(255.0, 0.0, 0.0, 255.0)).flatten,
+        )
+        assertEquals(
+          pixels(b),
+          Seq.fill(4)(Seq(0.0, 0.0, 255.0, 255.0)).flatten,
+        )
+
+  test("forms with the same layout share a pipeline, others do not"):
+    painterOn(PixelImage(2, 2)).flatMap: p =>
+      val shade = colorShade(p)
+      val narrow = narrowVertices(Vec3(0.0, 1.0, 0.0))
+      def panelOf(shape: AnyShape) = p.panel(shape = shape)
+      val a = panelOf(
+        p.shape(p.form(vertices = wideVertices(Vec3(1.0, 0.0, 0.0))), shade),
+      )
+      val b = panelOf(
+        p.shape(p.form(vertices = wideVertices(Vec3(0.0, 0.0, 1.0))), shade),
+      )
+      val c = panelOf(p.shape(p.form(vertices = narrow), shade))
+      val counter = countCalls(p, "createRenderPipeline")
+      p.paint(a, b)
+      assertEquals(counter.n, 1)
+      p.paint(c)
+      assertEquals(counter.n, 2)
+      p.paint(a, b, c)
+      assertEquals(counter.n, 2)
+      p.showTo(c, PixelImage(2, 2)).toFuture.map: img =>
+        assertEquals(
+          pixels(img),
+          Seq.fill(4)(Seq(0.0, 255.0, 0.0, 255.0)).flatten,
+        )
 
   test("bind groups are built once and survive raw uniform updates"):
     painterOn(PixelImage(1, 1)).map: p =>

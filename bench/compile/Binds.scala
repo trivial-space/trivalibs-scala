@@ -7,11 +7,12 @@ import trivalibs.prelude.painter.{*, given}
 // a panel, a uniform array from an Arr.
 def binds(
     p: Painter,
-    form: Form,
-    mesh: Shade[MeshUniforms, EmptyTuple],
-    flat: Shade[FlatUniforms, EmptyTuple],
-    post: Shade[PostUniforms, PostPanels],
-    arr: Shade[ArrUniforms, EmptyTuple],
+    form: Form[MeshAttribs],
+    flatForm: Form[FlatAttribs],
+    mesh: Shade[MeshAttribs, MeshUniforms, EmptyTuple],
+    flat: Shade[FlatAttribs, FlatUniforms, EmptyTuple],
+    post: Shade[EmptyTuple, PostUniforms, PostPanels],
+    arr: Shade[EmptyTuple, ArrUniforms, EmptyTuple],
     panel: Panel,
 ): Arr[AnyRef] =
   val vp = p.binding[Mat4]
@@ -24,8 +25,8 @@ def binds(
     out.push(p.shape(form, mesh).bind("viewProj" := vp, "model" := m))
     out.push(p.shape(form, mesh).bind("tint" := Vec4(1.0, 0.0, 0.0, 1.0)))
     out.push(p.shape(form, mesh).bind("time" := i * 0.1, "model" := m))
-    out.push(p.shape(form, flat).bind("transform" := m, "alpha" := 0.5))
-    out.push(p.shape(form, flat).bind("alpha" := 1.0))
+    out.push(p.shape(flatForm, flat).bind("transform" := m, "alpha" := 0.5))
+    out.push(p.shape(flatForm, flat).bind("alpha" := 1.0))
     out.push(
       p.layer(post).bind(
         "resolution" := Vec2(800.0, 600.0),

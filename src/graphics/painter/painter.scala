@@ -125,6 +125,7 @@ class Painter private[painter] (
   var logShaders: Boolean = false
 
   private var nextShadeId = 0
+  private var nextVertexLayoutId = 0
 
   private val resizeCallbacks = Arr[(Double, Double) => Unit]()
   // `atSize` override of the target size; 0 = none, follow the surface.
@@ -132,6 +133,7 @@ class Painter private[painter] (
   private var overrideHeight = 0
 
   private val pipelineCache = Dict[GPURenderPipeline]()
+  private val vertexLayouts = Dict[VertexLayout]()
   // The target formats of a pass without explicit ones; never mutated.
   private val preferredFormats: Arr[TextureFormat] = Arr(preferredFormat)
   private val blitPipelines = Dict[GPURenderPipeline]()
@@ -376,7 +378,9 @@ class Painter private[painter] (
     *
     * Type params are named-tuple schemas (field order = layout index, field
     * name = WGSL variable name):
-    *   - `A` — vertex attributes, e.g. `(position: Vec3, uv: Vec2)`
+    *   - `A` — vertex attributes, e.g. `(position: Vec3, uv: Vec2)`. List only
+    *     those the shader reads: they are taken from the form by name, and it
+    *     may have more, in another order (see [[shape]])
     *   - `V` — varyings passed vertex→fragment
     *   - `U` — uniforms; wrap fields in `VertexUniform[T]`/`FragmentUniform[T]`
     *     to restrict stage visibility (bare `T` = both stages)
@@ -388,7 +392,7 @@ class Painter private[painter] (
     */
   inline def shade[A, V, U](
       build: Program[A, V, U, EmptyTuple, FragOut] => Unit,
-  ): Shade[U, EmptyTuple] =
+  ): Shade[A, U, EmptyTuple] =
     val program = new Program[A, V, U, EmptyTuple, FragOut]
     build(program)
     shadeFromWgsl[A, V, U, EmptyTuple](
@@ -403,7 +407,7 @@ class Painter private[painter] (
     */
   inline def shade[A, V, U, P](
       build: Program[A, V, U, P, FragOut] => Unit,
-  ): Shade[U, P] =
+  ): Shade[A, U, P] =
     val program = new Program[A, V, U, P, FragOut]
     build(program)
     shadeFromWgsl[A, V, U, P](
@@ -418,7 +422,7 @@ class Painter private[painter] (
     */
   inline def shade[A, V, U, P, FO](
       build: Program[A, V, U, P, FO] => Unit,
-  ): Shade[U, P] =
+  ): Shade[A, U, P] =
     val program = new Program[A, V, U, P, FO]
     build(program)
     shadeFromWgslFO[A, V, U, P, FO](
@@ -436,15 +440,15 @@ class Painter private[painter] (
   inline def shade[A, V, U](
       vertWgsl: String,
       fragWgsl: String,
-  ): Shade[U, EmptyTuple] =
+  ): Shade[A, U, EmptyTuple] =
     shadeFromWgsl[A, V, U, EmptyTuple](vertWgsl, fragWgsl, "")
 
   private inline def shadeFromWgsl[A, V, U, P](
       vertWgsl: String,
       fragWgsl: String,
       helperFns: String,
-  ): Shade[U, P] =
-    makeShade[U, P](
+  ): Shade[A, U, P] =
+    makeShade[A, U, P](
       SchemaFields.attribs[A],
       SchemaFields.vertIn,
       SchemaFields.locations[V],
@@ -454,15 +458,14 @@ class Painter private[painter] (
       vertWgsl,
       fragWgsl,
       helperFns,
-      false,
     )
 
   private inline def shadeFromWgslFO[A, V, U, P, FO](
       vertWgsl: String,
       fragWgsl: String,
       helperFns: String,
-  ): Shade[U, P] =
-    makeShade[U, P](
+  ): Shade[A, U, P] =
+    makeShade[A, U, P](
       SchemaFields.attribs[A],
       SchemaFields.vertIn,
       SchemaFields.locations[V],
@@ -472,15 +475,15 @@ class Painter private[painter] (
       vertWgsl,
       fragWgsl,
       helperFns,
-      false,
     )
 
-  /** Everything a shade derives from its schemas, from their [[SchemaFields]]: the
-    * WGSL module, the vertex buffer layout, the bind-group and pipeline
-    * layouts, the name → slot tables. Not inline: a `shade` call site expands
-    * only the schema walks and this call.
+  /** Everything a shade derives from its schemas, from their [[SchemaFields]]:
+    * the WGSL module, the bind-group and pipeline layouts, the name → slot
+    * tables. Where the attributes are in the vertex buffer comes from the form,
+    * see [[getPipeline]]. Not inline: a `shade` call site expands only the
+    * schema walks and this call.
     */
-  private def makeShade[U, P](
+  private def makeShade[A, U, P](
       attribs: SchemaFields,
       vertBuiltinIn: SchemaBuiltins,
       varyings: SchemaFields,
@@ -490,8 +493,7 @@ class Painter private[painter] (
       vertWgsl: String,
       fragWgsl: String,
       helperFns: String,
-      isLayer: Boolean,
-  ): Shade[U, P] =
+  ): Shade[A, U, P] =
     val id = nextShadeId
     nextShadeId += 1
     val groups = if uniforms.isEmpty then Arr[SchemaFields]() else Arr(uniforms)
@@ -512,8 +514,6 @@ class Painter private[painter] (
       if panelDecls.isEmpty then baseWgsl else s"$baseWgsl\n\n$panelDecls"
     if logShaders then log(wgsl)
     val module = device.createShaderModule(Obj.literal(code = wgsl))
-    val vbl: Opt[js.Dynamic] =
-      if isLayer then null else schemaGen.vertexBufferLayout(attribs)
     val panelBgl = schemaGen.panelBindGroupLayout(device, panels)
     val valueBgl: Opt[GPUBindGroupLayout] =
       if uniforms.isEmpty then null
@@ -522,14 +522,13 @@ class Painter private[painter] (
       if valueBgl == null then uniformlessLayouts(panelBgl)
       else if panelBgl != null then Arr[GPUBindGroupLayout](valueBgl, panelBgl)
       else Arr[GPUBindGroupLayout](valueBgl)
-    Shade[U, P](
+    Shade[A, U, P](
       id,
       module,
-      vbl,
+      attribs,
       valueBgl,
       panelBgl,
       layouts.createPipelineLayout(device, bgls),
-      false,
       schemaGen.indices(uniforms),
       schemaGen.indices(panels),
     )
@@ -548,7 +547,7 @@ class Painter private[painter] (
     */
   inline def layerShade(
       build: LayerProgram[EmptyTuple, EmptyTuple, FragOut] => Unit,
-  ): Shade[EmptyTuple, EmptyTuple] =
+  ): Shade[EmptyTuple, EmptyTuple, EmptyTuple] =
     val program = new LayerProgram[EmptyTuple, EmptyTuple, FragOut]
     build(program)
     layerShadeFromWgsl[EmptyTuple, EmptyTuple](
@@ -567,7 +566,7 @@ class Painter private[painter] (
     */
   inline def layerShade[U](
       build: LayerProgram[U, EmptyTuple, FragOut] => Unit,
-  ): Shade[U, EmptyTuple] =
+  ): Shade[EmptyTuple, U, EmptyTuple] =
     val program = new LayerProgram[U, EmptyTuple, FragOut]
     build(program)
     layerShadeFromWgsl[U, EmptyTuple](program.fragBodyStr, program.helperFnsStr)
@@ -578,7 +577,7 @@ class Painter private[painter] (
     */
   inline def layerShade[U, P](
       build: LayerProgram[U, P, FragOut] => Unit,
-  ): Shade[U, P] =
+  ): Shade[EmptyTuple, U, P] =
     val program = new LayerProgram[U, P, FragOut]
     build(program)
     layerShadeFromWgsl[U, P](program.fragBodyStr, program.helperFnsStr)
@@ -588,7 +587,7 @@ class Painter private[painter] (
     */
   inline def layerShade[U, P, FO](
       build: LayerProgram[U, P, FO] => Unit,
-  ): Shade[U, P] =
+  ): Shade[EmptyTuple, U, P] =
     val program = new LayerProgram[U, P, FO]
     build(program)
     layerShadeFromWgslFO[U, P, FO](
@@ -599,8 +598,8 @@ class Painter private[painter] (
   private inline def layerShadeFromWgsl[U, P](
       fragWgsl: String,
       helperFns: String,
-  ): Shade[U, P] =
-    makeShade[U, P](
+  ): Shade[EmptyTuple, U, P] =
+    makeShade[EmptyTuple, U, P](
       SchemaFields.empty,
       SchemaFields.layerVertIn,
       SchemaFields.layerVaryings,
@@ -610,14 +609,13 @@ class Painter private[painter] (
       LAYER_VERT_BODY,
       fragWgsl,
       helperFns,
-      true,
     )
 
   private inline def layerShadeFromWgslFO[U, P, FO](
       fragWgsl: String,
       helperFns: String,
-  ): Shade[U, P] =
-    makeShade[U, P](
+  ): Shade[EmptyTuple, U, P] =
+    makeShade[EmptyTuple, U, P](
       SchemaFields.empty,
       SchemaFields.layerVertIn,
       SchemaFields.layerVaryings,
@@ -627,7 +625,6 @@ class Painter private[painter] (
       LAYER_VERT_BODY,
       fragWgsl,
       helperFns,
-      true,
     )
 
 
@@ -642,6 +639,9 @@ class Painter private[painter] (
     * sequence as one shape (see [[Form]]). `topology` defaults to triangle-list
     * and `frontFace` to CCW. Reassign later with `form.set(...)`, which reuses
     * the GPU buffers while the new data fits.
+    *
+    * The vertex type `A` comes from the geometry. A form created empty, to be
+    * filled later, names it: `painter.form[LineAttribs](topology = …)`.
     */
   def form[A](
       geometry: Maybe[BufferedGeometry[A]] = Maybe.Not,
@@ -650,14 +650,31 @@ class Painter private[painter] (
       verticesAll: Maybe[Arr[VertexArray[A]]] = Maybe.Not,
       topology: Maybe[PrimitiveTopology] = Maybe.Not,
       frontFace: Maybe[FrontFace] = Maybe.Not,
-  ): Form = Form(this).set(
-    geometry,
-    vertices,
-    geometries,
-    verticesAll,
-    topology,
-    frontFace,
-  )
+  )(using vertex: VertexFields[A]): Form[A] =
+    Form[A](this, vertexLayout(vertex.fields)).set(
+      geometry,
+      vertices,
+      geometries,
+      verticesAll,
+      topology,
+      frontFace,
+    )
+
+  /** The [[VertexLayout]] of `fields`, the same object for equal fields. */
+  private[painter] def vertexLayout(fields: SchemaFields): VertexLayout =
+    var key = ""
+    var i = 0
+    while i < fields.length do
+      val format = fields.types(i).asInstanceOf[F32Type[?]].vertexFormat
+      key += s"${fields.names(i)}:$format,"
+      i += 1
+    val cached = vertexLayouts.at(key)
+    if !js.isUndefined(cached.asInstanceOf[js.Any]) then cached
+    else
+      val layout = VertexLayout(nextVertexLayoutId, fields)
+      nextVertexLayoutId += 1
+      vertexLayouts.set(key, layout)
+      layout
 
   // =========================================================================
   // Binding factory
@@ -686,12 +703,29 @@ class Painter private[painter] (
     * uniforms/panels with `.bind("name" := value, …)` and add per-draw
     * overrides via `shape.instances.add(...)`. `cullMode`/`blendState` are
     * optional — see [[Shape.set]] for their defaults.
+    *
+    * The form must have every attribute the shade needs, checked at compile
+    * time: by name, in any order, further attributes are ignored. Vertices
+    * without names (a plain tuple, a bare `Vec2`) are matched by order instead,
+    * and completely. See [[VertexFit]].
+    *
+    * The check needs both vertex types, so a function that makes a shape from a
+    * form of any type is `inline`, or takes the finished shape.
     */
-  def shape[U, P](
-      form: Form,
-      shade: Shade[U, P],
+  inline def shape[F, A, U, P](
+      form: Form[F],
+      shade: Shade[A, U, P],
       cullMode: Maybe[CullMode] = Maybe.Not,
       blendState: Maybe[Opt[BlendState]] = Maybe.Not,
+  ): Shape[U, P] =
+    VertexFit.check[F, A]
+    makeShape[U, P](form, shade, cullMode, blendState)
+
+  private def makeShape[U, P](
+      form: Form[?],
+      shade: Shade[?, U, P],
+      cullMode: Maybe[CullMode],
+      blendState: Maybe[Opt[BlendState]],
   ): Shape[U, P] =
     Shape[U, P](this, form, shade).set(cullMode, blendState)
 
@@ -712,7 +746,7 @@ class Painter private[painter] (
     *     (downsample/upsample).
     */
   def layer[U, P](
-      shade: Shade[U, P],
+      shade: Shade[EmptyTuple, U, P],
       blendState: Maybe[Opt[BlendState]] = Maybe.Not,
       mipSource: Maybe[Int] = Maybe.Not,
       mipTarget: Maybe[Int] = Maybe.Not,
@@ -1313,6 +1347,7 @@ class Painter private[painter] (
       shape.cullMode,
       shape.form.frontFace,
       shape.form.indexFormat,
+      vertexLayout = shape.form.layout,
     )
 
     pass.setPipeline(pipeline)
@@ -1415,7 +1450,7 @@ class Painter private[painter] (
     if panel != null && panel.runtimeVersion > 0 then panel else null
 
   private def resolveValueSlot(
-      shade: Shade[?, ?],
+      shade: Shade[?, ?, ?],
       i: Int,
       bindings: BindingSlots,
       inst: Opt[Instance[?, ?]],
@@ -1542,7 +1577,7 @@ class Painter private[painter] (
   // Build the group-0 (uniform) bind group, or null when the shade has none.
   // Throws when a declared slot resolves to no binding.
   private def buildValueBindGroup(
-      shade: Shade[?, ?],
+      shade: Shade[?, ?, ?],
       bindings: BindingSlots,
       inst: Opt[Instance[?, ?]],
       runtime: Opt[Dict[PanelBindingValue]],
@@ -1566,7 +1601,7 @@ class Painter private[painter] (
   // what the group depends on: the panel each slot samples, or for a slot 0
   // that fell back to the previous output, `srcView`.
   private def buildPanelBindGroup(
-      shade: Shade[?, ?],
+      shade: Shade[?, ?, ?],
       panelBindings: Arr[Opt[PanelBinding]],
       inst: Opt[Instance[?, ?]],
       runtime: Opt[Dict[PanelBindingValue]],
@@ -1645,7 +1680,7 @@ class Painter private[painter] (
       s"${c.srcFactor}.${c.dstFactor}.${c.operation}|${a.srcFactor}.${a.dstFactor}.${a.operation}"
 
   private def getPipeline(
-      shade: Shade[?, ?],
+      shade: Shade[?, ?, ?],
       blendState: Opt[BlendState],
       formats: Arr[TextureFormat],
       depthTest: Boolean,
@@ -1657,6 +1692,9 @@ class Painter private[painter] (
       // A background draw: passes every depth test and writes no depth, so
       // the shapes after it always land on top.
       depthAlways: Boolean = false,
+      // The vertices of the form drawn; null for a draw without a form. The
+      // shade says which attributes it reads, this says where they are.
+      vertexLayout: Opt[VertexLayout] = null,
   ): GPURenderPipeline =
     // Only strip topologies take a stripIndexFormat, and they *must* have one
     // to be drawn indexed — the primitive restart index depends on it.
@@ -1674,8 +1712,9 @@ class Painter private[painter] (
       else "2"
     val depthKey =
       if !depthTest then "n" else if depthAlways then "a" else "l"
+    val layoutId = if vertexLayout == null then -1 else vertexLayout.id
     val key =
-      s"${shade.id}|${blendKeyStr(blendState)}|${formats.asInstanceOf[Arr[String]].join(",")}|$depthKey|$multisample|${topology}|${cullMode}|${frontFace}$stripKey"
+      s"${shade.id}|$layoutId|${blendKeyStr(blendState)}|${formats.asInstanceOf[Arr[String]].join(",")}|$depthKey|$multisample|${topology}|${cullMode}|${frontFace}$stripKey"
     // One lookup, not a `has` + `at` pair — this runs per draw call.
     val cached = pipelineCache.at(key)
     if !js.isUndefined(cached.asInstanceOf[js.Any]) then cached
@@ -1690,11 +1729,13 @@ class Painter private[painter] (
         ti += 1
 
       val vertexDescriptor =
-        if shade.vertexBufferLayout != null then
+        if vertexLayout != null then
           Obj.literal(
             module = shade.shaderModule,
             entryPoint = "vs_main",
-            buffers = Arr(shade.vertexBufferLayout),
+            buffers = Arr(
+              schemaGen.vertexBufferLayout(shade.attribs, vertexLayout.fields),
+            ),
           )
         else
           Obj.literal(
@@ -1855,17 +1896,16 @@ class Painter private[painter] (
   // The blit shader as a shade, so the source draw goes through the shape
   // pipeline cache: the key covers the panel's formats, MSAA, depth and the
   // source blend.
-  private lazy val sourceShade: Shade[EmptyTuple, EmptyTuple] =
+  private lazy val sourceShade: Shade[EmptyTuple, EmptyTuple, EmptyTuple] =
     val id = nextShadeId
     nextShadeId += 1
-    Shade[EmptyTuple, EmptyTuple](
+    Shade[EmptyTuple, EmptyTuple, EmptyTuple](
       id,
       blitModule,
-      null,
+      SchemaFields.empty,
       null,
       null,
       blitPipelineLayout,
-      false,
       Dict[Int](),
       Dict[Int](),
     )

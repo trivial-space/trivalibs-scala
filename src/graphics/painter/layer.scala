@@ -19,7 +19,7 @@ type AnyLayer = Layer[?, ?]
   */
 class Layer[U, P] private[painter] (
     val painter: Painter,
-    val shade: Shade[U, P],
+    val shade: Shade[?, U, P],
 ) extends Bindable[U, P]:
   /** Internal: blend mode, set via [[set]] / [[Painter.layer]]. */
   private[painter] var blendState: Opt[BlendState] = null

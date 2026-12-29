@@ -24,6 +24,10 @@ type Uniforms = (                                  // U — uniforms
 type Panels = (tex: FragmentPanel)                 // P — panel textures (optional)
 ```
 
+- `Attribs` lists only what the shader reads. The attributes are taken from the
+  form by name, which may have more of them, in another order; a missing one is
+  a compile error at `p.shape`. See
+  [One form for many shades](sketch-authoring-guide.md#2a-one-form-for-many-shades).
 - `VertexUniform[T]` / `FragmentUniform[T]` set stage visibility; bare `T` =
   both.
 - In `layerShade`, every uniform is fragment-stage, so drop the wrappers.

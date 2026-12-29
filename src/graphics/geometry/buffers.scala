@@ -17,9 +17,10 @@ import scala.scalajs.js.typedarray.Uint32Array
 // WithNormal — append (normal: Vec3) to a vertex schema
 // ===========================================================================
 
-/** Append `(normal: Vec3)` to a vertex-attribs named tuple — the shader-side
-  * `Attribs` schema to pair with a `…WithNormal` [[MeshBufferType]]. E.g.
-  * `type V = (position: Vec3, uv: Vec2)` → shade with `WithNormal[V]` =
+/** Append `(normal: Vec3)` to a vertex-attribs named tuple — the vertex type of
+  * geometry built with a `…WithNormal` [[MeshBufferType]] or
+  * [[facesToBufferedGeometryWithNormal]]. E.g. for
+  * `type V = (position: Vec3, uv: Vec2)` it is `WithNormal[V]` =
   * `(position: Vec3, uv: Vec2, normal: Vec3)`.
   */
 type WithNormal[T <: AnyNamedTuple] =
@@ -50,7 +51,7 @@ class BufferedGeometry[A](
 
 /** How [[toBufferedGeometry]] turns a [[Mesh]] into vertex + index buffers.
   * The `Extra` type param tracks any extra buffer fields (e.g. a generated
-  * normal) so the shader `Attribs` schema must match (use [[WithNormal]]).
+  * normal), which become part of the vertex type (see [[WithNormal]]).
   */
 opaque type MeshBufferType[Extra <: Tuple] = Int
 
@@ -156,12 +157,12 @@ inline def facesToBufferedGeometry[T](
 
 /** [[facesToBufferedGeometry]] plus the normal of its face on every vertex, as a
   * last field `normal: Vec3`, calculated from the corners. The default for plain
-  * 3D faces with hard edges. The vertex type must have a [[Pos3d]], and the
-  * attribs of the shade are [[WithNormal]] of it:
+  * 3D faces with hard edges. The vertex type must have a [[Pos3d]]; the vertex
+  * type of the geometry is [[WithNormal]] of it:
   * {{{
   * type V = (position: Vec3, uv: Vec2)
   * val walls: Arr[Quad[V]] = …
-  * // for a shade with the attribs (position: Vec3, uv: Vec2, normal: Vec3)
+  * // has the attributes (position: Vec3, uv: Vec2, normal: Vec3)
   * val form = painter.form(geometry = facesToBufferedGeometryWithNormal(walls))
   * }}}
   * Smooth normals need shared positions: [[toBufferedGeometry]] of a [[Mesh]].

@@ -1,0 +1,192 @@
+package trivalibs.graphics.painter
+
+import munit.FunSuite
+import trivalibs.graphics.buffers.*
+import trivalibs.graphics.geometry.*
+import trivalibs.graphics.math.cpu.{*, given}
+import trivalibs.graphics.shader.*
+import trivalibs.graphics.shader.given
+import trivalibs.utils.js.*
+
+import scala.compiletime.testing.typeChecks
+import scala.scalajs.js
+
+/** `Painter.shape` checks at compile time that a form has the attributes of a
+  * shade, and the pipeline takes their offsets from the form. Negative cases
+  * assert the intended message, so they cannot pass on an unrelated error.
+  */
+class VertexFitTest extends FunSuite:
+
+  type Wall = (position: Vec3, uv: Vec2, normal: Vec3, edgeInfo: Vec4)
+  type E = EmptyTuple
+
+  private def p: Painter = ???
+  private def form[A]: Form[A] = ???
+  private def shade[A]: Shade[A, E, E] = ???
+
+  // ---- by name ----
+
+  test("fewer attributes, in any order, fit"):
+    assert(typeChecks("p.shape(form[Wall], shade[Wall])"))
+    assert(typeChecks("p.shape(form[Wall], shade[(position: Vec3, uv: Vec2)])"))
+    assert(typeChecks("p.shape(form[Wall], shade[(uv: Vec2, position: Vec3)])"))
+    assert(typeChecks("p.shape(form[Wall], shade[(edgeInfo: Vec4)])"))
+    assert(typeChecks("p.shape(form[Wall], shade[E])"))
+
+  test("a missing attribute does not compile"):
+    val errs = compileErrors(
+      "p.shape(form[Wall], shade[(position: Vec3, color: Vec3)])",
+    )
+    assert(
+      errs.contains(
+        "The shade needs the attribute \"color\", the form does not have it",
+      ),
+      errs,
+    )
+
+  test("an attribute of another type does not compile"):
+    val errs = compileErrors(
+      "p.shape(form[Wall], shade[(position: Vec3, uv: Vec3)])",
+    )
+    assert(
+      errs.contains(
+        "The attribute \"uv\" has another type in the form than in the shade",
+      ),
+      errs,
+    )
+
+  test("names count, also for equal layouts"):
+    val errs = compileErrors(
+      "p.shape(form[(position: Vec3, uv: Vec2)], shade[(pos: Vec3, uv: Vec2)])",
+    )
+    assert(errs.contains("needs the attribute \"pos\""), errs)
+
+  test("Float and Double are the same format"):
+    assert(
+      typeChecks("p.shape(form[(width: Double)], shade[(width: Float)])"),
+    )
+    assert(
+      typeChecks("p.shape(form[(width: Float)], shade[(width: Double)])"),
+    )
+
+  // ---- by order ----
+
+  test("vertices without names fit by order and completely"):
+    assert(typeChecks("p.shape(form[Vec2], shade[(position: Vec2)])"))
+    assert(
+      typeChecks(
+        "p.shape(form[(Vec3, Vec3)], shade[(position: Vec3, normal: Vec3)])",
+      ),
+    )
+
+  test("vertices without names must match exactly"):
+    val fewer = compileErrors(
+      "p.shape(form[Vec3], shade[(position: Vec3, normal: Vec3)])",
+    )
+    assert(fewer.contains("needs the attribute \"normal\""), fewer)
+    val more = compileErrors(
+      "p.shape(form[(Vec3, Vec3)], shade[(position: Vec3)])",
+    )
+    assert(more.contains("more fields than the shade has attributes"), more)
+    val other = compileErrors("p.shape(form[Vec3], shade[(position: Vec2)])")
+    assert(other.contains("\"position\" has another type"), other)
+
+  // ---- types that are not known ----
+
+  test("a function for any form is inline"):
+    val errs = compileErrors(
+      "def draw[A](f: Form[A]) = p.shape(f, shade[(position: Vec3)])",
+    )
+    assert(errs.contains("vertex type of the form is not known here"), errs)
+    assert(
+      typeChecks(
+        """inline def draw[A](f: Form[A]) = p.shape(f, shade[(position: Vec3)])
+           draw(form[Wall])""",
+      ),
+    )
+
+  test("an empty form names its vertex type"):
+    val errs = compileErrors(
+      "p.form(topology = PrimitiveTopology.TriangleStrip)",
+    )
+    assert(errs.contains("needs its vertex type"), errs)
+    assert(
+      typeChecks(
+        "p.form[LineAttribs](topology = PrimitiveTopology.TriangleStrip)",
+      ),
+    )
+
+  test("set takes geometry of the form's vertex type only"):
+    assert(
+      typeChecks("form[Vec2].set(vertices = (??? : VertexArray[Vec2]))"),
+    )
+    assert(
+      !typeChecks("form[Vec2].set(vertices = (??? : VertexArray[Vec3]))"),
+    )
+
+  // ---- geometry with a generated normal ----
+
+  type V = (position: Vec3, uv: Vec2)
+  type VN = (position: Vec3, uv: Vec2, normal: Vec3)
+
+  // Compiled, not run. Plain code instead of `typeChecks`: what these guard
+  // against only fails after the typer, when inline code is typed again.
+  private def annotated(p: Painter, faces: Arr[Quad[V]]): Form[VN] =
+    p.form(geometry = facesToBufferedGeometryWithNormal(faces))
+
+  private def annotatedMesh(
+      p: Painter,
+      faces: Arr[Quad[V]],
+  ): Form[WithNormal[V]] =
+    p.form(geometry =
+      toBufferedGeometry(
+        Mesh(faces),
+        MeshBufferType.FaceVerticesWithFaceNormal,
+      ),
+    )
+
+  private def drawnInferred(p: Painter, faces: Arr[Quad[V]]) =
+    p.shape(
+      p.form(geometry = facesToBufferedGeometryWithNormal(faces)),
+      shade[(normal: Vec3, position: Vec3)],
+    )
+
+  // ---- the buffer layout ----
+
+  private def attributes(layout: js.Dynamic): Seq[(Int, Int, String)] =
+    layout.attributes
+      .asInstanceOf[js.Array[js.Dynamic]]
+      .toSeq
+      .map: a =>
+        (
+          a.shaderLocation.asInstanceOf[Int],
+          a.offset.asInstanceOf[Int],
+          a.format.asInstanceOf[String],
+        )
+
+  test("locations come from the shade, offsets and stride from the form"):
+    val layout = schemaGen.vertexBufferLayout(
+      SchemaFields.attribs[(edgeInfo: Vec4, uv: Vec2)],
+      SchemaFields.vertex[Wall],
+    )
+    assertEquals(layout.arrayStride.asInstanceOf[Int], 48)
+    assertEquals(
+      attributes(layout),
+      Seq((0, 32, "float32x4"), (1, 12, "float32x2")),
+    )
+
+  test("without names the offsets go by order"):
+    val layout = schemaGen.vertexBufferLayout(
+      SchemaFields.attribs[(position: Vec3, normal: Vec3)],
+      SchemaFields.vertex[(Vec3, Vec3)],
+    )
+    assertEquals(layout.arrayStride.asInstanceOf[Int], 24)
+    assertEquals(
+      attributes(layout),
+      Seq((0, 0, "float32x3"), (1, 12, "float32x3")),
+    )
+    val single = schemaGen.vertexBufferLayout(
+      SchemaFields.attribs[(position: Vec2)],
+      SchemaFields.vertex[Vec2],
+    )
+    assertEquals(attributes(single), Seq((0, 0, "float32x2")))

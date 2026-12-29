@@ -241,6 +241,8 @@ object painter:
     BuiltinFragCoord,
     BuiltinFrontFacing,
     BuiltinSampleIndex,
+    VertexFields,
+    VertexFit,
   }
 
   // ── trivalibs.graphics.shader.dsl ──────────────────────────────────────────

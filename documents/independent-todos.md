@@ -1,5 +1,9 @@
 # TODOs that don't require full feature documents.
 
+Open tasks only. A finished one is removed here, and a short note on what was
+done goes to
+[done/completed-independent-todos.md](done/completed-independent-todos.md).
+
 ## Panel / Textures
 
 ### 🔄 MRT: a generative layer as an alternative to shapes
@@ -162,42 +166,11 @@ investigated: whether the depth pass writes into the upgraded texture, whether
 setup is wrong. Check against a browser sketch that samples depth
 (`experiments/grid-ceiling`, `src/utils/mirror`).
 
-### 🔄 Type `Form` by its vertex attribute schema
-
-**Gap:** nothing checks that a shape's form and shade agree on the vertex
-layout. `p.form[A](…)` checks `A` against its geometry and `p.shade[A, V, U]`
-derives the vertex buffer layout (stride, offsets) from its own `A`, but both
-drop `A` from their result types (`Form`, `Shade[U, P]`), so
-`p.shape(form, shade)` takes any pair. On a mismatch the pipeline reads the
-buffer with the shade's stride: a smaller one gives silently garbled vertices, a
-larger one garbage or a WebGPU validation error once the reads run past the
-buffer. No runtime check compares them.
-
-**Shape:** `Form[A]` and `Shade[A, U, P]`, and `shape` requires matching schemas
-— a compile error at the `p.shape(...)` call.
-
-- Compare layouts, not named tuples: a geometry helper's
-  `(position: Vec3, uv: Vec2)` against a shade's `(pos: Vec3, uv: Vec2)` is the
-  same layout. Compare element types without names (`DropNames`), or offer an
-  explicit conversion.
-- Layer shades have no vertex input: `EmptyTuple` in that slot.
-- User code rarely names these types (`Shade[U, P]` in a few `src/` helpers and
-  sketches, `Form` nowhere); most of it is inferred.
-- Compile time: one type comparison per `shape` call, small next to `shade` /
-  `bind`.
-
-No runtime or bundle-size effect; a type-safety feature only. Came up in
-[runtime-performance-plan.md](done/runtime-performance-plan.md) phase 5.
-
-**Priority:** Low — a form and its shade usually sit side by side in a sketch.
-Revisit when forms and shades get mixed across files, e.g. once shared `src/`
-utils take forms from outside.
-
 ### 🔄 Precompute the invariant parts of the pipeline cache key
 
 **Gap:** `Painter.getPipeline` builds its `Dict` lookup key from scratch on
 **every draw call** — a nested `blendKeyStr(...)` string, a `formats.join(",")`,
-then a nine-part interpolation into a ~60-char string that then gets hashed. Two
+then a ten-part interpolation into a ~60-char string that then gets hashed. Two
 of those three allocations are recomputable-once values:
 
 - `blendKeyStr(bs)` is a pure function of an immutable `BlendState` (a
@@ -210,11 +183,12 @@ That leaves a single interpolation of ready-made pieces per draw call, with no
 change to the cache's structure or semantics.
 
 **Deliberately not doing (yet):** memoizing the resolved pipeline on the `Shape`
-(all nine key inputs are stable per shape/target pair, so nine cheap identity
+(all ten key inputs are stable per shape/target pair, so ten cheap identity
 comparisons could skip the string entirely, with the `Dict` still the
 authoritative fallback), and the endgame of a bit-packed integer key over a
 `js.Map[Int, _]` — that one needs interned numeric ids for `BlendState` and for
-format sets. Both are real wins only at thousands of draw calls per frame.
+format sets, as `VertexLayout` already has one. Both are real wins only at
+thousands of draw calls per frame.
 
 **Priority:** Low — at current draw-call counts (tens of shapes per frame) the
 key building is far below measurable. Revisit if `getPipeline` ever shows up in
@@ -449,101 +423,3 @@ single element as a `+=` alias, so the natural builder spelling
 generators in `shader/lib/noise/worley.scala`, which use `push` for now.
 
 **Priority:** Low — convenience; `push` / `+=` work today.
-
----
-
-## ✅ Completed
-
-### ✅ CPU noise and CPU / GPU mirrored lib helpers
-
-Done in [`done/cpu-gpu-lib-plan.md`](done/cpu-gpu-lib-plan.md): simplex (2D–4D,
-fbm, torus), extended (psrdnoise, 2D / 3D, tiling / rotation / gradient, fbm)
-and worley (2D / 3D) on CPU and GPU, one hashed optional `seed`, normalized
-fbms, `graphics/lib` (CPU + shared `transparent inline` extensions) mirroring
-`graphics/shader/lib`, and the C1–C14 lib conventions.
-
----
-
-### ✅ Random — missing `Random` helpers from `trivalibs_core`
-
-[trivalibs/src/utils/random.scala](../src/utils/random.scala) now carries
-`randInt` / `randIntInRange`, `randBool`, `randSign`, `randNormal01` /
-`randNormal11`, `randVec2/3/4()` plus scalar- and per-component-bounded
-`randVec*InRange`, and the `Arr` extensions `.pick()`, `.shuffle()` (in place,
-Fisher–Yates) and `.shuffled()` (copying). Rust's `rand_in_unit_sphere` /
-`rand_vec3_unit` are not ported — no consumer yet.
-
-### ✅ CPU color / coordinate conversions mirroring the shader lib
-
-[math/cpu/color.scala](../src/graphics/math/cpu/color.scala) and
-[math/cpu/coords.scala](../src/graphics/math/cpu/coords.scala) — CPU `hsv2rgb`
-(+ `Smooth` / `Smoother`), `hsl2rgb`, `rgb2hsv`, `rgb2hsl`, `polarToCart`,
-`cartToPolar`, same IQ formulation as the WGSL versions. Both sides are receiver
-extensions with identical names (see the CPU/GPU mirroring note above); the
-shader lib gained matching `Vec3Expr` / `Vec2Expr` extensions.
-
-### ✅ Math — `quadraticBezier` / `cubicBezier` on Vec2 / Vec3
-
-Ported from Rust `math/interpolation` as statics on the CPU immutable-ops
-traits: `Vec2.cubicBezier(t, a, c1, c2, b)`, matching Rust's
-`Vec2::cubic_bezier` argument order. Available on `Vec2`/`Vec3` and their
-`*Tuple` siblings.
-
----
-
-### ✅ Form — multiple geometry buffers + grow-only buffer reuse
-
-`Form` now holds an `Arr[FormBuffers]`, each record tracking
-`vertexBuffer/indexBuffer` with separate `maxSize` (allocated) and `currentSize`
-(in use). Uploads reuse the existing `GPUBuffer` while the new data fits and
-only reallocate when it grows; the draw binds the live slice, so a smaller
-upload can't leak stale geometry. `form(geometries = …)` /
-`form.set(verticesAll = …)` take an `Arr` of buffers, drawn in sequence by one
-shape sharing pipeline, bind groups, topology and front face (Rust
-`Form::update_all` / `currently_active_buffers`). Verified by
-`examples/random_lines`.
-
-### ✅ Documentation — `painter.shape` arg order in docs
-
-Doc note about the arg-order flip has been removed now that the API and all
-examples are updated to `painter.shape(form, shade)`.
-
----
-
-### ✅ API Design — `painter.shape(shade, form)` arg order should match Rust
-
-Swapped to `painter.shape(form, shade)` in `painter.scala` and `shape.scala`.
-All example call sites updated.
-
----
-
-### ✅ Examples — `painter.form().set()` / `.panel().set()` / `.layer().set()`
-
-Collapsed chained `.set()` calls into the factory constructor across all example
-files. Pattern: `painter.form().set(vertices = v)` →
-`painter.form(vertices = v)`.
-
----
-
-### ✅ API Design — singular param shortcuts for plural `Arr` params
-
-Added `shape`, `layer`, `format` singular params to `Panel.set()` and
-`painter.panel()`. Plural wins when both are supplied. All single-item `Arr(x)`
-call sites in examples simplified to use the singular form.
-
----
-
-### ✅ Math — `IntExt` dedicated Int extension trait
-
-Added `trait IntExt[P]` with `min`, `max`, `clamp`, and step predicates to
-`trivalibs/src/utils/numbers.scala`. `given IntExt[Int]` provides the CPU
-instance. Standalone `Int` extensions for `abs` and `sign` co-located.
-
----
-
-### ✅ Math — vector overloads for `fit0111` / `fit1101`
-
-Added `fit0111` / `fit1101` to `Vec2/3/4ImmutableOpsG` (shared trait), CPU
-`Vec2/3/4ImmutableOps` (componentwise scalar delegation), and all three GPU
-`Vec_Expr` given instances (direct WGSL `v * 2.0 - 1.0` / `v * 0.5 + 0.5`).
-Port-comparison doc updated.

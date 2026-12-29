@@ -31,7 +31,8 @@ query the live API — don't read library source by default.
    `package sketches.<category>.<name>` and rename the `@main def`.
 2. **Write the shader(s)** with the DSL (`p.shade[A,V,U]` for geometry,
    `p.layerShade[U]` for full-screen passes). Schemas are named tuples; field
-   order = layout index, field name = WGSL name.
+   order = layout index, field name = WGSL name. Attribs list only what the
+   shader reads: a shade takes them from the form by name.
 3. **Geometry**: for 3D, the default path is a list of `Quad`/`Triangle` faces →
    `p.form(geometry = facesToBufferedGeometryWithNormal(faces))`, or
    `facesToBufferedGeometry(faces)` without normals (builders: `Box`, `Grid` →

@@ -17,18 +17,17 @@ class MrtPongInvariantTest extends FunSuite:
   // A stub shade whose only meaningful field is whether it carries a panel
   // bind-group layout (the auto-pong signal). All GPU handles stay null — the
   // invariant path never touches them.
-  private def stubShade(hasPanelLayout: Boolean): Shade[Any, Any] =
+  private def stubShade(hasPanelLayout: Boolean): Shade[EmptyTuple, Any, Any] =
     val layout: Opt[GPUBindGroupLayout] =
       if hasPanelLayout then js.Object().asInstanceOf[GPUBindGroupLayout]
       else null
-    new Shade[Any, Any](
+    new Shade[EmptyTuple, Any, Any](
       id = 0,
       shaderModule = stub,
-      vertexBufferLayout = null,
+      attribs = stub,
       valueBindGroupLayout = null,
       panelBindGroupLayout = layout,
       pipelineLayout = stub,
-      isLayer = true,
       uniformIndices = Dict[Int](),
       panelIndices = Dict[Int](),
     )

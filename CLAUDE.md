@@ -205,6 +205,9 @@ every walk step is re-typed at each call site, i.e. user compile time (see
 
 - `documents/*.md` — Living blueprints for feature designs and implementations,
   for not yet completed features.
+- `documents/independent-todos.md` — small open tasks without a plan of their
+  own. Never archived; a finished entry moves to
+  `documents/done/completed-independent-todos.md`.
 - `documents/done/*.md` — Completed designs, for reference and historical
   record, including base designs and decisions that shaped the current codebase.
 - `documents/scala-reference/*.md` — Scala language features and conventions,

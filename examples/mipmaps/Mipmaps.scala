@@ -114,7 +114,12 @@ def main(): Unit =
     // Quad geometry helper — positioned quad in clip space
     // -----------------------------------------------------------------------
 
-    def makeQuad(x0: Double, y0: Double, x1: Double, y1: Double): Form =
+    def makeQuad(
+        x0: Double,
+        y0: Double,
+        x1: Double,
+        y1: Double,
+    ): Form[QuadAttribs] =
       val v = allocateAttribs[QuadAttribs](6)
       v(0).set0(x0, y0)
       v(0).set1(0.0, 1.0)

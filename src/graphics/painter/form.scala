@@ -3,6 +3,7 @@ package trivalibs.graphics.painter
 import trivalibs.graphics.buffers.VertexArray
 import trivalibs.graphics.geometry.BufferedGeometry
 import trivalibs.graphics.painter.*
+import trivalibs.graphics.shader.SchemaFields
 import trivalibs.utils.js.*
 
 import scala.scalajs.js.typedarray.ArrayBuffer
@@ -33,9 +34,21 @@ private[painter] class FormBuffers:
   var indexCount: Int = 0
   var indexFormat: String = "uint16"
 
+/** The fields of a form's vertices, in buffer order (see
+  * [[SchemaFields.vertex]]). One object per distinct layout and painter:
+  * [[Painter.vertexLayout]] hands out the same one for equal fields, so its
+  * `id` stands for the layout in the pipeline cache key.
+  */
+private[painter] final class VertexLayout(val id: Int, val fields: SchemaFields)
+
 /** GPU geometry for a [[Shape]]: one or more vertex buffers (each with an
   * optional index buffer) plus topology and front-face winding. Create via
   * [[Painter.form]]; reassign geometry later with [[set]].
+  *
+  * `A` is the vertex type, e.g. `Form[(position: Vec3, uv: Vec2)]`. A form can
+  * hold more attributes than a shade reads: every shade takes the ones it needs
+  * by name, so one form, uploaded once, serves many shades. [[Painter.shape]]
+  * checks at compile time that the form has them.
   *
   * A form holding several buffers draws them in sequence with the same
   * pipeline, bind groups, topology and front face — one shape, N geometry
@@ -46,7 +59,10 @@ private[painter] class FormBuffers:
   * only reallocated when it exceeds the current capacity, so per-frame geometry
   * updates don't thrash the allocator.
   */
-class Form private[painter] (private[painter] val painter: Painter):
+class Form[A] private[painter] (
+    private[painter] val painter: Painter,
+    private[painter] val layout: VertexLayout,
+):
   private[painter] val buffers: Arr[FormBuffers] = Arr()
   private[painter] var activeBuffers: Int = 0
   private[painter] var topology: PrimitiveTopology =
@@ -61,7 +77,8 @@ class Form private[painter] (private[painter] val painter: Painter):
   private[painter] var indexFormat: Opt[String] = null
 
   /** (Re)upload geometry and set topology/front-face; returns `this`. Only
-    * provided args change.
+    * provided args change. The vertex type stays: new geometry has the same
+    * `A`.
     *
     * Geometry comes as either a `BufferedGeometry` (from the geometry/mesh
     * helpers, may include indices) or a raw `VertexArray` (from
@@ -72,7 +89,7 @@ class Form private[painter] (private[painter] val painter: Painter):
     * A vertex-only upload (`vertices` / `verticesAll`) clears the index buffer
     * of the buffers it writes — vertices and indices are always set together.
     */
-  def set[A](
+  def set(
       geometry: Maybe[BufferedGeometry[A]] = Maybe.Not,
       vertices: Maybe[VertexArray[A]] = Maybe.Not,
       geometries: Maybe[Arr[BufferedGeometry[A]]] = Maybe.Not,

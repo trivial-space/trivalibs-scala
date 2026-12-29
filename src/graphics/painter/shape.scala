@@ -60,7 +60,7 @@ private[painter] final class BindCache(val runtimePanel: Opt[Panel]):
   * `GPUSampler`, a `Panel`, or a `PanelBinding`.
   */
 trait Bindable[U, P]:
-  val shade: Shade[U, P]
+  val shade: Shade[?, U, P]
   val painter: Painter
   inline def device: GPUDevice = painter.device
   var bindings: BindingSlots
@@ -372,11 +372,14 @@ trait Bindable[U, P]:
   * [[Painter.shape]], bind with `.bind("name" := value, …)`, and add it to a
   * [[Panel]]. Use `instances.add(...)` for instanced draws (e.g. many
   * transforms sharing one form).
+  *
+  * The vertex type is not part of `Shape`: [[Painter.shape]] has checked that
+  * form and shade fit, and nothing needs it afterwards.
   */
 class Shape[U, P] private[painter] (
     val painter: Painter,
-    private[painter] val form: Form,
-    val shade: Shade[U, P],
+    private[painter] val form: Form[?],
+    val shade: Shade[?, U, P],
 ) extends Bindable[U, P]:
   /** Internal: cull mode, set via [[set]] / [[Painter.shape]]. */
   private[painter] var cullMode: CullMode = CullMode.None

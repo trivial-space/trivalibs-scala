@@ -83,7 +83,7 @@ def main(): Unit =
             r: Vec2Expr,
             out: AssignTarget[Vec4Expr],
         ) => Block,
-    ): Shade[Uniforms, EmptyTuple] =
+    ): Shade[EmptyTuple, Uniforms, EmptyTuple] =
       painter.layerShade[Uniforms]: program =>
         program.frag: ctx =>
           body(ctx.in.uv, ctx.bindings.time, ctx.bindings.res, ctx.out.color)
@@ -322,7 +322,7 @@ def main(): Unit =
     val time = painter.binding(0.0f)
     val res = painter.binding[Vec2]
 
-    def makePanel(shade: Shade[Uniforms, EmptyTuple]): Panel =
+    def makePanel(shade: Shade[EmptyTuple, Uniforms, EmptyTuple]): Panel =
       val layer = painter.layer(shade).bind("time" := time, "res" := res)
       painter.panel(layer = layer)
 

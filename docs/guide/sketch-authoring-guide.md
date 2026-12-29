@@ -126,9 +126,10 @@ val shape = p.shape(form, shade, cullMode = CullMode.Back).bind("mvp" := mvp)
 val panel = p.panel(shape = shape, clearColor = (0.05, 0.06, 0.1, 1.0), depthTest = true)
 ```
 
-- **A generated normal is the last field** of the vertex, so a trailing
-  `normal: Vec3` appears in your `Attribs`. If the vertex is a named tuple `V`
-  like `(position: Vec3, uv: Vec2)`, the attribs are `WithNormal[V]`.
+- **A generated normal is the last field** of the vertex, `normal: Vec3`. If the
+  vertex is a named tuple `V` like `(position: Vec3, uv: Vec2)`, the form has
+  the vertex type `WithNormal[V]`. The box above has plain `Vec3` corners
+  instead, so its fields have no names and match the attribs by order.
 - **With a `Mesh`**, `MeshBufferType` picks the vertices:
   `FaceVerticesWithVertexNormal` for smooth normals, `CompactVertices` /
   `CompactVerticesWithNormal` for shared vertices. `mesh.map` / `flatMap` change
@@ -194,7 +195,36 @@ runs at the speed of a hand-written `Float32Array` loop on both engines.
 
 Reach for lists of faces (2a) as soon as the geometry is non-trivial.
 
-### 2a″. Several buffers in one form, and per-frame updates
+### 2a″. One form for many shades
+
+A form holds all attributes of its geometry, and is uploaded once. Every shade
+takes the ones it needs **by name**: the order does not matter, and further
+attributes of the form are ignored. So a shade lists only what it reads.
+
+```scala
+type WallVertex = (position: Vec3, uv: Vec2, normal: Vec3)
+val form: Form[WallVertex] = p.form(geometry = wallGeometry)
+
+p.shape(form, bakeShade)   // attribs (position, uv, normal)
+p.shape(form, wallShade)   // attribs (uv, position)
+p.shape(form, colorShade)  // attribs (position, color): compile error
+```
+
+- **The same name means the same thing.** A second set of texture coordinates
+  gets its own name, such as `wallUv`. `pos` and `position` are different
+  attributes. `Float` and `Double` are the same type for a vertex.
+- **Vertices without names** — a bare `Vec2`, a plain tuple, `Vec3` corners with
+  a generated normal — are matched by order, and have to match completely.
+- **`form.set` keeps the vertex type.** An empty form, filled later, names it:
+  `p.form[LineAttribs](topology = …)`.
+- **Code for forms of any vertex type** is `inline` if it calls `p.shape`,
+  because the check needs the type, or it takes the finished shape. Code that
+  creates such forms takes `[A: VertexFields]`.
+
+A new pair of shade and vertex type is one more pipeline for the driver to
+prepare, at its first draw. See the `shared_form` example.
+
+### 2a‴. Several buffers in one form, and per-frame updates
 
 A form can hold **several geometry buffers**, drawn in sequence by one shape
 with the same pipeline, bind groups, topology and front face. Use it when one
