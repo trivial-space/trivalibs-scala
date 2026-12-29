@@ -196,9 +196,54 @@ val textured =                       // more fields, in the same step
   window.map(p => (position = frame.at(p), uv = p))
 ```
 
-A face in space has a front: seen from there, its points run counterclockwise,
-and `normal` points to it. The faces of the 2D builders look along
-`frame.normal`.
+The faces of the 2D builders look along `frame.normal`, see the next section.
+
+## The front of a face
+
+A flat face in space has two sides, and one of them is the front. One rule holds
+for every triangle, quad, mesh and builder, and for `Plane.fromPoints`:
+
+> Seen from the front, the points run counterclockwise. `normal` points to the
+> front.
+
+It is also the painter's default, so `CullMode.Back` hides the back. A closed
+shape like `Box` or `sphereMesh` faces outwards, a builder with a `normal`
+argument along it. In 2D there is no front.
+
+A face is turned like a sheet of paper:
+
+```scala
+val quad = Quad.fromDimensionsCenter(w = 4.0, h = 3.0, n = Vec3.Z, center = Vec3.zero):
+  (pos, uv) => (position = pos, uv = uv)
+val grid = Grid.fromCols(Arr(
+  Arr(Vec3(0.0, 1.0, 0.0), Vec3(0.0, 0.0, 0.0)),
+  Arr(Vec3(1.0, 1.0, 0.0), Vec3(1.0, 0.0, 0.0)),
+))
+
+quad.flip         // turned like a page: the back is the front now, top stays top
+quad.flipVertical // turned over the top edge: top and bottom swap
+quad.startAt(1)   // the same face and front, vertex 1 is the new vertex 0
+grid.quads.map(_.flip) // a whole surface, seen from the other side
+```
+
+| Operation      | Old vertices | Front  | On                             |
+| -------------- | ------------ | ------ | ------------------------------ |
+| `flip`         | `3, 2, 1, 0` | turned | every polygon in 3D            |
+| `flipVertical` | `1, 0, 3, 2` | turned | `Quad` in 3D                   |
+| `startAt(1)`   | `1, 2, 3, 0` | stays  | every polygon, with any vertex |
+| `startAt(-1)`  | `3, 0, 1, 2` | stays  | the same                       |
+
+- **The corners keep their meaning:** `tl` is the top left corner as seen from
+  the new front.
+- **All fields move with their vertex.** So a texture is mirrored after a flip,
+  as if seen through glass; change `uv` with `map` to make it readable. A
+  `normal` stored as a field is not turned.
+- **Mirroring turns the front around**, because the order of the points stays.
+  `flip` turns it back.
+- **A quad that is not flat may change its shape.** It is drawn as two triangles
+  that meet between vertex 0 and 2. `flip`, `flipVertical` and `startAt(1)` move
+  that line to the other two corners. `quad.flip.startAt(3)` keeps it, which
+  matters for the back of a terrain.
 
 ## Faces in space
 
@@ -222,11 +267,12 @@ plain.splitByPlane(Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)) // what i
   written.
 - `Quad.fromDimensions` takes any pivot, and a `tangent` if the direction of `u`
   matters. `fromCorners` and `fromThreeCorners` start from given points.
-- `Box(center, width, height, depth).faces` are six quads with their normals.
-  `frontFace(f)`, `topFace(f)`, … build one of them with own vertices.
+- `Box(center, width, height, depth).faces` are six quads, `faces(f)` builds
+  them with own vertices, and `frontFace(f)`, `topFace(f)`, … only one of them.
 - `sphereMesh(verticalSegments, horizontalSegments)(f)` is a finished mesh.
 - `Grid` holds rows and columns of vertices, for a terrain or a bent surface.
-  `grid.quads` are its faces.
+  `grid.quads` are its faces. Which side is their front depends on how the grid
+  was filled: seen from the front, columns run to the right and rows down.
 - `Plane` divides faces (`splitByPlane`) and mirrors (`reflectionMat`).
 
 ## Into a form
@@ -239,8 +285,8 @@ val drawing = Arr(
 facesToBufferedGeometry(drawing) // the vertices as they are, of any type
 drawing(0).toBufferedGeometry    // a single face
 
-val boxFaces = Box(Vec3.zero, 1.0, 1.0, 1.0).faces.map((face, normal) => face)
-facesToBufferedGeometryWithNormal(boxFaces) // plus the normal of each face
+val box = Box(Vec3.zero, 1.0, 1.0, 1.0)
+facesToBufferedGeometryWithNormal(box.faces) // plus the normal of each face
 
 val sphere = sphereMesh(14, 20)((pos, uv) => (position = pos, uv = uv))
 toBufferedGeometry(sphere, MeshBufferType.FaceVerticesWithVertexNormal)
@@ -250,6 +296,15 @@ toBufferedGeometry(sphere, MeshBufferType.FaceVerticesWithVertexNormal)
 position, which takes time and is only needed for smooth normals, compact
 vertices, `mesh.map` / `flatMap` and sections. A generated normal is added to
 the vertex as its last field, `normal: Vec3`, see `WithNormal`.
+
+**Own normals** instead of the calculated ones are given in one of two ways:
+
+- **per vertex**, as a field set with `map`, through `facesToBufferedGeometry`
+- **per face**, to a `Mesh`: `mesh.addFace(face, normal)`, or
+  `Mesh(faces, normal)` with one for all. Smooth normals are calculated from
+  them too. `mesh.map` and `flatMap` drop them, because they would be wrong
+  after a rotation, a flip or a change of shape. So change the faces first and
+  give the normals last: `Mesh(faces.map(…), normal)`.
 
 Pass the result to `painter.form(geometry = …)`, see
 [sketch-authoring-guide.md](sketch-authoring-guide.md). Faces are quads and
@@ -295,9 +350,14 @@ Read this before adding to the library, and update it in the same change.
 
 - **In 2D it never decides a side**, only the index of the vertices and edges.
   Nobody has to think about clockwise or counterclockwise in a drawing.
-- **In 3D it decides the front**, by one rule for everything that has a face:
-  seen from the front, the points run counterclockwise, and `normal` points to
-  the front.
+- **In 3D it decides the front**, by the one rule in
+  [The front of a face](#the-front-of-a-face). Everything new that has a face
+  follows it and gets a test for it. A normal is not returned next to a face,
+  because it could contradict the points.
+- **Both ways of thinking are supported:** the intuitive one, named after what
+  one would do with a real shape (`flipVertical`), and the precise one, by index
+  (`startAt(2)`). The intuitive ones are composed of the precise ones:
+  `flipVertical` is `flip.startAt(2)`.
 
 **What it costs**
 
@@ -309,7 +369,7 @@ function: is the result kept, or used up at once?
 
 | Kind of function                                         | Annotation  | Examples                             |
 | -------------------------------------------------------- | ----------- | ------------------------------------ |
-| builds something that is kept                            | `@noinline` | the builders, `map`, `edges`         |
+| builds something that is kept                            | `@noinline` | the builders, `map`, `flip`, `edges` |
 | small arithmetic, used at once, or only a change of type | `@inline`   | `segment.at`, `frame.at`, `vertices` |
 | loops over many elements                                 | `@noinline` | `closest`, `contains`, `keepInside`  |
 

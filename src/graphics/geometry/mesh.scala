@@ -34,10 +34,13 @@ class Mesh[T: Pos3d]:
   val positions: Arr[VertexPosition[T]] = Arr()
   val positionMap: Dict[Int] = Dict()
 
-  /** Add a [[Face]] (triangle/quad). `normal` is **optional** — pass it only if
-    * you already know it (a cheap shortcut); otherwise [[toBufferedGeometry]]
-    * computes face/vertex normals itself when a `…WithNormal` buffer type is
-    * requested. `section` tags faces for [[newFromSection]]. */
+  /** Add a [[Face]] (triangle/quad). `normal` is **optional** — pass it if you
+    * already know it (a cheap shortcut) or want another one than that of the
+    * front; otherwise [[toBufferedGeometry]] computes face/vertex normals itself
+    * when a `…WithNormal` buffer type is requested. It is used as it is, for
+    * smooth normals too, and not checked against the order of the points, which
+    * alone decides the front. `section` tags faces for [[newFromSection]].
+    */
   def addFace(face: Face[T], normal: Opt[Vec3] = null, section: Int = 0): Unit =
     val faceIdx = faces.length
     faces.push(face)
@@ -127,13 +130,15 @@ class Mesh[T: Pos3d]:
       i += 1
     hasQuads
 
-  /** A new mesh with each face mapped by `f` (e.g. to recompute vertex
-    * attributes); section + normal are carried over. */
+  /** A new mesh with each face mapped by `f`, in the same sections. Normals given
+    * to [[addFace]] are not carried over, because `f` may turn or bend a face;
+    * they are calculated from the new points when needed.
+    */
   def map[U: Pos3d](f: Face[T] => Face[U]): Mesh[U] =
     val m = new Mesh[U]()
     var i = 0
     while i < faces.length do
-      m.addFace(f(faces(i)), faceData(i).normal, faceData(i).section)
+      m.addFace(f(faces(i)), null, faceData(i).section)
       i += 1
     m
 
@@ -161,6 +166,8 @@ class Mesh[T: Pos3d]:
     m
 
 extension [T: Pos3d](m: Mesh[T])
+  /** [[Mesh.addFace]] for a list. A given `normal` is used for every face in it.
+    */
   def addFaces[F <: Face[T]](
       faces: Arr[F],
       normal: Opt[Vec3] = null,
@@ -174,7 +181,7 @@ extension [T: Pos3d](m: Mesh[T])
 object Mesh:
   /** Build a mesh from an array of faces (the usual constructor):
     * `Mesh(box.faces(...))` or `Mesh(grid.quads)`. Optionally tag them with a
-    * face `normal` and a `section` id. */
+    * face `normal`, see [[addFaces]], and a `section` id. */
   def apply[T: Pos3d, F <: Face[T]](
       faces: Arr[F],
       normal: Opt[Vec3] = null,

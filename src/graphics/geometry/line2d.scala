@@ -372,7 +372,7 @@ type LineAttribs = (
     localUv: Vec2,
 )
 
-private def normalOf(dir: Vec2): Vec2 = Vec2(dir.y, -dir.x)
+private def rightOf(dir: Vec2): Vec2 = -dir.perp
 
 /** What `toBufferedGeometry` does where the line turns tighter than its width
   * can carry, i.e. where the inner outline would fold back through the corner.
@@ -751,20 +751,20 @@ object Line:
         // --- mitre positions: offset along the bisector of the two segment
         // normals, capped at 5x the half-width so needle-sharp turns stay finite
         val halfWidth = v.width * 0.5
-        val nextNormal = normalOf(v.dir)
+        val nextNormal = rightOf(v.dir)
         var normal = nextNormal
         var offset = halfWidth
         if hasPrev then
           val prevDir = src(i - 1).dir
           if prevDir.x != v.dir.x || prevDir.y != v.dir.y then
-            val prevNormal = normalOf(prevDir)
+            val prevNormal = rightOf(prevDir)
             normal = (nextNormal + prevNormal).normalize
             offset = (halfWidth / normal.dot(prevNormal)).min(halfWidth * 5.0)
 
         // `ClampInner`: pull the inner vertex in to the furthest the corner can
         // carry — the same limit `narrowAtTightTurns` brings the width down to.
-        // `normalOf` points right of travel, so a turn with a positive cross
-        // product curves away from it and `bottom` is the inner side.
+        // The normals point right of travel, so a turn with a positive cross
+        // product curves away from them and `bottom` is the inner side.
         //
         // The outer vertex keeps `uv.y = 0` / `1` — it is the stroke's edge,
         // whatever the mitre does with it — while the clamped one records where

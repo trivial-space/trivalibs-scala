@@ -8,7 +8,9 @@ import trivalibs.utils.js.*
 import trivalibs.utils.numbers.NumExt.given
 import trivalibs.utils.numbers.Tau
 
-// Winding convention for all polygons: CCW viewed from front.
+// The front, one rule for everything that has a face in 3D: seen from the front,
+// the points run counterclockwise, and `normal` points to the front. In 2D there
+// is no front.
 
 // Inside this file a polygon, a triangle and a quad ARE arrays. The array's own
 // members win over the extensions here, so an extension named like one of them
@@ -25,8 +27,11 @@ import trivalibs.utils.numbers.Tau
   * It is the array it was made from, not a copy, and `vertices` gives that array
   * back: changing one changes the other.
   *
+  * In 3D the order decides the front: seen from there, the points run
+  * counterclockwise.
+  *
   * Ops for any `T`: `polygon(i)`, `.vertices`, `.map`, `.startAt`; with a
-  * [[Pos2d]]: `.inside`, `.outside`, `.bounds`.
+  * [[Pos2d]]: `.inside`, `.outside`, `.bounds`; with a [[Pos3d]]: `.flip`.
   */
 opaque type Polygon[T] = Arr[T]
 
@@ -169,7 +174,8 @@ object Polygon:
       out.asInstanceOf[P[U]]
 
     /** The same outline, vertex `i` is the new vertex 0. `i` may be negative or
-      * larger than the number of vertices, it goes around.
+      * larger than the number of vertices, it goes around. In 3D the front
+      * stays.
       */
     @noinline def startAt(i: Int): P[T] =
       val ps: Arr[T] = p
@@ -179,6 +185,27 @@ object Polygon:
       while k < n do
         out.push(ps(((i + k) % n + n) % n))
         k += 1
+      out.asInstanceOf[P[T]]
+
+  extension [P[X] <: Polygon[X], T: Pos3d](p: P[T])
+    /** The same face, turned around like a page: the back is the front now, and
+      * the top of a quad stays the top. All vertices in reverse order, `3, 2, 1,
+      * 0` for a quad.
+      *
+      * All fields move with their vertex. So a texture is mirrored, as if seen
+      * through glass, and a normal stored as a field is not turned.
+      *
+      * A quad is drawn as two triangles that meet between vertex 0 and 2. If it
+      * is not flat, turning it changes its shape, because that line moves to the
+      * other two corners. `quad.flip.startAt(3)` keeps it.
+      */
+    @noinline def flip: P[T] =
+      val ps: Arr[T] = p
+      val out = Arr[T]()
+      var i = ps.length - 1
+      while i >= 0 do
+        out.push(ps(i))
+        i -= 1
       out.asInstanceOf[P[T]]
 
   extension [T: Pos2d](p: Polygon[T])
@@ -205,9 +232,11 @@ object Polygon:
         i += 1
       (min = Vec2(minX, minY), max = Vec2(maxX, maxY))
 
-/** A triangle of three vertices `T` (CCW from the front). A [[Mesh]] [[Face]].
-  * Ops for any `T`: `.a`/`.b`/`.c`, `.toBufferedGeometry`; with a
-  * [[Pos3d]]: `.normal`, `.splitByPlane`. */
+/** A triangle of three vertices `T`, a [[Polygon]]. With a 3D position it is a
+  * [[Face]]: seen from the front, `a, b, c` run counterclockwise. Ops for any
+  * `T`: `.a`/`.b`/`.c`, `.toBufferedGeometry`; with a [[Pos3d]]: `.normal`,
+  * `.flip`, `.splitByPlane`.
+  */
 opaque type Triangle[T] <: Polygon[T] = Arr[T]
 
 object Triangle:
@@ -219,7 +248,9 @@ object Triangle:
   // A call with a vector, tuple or lambda argument is inlined unless
   // @noinline, and a polygon always escapes into a mesh, so inlining these
   // would only spend the caller's budget on vertex data.
-  /** A triangle from three vertices, in CCW (front-facing) order. */
+  /** A triangle from three vertices. In 3D they run counterclockwise seen from
+    * the front.
+    */
   @noinline def apply[T](a: T, b: T, c: T): Triangle[T] = Arr(a, b, c)
 
   extension [T](tri: Triangle[T])
@@ -235,6 +266,7 @@ object Triangle:
       cornersToBufferedGeometry[T](tri)
 
   extension [T: Pos3d](tri: Triangle[T])
+    /** The direction the front looks to, with length 1. */
     def normal: Vec3 =
       val pa = tri.a.pos
       val pb = tri.b.pos
@@ -251,13 +283,17 @@ object Triangle:
       val out = clipPolygon(tri, 3, plane)
       fanTriangulate(out)
 
-// Quad winding: tl(0), bl(1), br(2), tr(3) — CCW viewed from front.
-/** A quad of four vertices `T`, ordered `tl, bl, br, tr` (CCW from the front).
-  * A [[Mesh]] [[Face]]. Ops for any `T`: `.tl`/`.bl`/`.br`/`.tr`,
-  * `.toTriangles`, `.toBufferedGeometry`; with a [[Pos3d]]: `.normal`, and
-  * (plus [[trivalibs.graphics.math.Lerp]]) `.subdivideH`/`.subdivideV`,
-  * `.splitByPlane`. Build with [[Quad.apply]] or the `fromDimensions`/
-  * `fromCorners` helpers. */
+/** A quad of four vertices `T`, a [[Polygon]]. Their order is top left, bottom
+  * left, bottom right, top right: `.tl`, `.bl`, `.br`, `.tr`. With a 3D position
+  * it is a [[Face]], and the corners are named as seen from its front, where
+  * they run counterclockwise.
+  *
+  * Ops for any `T`: the four corners, `.toTriangles`, `.toBufferedGeometry`;
+  * with a [[Pos3d]]: `.normal`, `.flip`, `.flipVertical`, and (plus
+  * [[trivalibs.graphics.math.Lerp]]) `.subdivideH`/`.subdivideV`,
+  * `.splitByPlane`. Build with [[Quad.apply]], `rectFromCenter` or
+  * `rectFromCenterLine` in 2D, or the `fromDimensions`/`fromCorners` helpers.
+  */
 opaque type Quad[T] <: Polygon[T] = Arr[T]
 
 /** A corner index of a [[Quad]] (`TopLeft`/`BottomLeft`/`BottomRight`/`TopRight`). */
@@ -270,8 +306,9 @@ object QuadCorner:
   val TopRight: QuadCorner = 3
 
 object Quad:
-  /** A quad from its four corners in CCW order: top-left, bottom-left,
-    * bottom-right, top-right. */
+  /** A quad from its four corners: top left, bottom left, bottom right, top
+    * right. In 3D as seen from the front.
+    */
   @noinline def apply[T](tl: T, bl: T, br: T, tr: T): Quad[T] =
     Arr(tl, bl, br, tr)
 
@@ -443,6 +480,15 @@ object Quad:
       cornersToBufferedGeometry[T](q)
 
   extension [T: Pos3d](q: Quad[T])
+    /** The same face, turned around over its top edge: the back is the front
+      * now, top and bottom swap. The old vertices `1, 0, 3, 2`, the same as
+      * `flip.startAt(2)`. Fields and quads that are not flat: see
+      * [[Polygon.flip]].
+      */
+    @noinline def flipVertical: Quad[T] =
+      Quad(q.bl, q.tl, q.tr, q.br)
+
+    /** The direction the front looks to, with length 1. */
     // Both-diagonals cross product handles non-planar quads.
     def normal: Vec3 =
       val a = q.tl.pos

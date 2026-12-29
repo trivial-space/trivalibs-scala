@@ -64,7 +64,7 @@ def main(): Unit =
         col.push(Vec3(wx, wy, wz))
       terrainGrid.addCol(col)
 
-    val terrainMesh = Mesh(terrainGrid.ccwQuads)
+    val terrainMesh = Mesh(terrainGrid.quads)
 
     val terrainGeo = toBufferedGeometry(
       terrainMesh,
@@ -81,8 +81,7 @@ def main(): Unit =
     // -------------------------------------------------------------------------
 
     def makeBoxShape(box: Box) =
-      val faces = box.faces.map((face, _) => face)
-      val geo = facesToBufferedGeometryWithNormal(faces)
+      val geo = facesToBufferedGeometryWithNormal(box.faces)
       painter.shape(
         painter.form(geometry = geo),
         shade,

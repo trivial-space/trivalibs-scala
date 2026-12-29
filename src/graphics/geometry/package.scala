@@ -138,7 +138,8 @@ object Plane:
     Plane(n, n.dot(p))
 
   /** Plane through three points; normal is `(b - a) × (c - a)` normalized
-    * (right-hand rule), `d = normal · a`.
+    * (right-hand rule), `d = normal · a`. The same front as a [[Triangle]] of
+    * these points: seen from there, they run counterclockwise.
     */
   def fromPoints(a: Vec3, b: Vec3, c: Vec3): Plane =
     val n = (b - a).cross(c - a).normalize

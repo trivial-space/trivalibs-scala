@@ -37,10 +37,9 @@ class Vertex[T](
 
 /** A 2D grid of values `T` — the basis for plane/terrain-style geometry. Build
   * it (`addCol`/`addRow`, `Grid.fromCols`/`fromRows`), navigate via [[Vertex]]
-  * neighbours, `map`/`flatMap`, and (with [[trivalibs.graphics.math.Lerp]]) `subdivide`. Turn it into
-  * mesh faces with `.quads` (= `.ccwQuads`) → `Mesh(grid.quads)` →
-  * [[toBufferedGeometry]]. `coordOps` sets edge behaviour (clamp vs wrap) for
-  * neighbour lookups.
+  * neighbours, `map`/`flatMap`, and (with [[trivalibs.graphics.math.Lerp]])
+  * `subdivide`. Its faces are `.quads`. `coordOps` sets edge behavior (clamp vs
+  * wrap) for neighbour lookups.
   */
 class Grid[T](val coordOps: CoordOps = CoordOps.ClampToEdge):
   private val _cols: Arr[Arr[T]] = Arr()
@@ -151,10 +150,12 @@ class Grid[T](val coordOps: CoordOps = CoordOps.ClampToEdge):
     val qh = if coordOps.circleRows then height else height - 1
     (qw, qh)
 
-  /** The grid cells as CCW (front-facing) [[Quad]]s — feed to
-    * `Mesh(grid.quads)`. Aliased as `.quads`.
+  /** The grid cells as [[Quad]]s, for [[facesToBufferedGeometry]] or, with
+    * smooth normals, `Mesh(grid.quads)`. Which side is the front depends on how
+    * the grid was filled: seen from the front, columns run to the right and rows
+    * down. The other side is `grid.quads.map(_.flip)`.
     */
-  def ccwQuads: Arr[Quad[T]] =
+  def quads: Arr[Quad[T]] =
     val (qw, qh) = quadCount
     val result = Arr[Quad[T]]()
     var x = 0
@@ -167,22 +168,6 @@ class Grid[T](val coordOps: CoordOps = CoordOps.ClampToEdge):
         y += 1
       x += 1
     result
-
-  def cwQuads: Arr[Quad[T]] =
-    val (qw, qh) = quadCount
-    val result = Arr[Quad[T]]()
-    var x = 0
-    while x < qw do
-      var y = 0
-      while y < qh do
-        result.push(
-          Quad(get(x, y), get(x + 1, y), get(x + 1, y + 1), get(x, y + 1)),
-        )
-        y += 1
-      x += 1
-    result
-
-  inline def quads: Arr[Quad[T]] = ccwQuads
 
 object Grid:
   def fromCols[T](

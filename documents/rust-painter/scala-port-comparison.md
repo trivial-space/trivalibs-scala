@@ -874,7 +874,7 @@ and the procedural builders Rust sketches reach for:
 - **`sphereMesh(vSegs, hSegs)((p, _) => vertex)`**
   ([shapes.scala](../../src/graphics/geometry/shapes.scala)).
 - **`Grid[V]`** ([grid.scala](../../src/graphics/geometry/grid.scala)) →
-  `Mesh(grid.ccwQuads)`. Used in `examples/geometry3d_scene/`.
+  `Mesh(grid.quads)`. Used in `examples/geometry3d_scene/`.
 - **`Quad.fromDimensionsCenter[T](w, h, normal, center)((pos, uv) => v)`**
   ([polygon.scala](../../src/graphics/geometry/polygon.scala)) — the direct Rust
   `Quad3D::from_dimensions_center_f` analog. Builds an arbitrary-orientation

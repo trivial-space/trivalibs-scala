@@ -107,11 +107,10 @@ type Varyings = (normal: Vec3)
 type Uniforms = (mvp: Mat4)
 
 // The faces of a box: vertices are Vec3 positions.
-val box   = Box(Vec3.zero, 1.0, 1.0, 1.0)
-val faces = box.faces.map((face, normal) => face)
+val box = Box(Vec3.zero, 1.0, 1.0, 1.0)
 
 // Adds the normal of its face to every vertex → matches Attribs:
-val form = p.form(geometry = facesToBufferedGeometryWithNormal(faces))
+val form = p.form(geometry = facesToBufferedGeometryWithNormal(box.faces))
 
 val shade = p.shade[Attribs, Varyings, Uniforms]: program =>
   program.vert: ctx =>
@@ -138,11 +137,10 @@ val panel = p.panel(shape = shape, clearColor = (0.05, 0.06, 0.1, 1.0), depthTes
   toBufferedGeometry(sphereMesh(14, 20)((pos, uv) => pos),
     MeshBufferType.FaceVerticesWithVertexNormal)
   ```
-- **Builders**: `Box` — `.faces` (each as `(quad, normal)`), or per-face
-  `.frontFace`/`.topFace`/… with a `(corner, uvw) => vertex` fn for custom
-  per-vertex attributes (UVs etc.); `sphereMesh(vSeg, hSeg)(f)`; `Grid` with its
-  faces `grid.quads`. All three are in the `geometry3d_scene` example (box +
-  sphere + terrain grid).
+- **Builders**: `Box` — `.faces`, or per-face `.frontFace`/`.topFace`/…, both
+  also with a `(corner, uvw) => vertex` fn for custom per-vertex attributes (UVs
+  etc.); `sphereMesh(vSeg, hSeg)(f)`; `Grid` with its faces `grid.quads`. All
+  three are in the `geometry3d_scene` example (box + sphere + terrain grid).
 
 ### 2a′. Simple primitives — `allocateAttribs` (raw vertices)
 

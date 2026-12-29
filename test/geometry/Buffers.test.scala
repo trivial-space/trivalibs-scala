@@ -141,11 +141,21 @@ class BuffersTest extends FunSuite:
 
   test("facesToBufferedGeometryWithNormal: plain vectors, and the faces of a box"):
     val box = Box(Vec3(1.0, 2.0, 3.0), 1.0, 2.0, 3.0)
-    val direct =
-      facesToBufferedGeometryWithNormal(box.faces.map((face, _) => face))
-    // the mesh gets the normals of the box itself here
+    val direct = facesToBufferedGeometryWithNormal(box.faces)
+    // the mesh gets the known normals of a box here
+    val normals = Arr(
+      Vec3.Z,
+      -Vec3.Z,
+      -Vec3.X,
+      Vec3.X,
+      Vec3.Y,
+      -Vec3.Y,
+    )
     val mesh = new Mesh[Vec3]()
-    box.faces.foreach((face, normal) => mesh.addFace(face, normal))
+    var i = 0
+    while i < 6 do
+      mesh.addFace(box.faces(i), normals(i))
+      i += 1
     val viaMesh =
       toBufferedGeometry(mesh, MeshBufferType.FaceVerticesWithFaceNormal)
     assertEquals(words(direct).map(_ + 0.0), words(viaMesh).map(_ + 0.0))

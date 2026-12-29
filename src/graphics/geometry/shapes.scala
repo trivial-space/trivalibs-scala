@@ -123,26 +123,22 @@ class Box(
       f(frontBottomRight, Vec3(1, 1, 0)),
     )
 
-  /** All six faces paired with their outward unit normal (axis-aligned). */
-  def faces: Arr[(Quad[Vec3], Vec3)] = Arr(
-    (frontFace, Vec3(0, 0, 1)),
-    (backFace, Vec3(0, 0, -1)),
-    (leftFace, Vec3(-1, 0, 0)),
-    (rightFace, Vec3(1, 0, 0)),
-    (topFace, Vec3(0, 1, 0)),
-    (bottomFace, Vec3(0, -1, 0)),
-  )
-
-  /** All six faces paired with their outward unit normal (axis-aligned). `f` is
-    * applied to each (corner, uv) to build the per-vertex value.
+  /** All six faces, their fronts point outwards: front, back, left, right, top,
+    * bottom.
     */
-  @noinline def faces[T](f: (Vec3, Vec3) => T): Arr[(Quad[T], Vec3)] = Arr(
-    (frontFace(f), Vec3(0, 0, 1)),
-    (backFace(f), Vec3(0, 0, -1)),
-    (leftFace(f), Vec3(-1, 0, 0)),
-    (rightFace(f), Vec3(1, 0, 0)),
-    (topFace(f), Vec3(0, 1, 0)),
-    (bottomFace(f), Vec3(0, -1, 0)),
+  def faces: Arr[Quad[Vec3]] =
+    Arr(frontFace, backFace, leftFace, rightFace, topFace, bottomFace)
+
+  /** All six faces, their fronts point outwards: front, back, left, right, top,
+    * bottom. `f` is called as `f(corner, uvw)` per corner, as in [[frontFace]].
+    */
+  @noinline def faces[T](f: (Vec3, Vec3) => T): Arr[Quad[T]] = Arr(
+    frontFace(f),
+    backFace(f),
+    leftFace(f),
+    rightFace(f),
+    topFace(f),
+    bottomFace(f),
   )
 
 object Box:
