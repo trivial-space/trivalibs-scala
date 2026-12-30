@@ -211,7 +211,40 @@ object WgslFn:
   given [P, R]: Conversion[WgslFn[P, R], WgslFnData] = identity
 
   extension [P, R](fn: WgslFn[P, R])
-    def withDeps(ds: WgslFnData*): WgslFn[P, R] =
+    // One overload per arity, because Scala varargs link collection wrappers.
+    def withDeps(a: WgslFnData): WgslFn[P, R] =
+      fn.withDepList(Arr(a))
+    def withDeps(a: WgslFnData, b: WgslFnData): WgslFn[P, R] =
+      fn.withDepList(Arr(a, b))
+    def withDeps(a: WgslFnData, b: WgslFnData, c: WgslFnData): WgslFn[P, R] =
+      fn.withDepList(Arr(a, b, c))
+    def withDeps(
+        a: WgslFnData,
+        b: WgslFnData,
+        c: WgslFnData,
+        d: WgslFnData,
+    ): WgslFn[P, R] =
+      fn.withDepList(Arr(a, b, c, d))
+    def withDeps(
+        a: WgslFnData,
+        b: WgslFnData,
+        c: WgslFnData,
+        d: WgslFnData,
+        e: WgslFnData,
+    ): WgslFn[P, R] =
+      fn.withDepList(Arr(a, b, c, d, e))
+    def withDeps(
+        a: WgslFnData,
+        b: WgslFnData,
+        c: WgslFnData,
+        d: WgslFnData,
+        e: WgslFnData,
+        f: WgslFnData,
+    ): WgslFn[P, R] =
+      fn.withDepList(Arr(a, b, c, d, e, f))
+
+    /** `withDeps` for a list, or for more functions than it takes. */
+    def withDepList(ds: Arr[WgslFnData]): WgslFn[P, R] =
       val seen = Dict[Boolean]()
       val merged = Arr[WgslFnData]()
       var i = 0
@@ -221,10 +254,13 @@ object WgslFn:
           seen.set(d.name, true)
           merged.push(d)
         i += 1
-      for d <- ds do
+      i = 0
+      while i < ds.length do
+        val d = ds(i)
         if !seen.has(d.name) then
           seen.set(d.name, true)
           merged.push(d)
+        i += 1
       WgslFnData(fn.name, fn.src, merged)
 
   // -------------------------------------------------------------------------

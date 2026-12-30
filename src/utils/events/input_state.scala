@@ -5,6 +5,17 @@ import trivalibs.utils.js.*
 
 import scala.scalajs.js
 
+/** Whether both are the id of the same pointer; `null` is no pointer. The two
+  * locals tell the linker that it compares numbers, see "stdlib-leak traps" in
+  * `CLAUDE.md`.
+  */
+private[events] def isSamePointer(a: Opt[Double], b: Opt[Double]): Boolean =
+  if a == null || b == null then false
+  else
+    val idA: Double = a
+    val idB: Double = b
+    idA == idB
+
 /** A single tracked pointer (touch contact, pen, or mouse). Instances are
   * reused across presses, so only read them while the pointer is in
   * [[InputState.pointers]] (i.e. currently down) — the fields are stale once it
@@ -98,8 +109,8 @@ class InputState(
   // Track focus of the key target so complex UIs can render a focus hint even
   // though the default focus outline is cleared on interactive canvases.
   private var _hasFocus =
-    if keyTarget == dom.window then dom.document.hasFocus()
-    else keyTarget == dom.document.activeElement
+    if keyTarget eq dom.window then dom.document.hasFocus()
+    else keyTarget eq dom.document.activeElement
 
   private val focusFn: js.Function1[dom.Event, Unit] = _ =>
     _hasFocus = true
@@ -123,7 +134,7 @@ class InputState(
     var i = 0
     while i < order.length do
       val p = order(i)
-      if p.id != null && p.id.get == id then return p
+      if isSamePointer(p.id, id) then return p
       i += 1
     null
 

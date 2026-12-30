@@ -127,8 +127,7 @@ final class DragGesture private[events] (
     else
       _gliding = false
       val p = d
-      val sameDriver =
-        lastId != null && p.id != null && lastId.get == p.id.get
+      val sameDriver = isSamePointer(lastId, p.id)
       if sameDriver then
         _dx = p.x - lastX
         _dy = p.y - lastY
@@ -196,7 +195,7 @@ final class HoldGesture private[events] (
     else
       val p = d
       val pid = p.id
-      val sameDriver = lastId != null && pid != null && lastId.get == pid
+      val sameDriver = isSamePointer(lastId, pid)
       if !sameDriver then
         // fresh press or hand-off: restart the hold timer
         lastId = pid

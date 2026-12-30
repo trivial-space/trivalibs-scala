@@ -219,6 +219,16 @@ extension [A](arr: Arr[A])
     */
   inline def +=(a: A): Unit = arr.push(a)
 
+  /** The first index of `a`, or -1: the JS `.indexOf`, so objects are compared
+    * by reference. Shadows the one of `js.ArrayOps`, whose generic `==` links
+    * the equality of all Scala collections.
+    */
+  inline def indexOf(a: A): Int =
+    arr
+      .asInstanceOf[js.Dynamic]
+      .indexOf(a.asInstanceOf[js.Any])
+      .asInstanceOf[Int]
+
 // Core extensions for for-comprehension support
 extension [A](promise: js.Promise[A])
   inline def map[B](f: A => B): js.Promise[B] =
@@ -283,12 +293,14 @@ inline def log(
 ): Unit =
   js.Dynamic.global.console.log(a, b, c, d, e, f)
 
-/** Constructs a throwable that surfaces as a plain JavaScript `Error` with the
-  * given message when thrown — use as `throw jsError(message)`.
+/** Throws a plain JavaScript `Error` with the given message. Write it as
+  * `throw jsError(message)`, so the call site shows that it ends there.
   *
-  * Scala.js unwraps the [[scala.scalajs.js.JavaScriptException]] at the throw
-  * site, so consumers see a native `Error` in the console rather than a leaked
-  * Java/Scala exception namespace (e.g. `java.util.NoSuchElementException`).
+  * Consumers see a native `Error` in the console rather than a leaked Java/Scala
+  * exception namespace (e.g. `java.util.NoSuchElementException`). A Scala
+  * `catch` gets it as a [[scala.scalajs.js.JavaScriptException]]. That class is
+  * not used here, because it is a case class and links the hashing of all Scala
+  * collections.
   */
-inline def jsError(message: String): js.JavaScriptException =
-  js.JavaScriptException(js.Error(message))
+inline def jsError(message: String): Nothing =
+  js.special.`throw`(js.Error(message))

@@ -8,6 +8,7 @@ import trivalibs.graphics.painter.GPUShaderStage
 import trivalibs.utils.js.Arr
 import trivalibs.utils.js.Dict
 import trivalibs.utils.js.Obj
+import trivalibs.utils.js.indexOf
 import trivalibs.utils.js.set
 
 import scala.NamedTuple.AnyNamedTuple
@@ -418,7 +419,8 @@ $fragmentBody
       offsets.push(stride * 4)
       stride += vertex.types(i).asInstanceOf[F32Type[?]].floats
       i += 1
-    val named = vertex.length > 0 && vertex.names(0) != ""
+    // Not `!= ""`: on an array element that links the generic equality.
+    val named = vertex.length > 0 && vertex.names(0).length > 0
     val attributes = Arr[js.Dynamic]()
     i = 0
     while i < attribs.length do
