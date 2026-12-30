@@ -61,6 +61,57 @@ class MeshTest extends FunSuite:
     val key = posKey(Vec3(1, 0, 0))
     assert(m.positionMap.contains(key))
 
+  // ---------------------------------------------------------------------------
+  // posKey
+  // ---------------------------------------------------------------------------
+
+  // The points of a divided edge, calculated from either end.
+  def assertSameKeysFromBothEnds(parts: Int): Unit =
+    for
+      width <- Seq(0.1, 0.3, 0.7, 1.0, 1.2, 2.5, 3.0, 10.0)
+      center <- Seq(0.0, 0.1, 0.35, 1.0, 2.7)
+      i <- 0 to parts
+    do
+      val a = center - width / 2.0
+      val b = center + width / 2.0
+      val fromA = a + (b - a) * (i.toDouble / parts)
+      val fromB = b + (a - b) * ((parts - i).toDouble / parts)
+      assertEquals(
+        posKey(Vec3(fromA, 0, 0)),
+        posKey(Vec3(fromB, 0, 0)),
+        s"width $width, center $center, point $i of $parts: $fromA / $fromB",
+      )
+
+  test("posKey ignores rounding errors at decimal coordinates"):
+    assertEquals(
+      posKey(Vec3(0.09999999999999998, 0, 0)),
+      posKey(Vec3(0.1, 0, 0)),
+    )
+    Seq(3, 5, 6, 10, 20, 50).foreach(assertSameKeysFromBothEnds)
+
+  test("posKey ignores rounding errors at halves of halves"):
+    // 1 / 32 is 312.5 steps
+    assertEquals(
+      posKey(Vec3(0.03125 - 1e-15, 0, 0)),
+      posKey(Vec3(0.03125 + 1e-15, 0, 0)),
+    )
+    Seq(8, 16, 32, 64).foreach(assertSameKeysFromBothEnds)
+
+  test("posKey is the same on both sides of zero"):
+    assertEquals(posKey(Vec3(-1e-15, -0.0, 0)), posKey(Vec3(1e-15, 0, 0)))
+
+  test("posKey separates different points, also far from the origin"):
+    assertNotEquals(posKey(Vec3(0, 0, 0)), posKey(Vec3(0.0002, 0, 0)))
+    assertNotEquals(posKey(Vec3(-0.0001, 0, 0)), posKey(Vec3(0, 0, 0)))
+    assertNotEquals(posKey(Vec3(300000, 0, 0)), posKey(Vec3(300001, 0, 0)))
+
+  test("faces share a position that was calculated in two ways"):
+    val m = new Mesh[Vec3]()
+    val x = 0.09999999999999998
+    m.addFace(Triangle(Vec3(0, 0, 0), Vec3(x, 0, 0), Vec3(0, 1, 0)))
+    m.addFace(Triangle(Vec3(0.1, 0, 0), Vec3(0.1, 1, 0), Vec3(0, 1, 0)))
+    assertEquals(m.positions.length, 4)
+
   test("adjacentFaces returns faces sharing a vertex"):
     val m   = makeMesh()
     val adj = m.adjacentFaces(Vec3(1, 0, 0))

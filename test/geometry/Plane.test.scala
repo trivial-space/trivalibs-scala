@@ -40,6 +40,11 @@ class PlaneTest extends FunSuite:
     val b = Vec3(1.0002, 2.0, 3.0)
     assert(!a.approxEq(b))
 
+  test("approxEq depends on the difference only, not on where the points are"):
+    assert(Vec3(0.09999999999999998, 0, 0).approxEq(Vec3(0.1, 0, 0)))
+    assert(Vec3(0.03125 - 1e-15, 0, 0).approxEq(Vec3(0.03125 + 1e-15, 0, 0)))
+    assert(!Vec3(-0.00009, 0, 0).approxEq(Vec3(0.00009, 0, 0)))
+
   test("approxEq same point"):
     val a = Vec3(1.0, -2.5, 0.0)
     assert(a.approxEq(a))

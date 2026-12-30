@@ -182,16 +182,31 @@ object Plane:
 private inline val ROUNDING = 10000.0
 private inline val DELTA = 1.0 / ROUNDING
 
+// Where the border between two key steps lies. Calculated points must not sit on
+// it, or a rounding error separates them. With 0 that happens at decimals (0.1),
+// with 0.5 at halves of halves (1 / 32). The golden section is far from both.
+private inline val KEY_OFFSET = 0.382
+
+private inline def keyStep(d: Double): Double =
+  (d * ROUNDING + KEY_OFFSET).floor
+
+/** A key for finding points by position in a `Dict`, as [[Mesh]] does for faces
+  * that share one. Coordinates count in steps of 0.0001, so the same point
+  * calculated in two ways gets the same key, unless it lies right on the border
+  * between two steps. To compare two points, use [[approxEq]]: close points can
+  * have different keys.
+  */
 def posKey(v: Vec3): String =
-  s"${(v.x * ROUNDING).toInt},${(v.y * ROUNDING).toInt},${(v.z * ROUNDING).toInt}"
+  s"${keyStep(v.x)},${keyStep(v.y)},${keyStep(v.z)}"
 
 // math extensions
 
 extension (v: Vec3)
+  /** Whether every coordinate differs by less than 0.0001. */
   def approxEq(w: Vec3): Boolean =
-    (v.x * ROUNDING).toInt == (w.x * ROUNDING).toInt &&
-      (v.y * ROUNDING).toInt == (w.y * ROUNDING).toInt &&
-      (v.z * ROUNDING).toInt == (w.z * ROUNDING).toInt
+    (v.x - w.x).abs < DELTA &&
+      (v.y - w.y).abs < DELTA &&
+      (v.z - w.z).abs < DELTA
   def onPlane(p: Plane): Boolean = p.signedDist(v).abs < DELTA
   def inFront(p: Plane): Boolean = p.signedDist(v) > DELTA
   def behind(p: Plane): Boolean = p.signedDist(v) < -DELTA
