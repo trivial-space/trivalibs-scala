@@ -24,10 +24,14 @@ import trivalibs.graphics.math.cpu.{*, given}
 | `Arr[Region[T]]`         | what several regions have in common, e.g. a plate with holes |
 | `Frame`                  | flat coordinates in space: an origin and two axes            |
 | `Mesh[T]`                | faces that share positions                                   |
+| `Box`, `Plane`           | a box along the axes, an endless plane                       |
+| `Grid[T]`                | rows and columns of vertices, for a bent surface             |
+| `Line[T]`                | a flat stroke with a width, see [lines.md](lines.md)         |
 | `BufferedGeometry[A]`    | packed vertices and indices, the output                      |
 
-All are plain data. Operations are extensions, return something new and never
-change what they are called on.
+All are plain data. Operations return something new and never change what they
+are called on. Only a `Mesh`, a `Grid` and a `Line` can also be filled step by
+step.
 
 ## Vertices
 
@@ -328,32 +332,152 @@ grid.quads.map(_.flip) // a whole surface, seen from the other side
 
 ## Faces in space
 
+### Quads and triangles
+
 Quads and triangles are also built directly in space. `f` makes the vertex from
 a position and its `uv`, which runs from the top left to the bottom right:
 
 ```scala
+val plane = Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)
 val quad = Quad.fromDimensionsCenter(w = 4.0, h = 3.0, n = Vec3.Z, center = Vec3(0.0, 1.5, 0.0)):
   (pos, uv) => (position = pos, uv = uv)
 
-quad.tl.uv  // (0, 0)
-quad.normal // +z
+quad.tl.uv       // (0, 0); the others are bl, br and tr
+quad.normal      // +z
+quad.toTriangles // two, they meet between tl and br
 
 val (bottom, top) = quad.subdivideH // position and uv are interpolated
-quad.splitByPlane(Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)) // what is above
+val (left, right) = quad.subdivideV
+quad.splitByPlane(plane)            // the part in front of the plane, as faces
+
+val triangle = Triangle(Vec3(0.0, 0.0, 0.0), Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0))
+
+triangle.a                   // then b and c
+triangle.normal              // +z
+triangle.splitByPlane(plane) // none, one or two triangles
 ```
 
-- `subdivideH`, `subdivideV` and `splitByPlane` calculate new vertices, see
+| Builder                                                        | Starts from                                         |
+| -------------------------------------------------------------- | --------------------------------------------------- |
+| `Quad.fromDimensionsCenter(w, h, n, center)`                   | its center                                          |
+| `Quad.fromDimensionsTopLeft(w, h, n, tl)`                      | its top left corner                                 |
+| `Quad.fromDimensions(width, height, normal, pivot, uvAtPivot)` | any point, `uvAtPivot` says where in the quad it is |
+| `Quad.fromCorners(tl, bl, br, tr)`                             | its four corners                                    |
+| `Quad.fromThreeCorners(a, b, c, missing)`                      | three corners, `missing` is one of `QuadCorner`     |
+
+- **The direction of `u`** is chosen so that the quad stands upright. Where it
+  matters, `fromDimensions` and `fromDimensionsCenter` take a `tangent` for it.
+- **`subdivideH`, `subdivideV` and `splitByPlane`** calculate new vertices, see
   [Interpolating vertices](#interpolating-vertices). The first two work for flat
   quads too.
-- `Quad.fromDimensions` takes any pivot, and a `tangent` if the direction of `u`
-  matters. `fromCorners` and `fromThreeCorners` start from given points.
-- `Box(center, width, height, depth).faces` are six quads, `faces(f)` builds
-  them with own vertices, and `frontFace(f)`, `topFace(f)`, … only one of them.
-- `sphereMesh(verticalSegments, horizontalSegments)(f)` is a finished mesh.
-- `Grid` holds rows and columns of vertices, for a terrain or a bent surface.
-  `grid.quads` are its faces. Which side is their front depends on how the grid
-  was filled: seen from the front, columns run to the right and rows down.
-- `Plane` divides faces (`splitByPlane`) and mirrors (`reflectionMat`).
+
+### Box and sphere
+
+```scala
+val box = Box(center = Vec3.zero, width = 2.0, height = 1.0, depth = 1.0)
+Box.unit         // all sides 1, around the origin
+
+box.faces        // six quads: front, back, left, right, top, bottom
+box.topFace      // only one, the same for frontFace, leftFace, …
+box.frontTopLeft // a corner, the same for the other seven
+box.size         // (width, height, depth)
+
+// with own vertices, for all faces or one
+box.faces((corner, uvw) => (position = corner, uvw = uvw))
+box.topFace((corner, uvw) => (position = corner, uv = Vec2(uvw.x, uvw.z)))
+
+// a finished mesh with radius 1
+sphereMesh(verticalSegments = 14, horizontalSegments = 20): (pos, uv) =>
+  (position = pos * 2.0, uv = uv)
+```
+
+- **The front of a box looks to +z.** `uvw` runs from 0 to 1 along each side,
+  from the front top left corner to the back bottom right one.
+- **On the sphere, `uv.y` runs from the bottom to the top**, other than on a
+  quad.
+
+### Planes
+
+```scala
+val plane = Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)
+Plane.fromPoints(Vec3(0.0, 0.0, 0.0), Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0))
+Plane.ground // y = 0, the front looks up
+
+val p = Vec3(2.0, 3.0, 0.0)
+
+plane.signedDist(p) // 2, negative behind the plane
+plane.flip          // the same plane, seen from the other side
+plane.reflectionMat // a matrix that mirrors at the plane
+
+p.inFront(plane)    // true
+p.behind(plane)
+p.onPlane(plane)    // closer than 0.0001
+```
+
+### Grids
+
+A `Grid` holds rows and columns of vertices, for a terrain or a bent surface.
+`x` counts the columns and `y` the rows:
+
+```scala
+val grid = Grid.fromCols(Arr(
+  Arr(Vec3(0.0, 1.0, 0.0), Vec3(0.0, 0.0, 0.0)),
+  Arr(Vec3(1.0, 1.0, 0.0), Vec3(1.0, 0.0, 0.0)),
+))
+Grid.fromRows(Arr(
+  Arr(Vec3(0.0, 1.0, 0.0), Vec3(1.0, 1.0, 0.0)),
+  Arr(Vec3(0.0, 0.0, 0.0), Vec3(1.0, 0.0, 0.0)),
+))                    // the same grid
+
+grid.addCol(Arr(Vec3(2.0, 1.0, 0.0), Vec3(2.0, 0.0, 0.0))) // or addRow
+grid.width            // 3 columns
+grid.height           // 2 rows
+
+grid.get(0, 1)        // the vertex in column 0, row 1
+grid.set(0, 1, Vec3(0.0, 0.0, 1.0))
+grid.row(0)           // also col(0), firstRow, lastRow, firstCol, lastCol
+
+grid.quads            // its faces
+grid.subdivide(3, 1)  // 3 new columns and 1 new row between every two
+
+// new vertices, knowing their place and their neighbors
+grid.map: v =>
+  val right = v.right // null at the edge; also left, top and bottom
+  if right == null then v.value else (v.value + right.value) * 0.5
+
+// none, one or several columns in place of each; the same with flatMapRows
+grid.flatMapCols(col => if col(0).x == 1 then Arr() else Arr(col.map(_.value)))
+```
+
+- **The front depends on how the grid was filled:** seen from there, columns run
+  to the right and rows down.
+- **A closed surface**, such as a tube, wraps around:
+  `Grid.fromCols(cols, CoordOps.CircleCols)` joins the last column with the
+  first. `CircleRows` does it for the rows, `CircleAll` for both.
+
+### Meshes
+
+A `Mesh` knows which faces share a position. It is needed for smooth normals and
+compact vertices, see [Packing](#packing-bufferedgeometry):
+
+```scala
+val box = Box.unit
+val mesh = Mesh(box.faces) // also with a normal and a section for all faces
+mesh.addFace(box.topFace.map(_ + Vec3.Y), section = 1)
+mesh.addFaces(Arr(box.leftFace, box.rightFace), section = 1)
+mesh.removeFace(0)         // the last face moves to index 0
+
+mesh.faces                 // all faces
+mesh.adjacentFaces(box.frontTopLeft) // all faces that share this position
+mesh.newFromSection(1)     // a mesh of the faces in this section
+
+// new faces: one for each, or none or several
+mesh.map(_.map(_ * 2.0))
+mesh.flatMap(face => if face.vertices.length == 3 then Arr() else Arr(face))
+```
+
+**A section** is a number that groups faces. Smooth normals are only calculated
+within one, so the border between two sections stays a hard edge.
 
 ## Packing: `BufferedGeometry`
 

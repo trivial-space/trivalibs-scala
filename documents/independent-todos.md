@@ -340,6 +340,41 @@ background is in [geometry-core-plan.md](done/geometry-core-plan.md).
 
 **Priority:** Low — nothing depends on them today.
 
+### 🔄 Review and clean up the `Line` API
+
+The API of `Line` is work in progress. It gets one review as a whole, for
+consistency and readability, and breaking changes are fine. Points collected so
+far, none decided:
+
+- **One unit for angles.** `splitAtAngle` takes radians, `smoothEdges`,
+  `cleanup` and `smoothAngleThreshold` take `1 - cos(turn)`, and three of the
+  four call it `angleThreshold`. Radians everywhere would be the simple rule.
+- **The name of `splitAtAngle`.** It measures the turn, not the angle inside the
+  corner. Candidates are in
+  [line2d-uv-and-overlap-plan.md](line2d-uv-and-overlap-plan.md), section 1.
+- **Defaults made for pixels:** `minLenFloor` and `smoothMinLength`. Lines in
+  smaller units are thinned out or not smoothed, without a warning.
+- **The order of the steps** (shape, `splitAtAngle`, `narrowAtTightTurns`) is
+  only documented. The API could make it hard to get wrong.
+- **Two ways to treat tight turns in two places:** `narrowAtTightTurns` is a
+  transformation, `FoldTreatment` a parameter when packing.
+- **`subdivide` / `resample`** as the counterpart to `cleanup`. Sketches build
+  it by hand with `flatMapWithNeighbours`.
+- **Own data needs `lenOffset`:** `Line(width, 0.0, data)` is the only way to
+  pass it, although `lenOffset` is meant for the parts of a split line.
+- **Conventions:** operations are methods instead of extensions, `pointTo`
+  changes the vertex without showing it in the name, `flatMapWithNeighbours` is
+  not US spelling.
+
+The open work on the geometry itself (ribs at sharp turns, caps, choosing a
+treatment for tight turns) is in the same plan. Do the review together with it
+or after it, because it may change the parameters. Update
+[lines.md](../docs/guide/lines.md) in the same change, and remove its note about
+work in progress when the API is settled.
+
+**Priority:** Medium. Few sketches use `Line` so far, so changes are still
+cheap.
+
 ---
 
 ## Uniforms

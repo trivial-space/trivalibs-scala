@@ -103,6 +103,8 @@ private def lerpVert[T: Lerp](
   *
   * Construct via the companion: `Line(20.0)` for a data-less `Line[Unit]`,
   * `Line(20.0, 0.0, myDefaultData)` for a `Line[T]`.
+  *
+  * Work in progress: the API is not final, changes are expected.
   */
 class Line[T](
     val defaultWidth: Double,

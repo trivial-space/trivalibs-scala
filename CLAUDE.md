@@ -154,7 +154,8 @@ with minimal low-level overhead.
   (compile-time vertex offsets).
 - `src/graphics/geometry/` — segments, polygons, regions, frames, and mesh /
   plane / grid / shape geometry. **Before adding to it, read "Extending it" in
-  `docs/guide/geometry.md`, and update that guide in the same change.**
+  `docs/guide/geometry.md`, and update that guide in the same change.** The
+  operations of `Line` are described in `docs/guide/lines.md` instead.
 - `src/graphics/scene/` — transform / camera / scene graph.
 - `src/graphics/painter/` — the Painter abstraction. `webgpu.scala` holds the
   manual WebGPU JS facade traits — painter-internal, not a generic binding. Bind

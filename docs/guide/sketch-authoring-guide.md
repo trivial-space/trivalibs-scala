@@ -265,8 +265,8 @@ faces.map(_.map(v => (position = v._1, uv = v._2)))
 
 A form can hold **several geometry buffers**, drawn in sequence by one shape
 with the same pipeline, bind groups, topology and front face. Use it when one
-logical thing is made of many chunks — e.g. a polyline that `line2d` split into
-fragments at its sharp corners:
+logical thing is made of many chunks — e.g. a `Line` that was split into
+fragments at its sharp corners, see [lines.md](lines.md):
 
 ```scala
 val form = p.form(geometries = fragments) // Arr[BufferedGeometry[LineAttribs]]
