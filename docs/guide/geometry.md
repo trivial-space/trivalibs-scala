@@ -1,8 +1,9 @@
 # Geometry Guide
 
 Points, outlines, regions and faces, on top of the math types. Models are built
-from simple primitives in a chain of operations, and what comes out goes into a
-`Form`.
+from simple primitives in a chain of operations. At the end they are packed into
+a [`BufferedGeometry`](#packing-bufferedgeometry): all vertices and indices in
+typed arrays on the CPU, ready to be drawn or used elsewhere.
 
 - [Using it](#using-it): the types and operations by topic.
 - [Extending it](#extending-it): the guidelines for every addition.
@@ -14,15 +15,16 @@ import trivalibs.graphics.math.cpu.{*, given}
 
 # Using it
 
-| Type                     | What it is                                             |
-| ------------------------ | ------------------------------------------------------ |
-| `Segment[T]`             | two vertices, `a` and `b`                              |
-| `Polygon[T]`             | any number of vertices, a closed outline               |
-| `Triangle[T]`, `Quad[T]` | polygons with 3 and 4 vertices, the faces of a mesh    |
-| `Region[T]`              | flat: everything on one side of an outline             |
-| `Arr[Region[T]]`         | what several regions have in common, e.g. a floor plan |
-| `Frame`                  | flat coordinates in space: an origin and two axes      |
-| `Mesh[T]`                | faces that share positions                             |
+| Type                     | What it is                                                   |
+| ------------------------ | ------------------------------------------------------------ |
+| `Segment[T]`             | two vertices, `a` and `b`                                    |
+| `Polygon[T]`             | any number of vertices, a closed outline                     |
+| `Triangle[T]`, `Quad[T]` | polygons with 3 and 4 vertices, the faces of a mesh          |
+| `Region[T]`              | flat: everything on one side of an outline                   |
+| `Arr[Region[T]]`         | what several regions have in common, e.g. a plate with holes |
+| `Frame`                  | flat coordinates in space: an origin and two axes            |
+| `Mesh[T]`                | faces that share positions                                   |
+| `BufferedGeometry[A]`    | packed vertices and indices, the output                      |
 
 All are plain data. Operations are extensions, return something new and never
 change what they are called on.
@@ -56,40 +58,43 @@ Both work everywhere, and nothing has to be declared:
 ```scala
 type Corner = (position: Vec3, uv: Vec2)
 
-class WallVertex(val position: Vec3, val uv: Vec2, val edges: Vec4)
+class SurfaceVertex(val position: Vec3, val uv: Vec2, val color: Vec4)
 ```
 
 | Vertex                                                                           | Take          |
 | -------------------------------------------------------------------------------- | ------------- |
 | built and used in one place, few fields                                          | a named tuple |
 | all data of a model: many fields, built in several places, passed to other files | a class       |
-| written by hand into a buffer (`allocateAttribs`)                                | a named tuple |
+| written by hand into a `VertexArray` (`allocateAttribs`)                         | a named tuple |
 
-- **A class** takes its fields in any order, `WallVertex(uv = …, position = …)`,
-  and can have default values and methods. All parameters of its constructor
-  have to be public fields, `val` or `var`.
-- **A class is a vertex only until it goes into a buffer.** The form then has
-  the named tuple of its fields,
-  `Form[(position: Vec3, uv: Vec2, edges: Vec4)]`. Shades never see the
-  difference.
+- **A class** takes its fields in any order,
+  `SurfaceVertex(uv = …, position = …)`, and can have default values and
+  methods. All parameters of its constructor have to be public fields, `val` or
+  `var`.
+- **A class is a vertex only until it is packed.** The result has the named
+  tuple of its fields,
+  `BufferedGeometry[(position: Vec3, uv: Vec2, color: Vec4)]`. Whatever reads it
+  never sees the difference.
 - **One geometry has one vertex type.** Quads of a class and quads of a named
   tuple are two geometries.
 
-Where the tuple has to be written, as in the type of a stored or empty form,
-write it out, or take it from the class:
+Where the tuple has to be written, as in the result type of a function or for an
+empty `Form` of the `Painter`, write it out, or take it from the class:
 
 ```scala
 import trivalibs.utils.ClassFields
 
-object WallVertex:
-  val fields = summon[ClassFields[WallVertex]]
-  type Attribs = fields.AsTuple // (position: Vec3, uv: Vec2, edges: Vec4)
+object SurfaceVertex:
+  val fields = summon[ClassFields[SurfaceVertex]]
+  type Attribs = fields.AsTuple // (position: Vec3, uv: Vec2, color: Vec4)
 
-val form = p.form[WallVertex.Attribs]()
+def pack(faces: Arr[Quad[SurfaceVertex]]): BufferedGeometry[SurfaceVertex.Attribs] =
+  facesToBufferedGeometry(faces)
+
+val form = painter.form[SurfaceVertex.Attribs]() // filled later: form.set(geometry = …)
 ```
 
-With a generated normal it is `WithNormal[WallVertex.Attribs]`. A shade better
-names only what it reads: with `Attribs` it needs a form with all the fields.
+With a generated normal it is `WithNormal[SurfaceVertex.Attribs]`.
 
 ### Interpolating vertices
 
@@ -101,8 +106,8 @@ one: numbers, vectors, `Quat`, and named tuples and classes themselves.
 **Every field is interpolated on its own, in a straight line.** So a `normal`
 between two different ones is shorter than 1. Where that is wrong, or for a
 field that cannot be interpolated, write an instance. It wins over the automatic
-one. `LerpBy` is in the painter prelude and in
-`trivalibs.graphics.interpolation`:
+one. `LerpBy` is in `trivalibs.graphics.interpolation`, and in the prelude
+`trivalibs.prelude.painter`:
 
 ```scala
 class Tagged(val position: Vec3, val name: String)
@@ -182,23 +187,23 @@ region of it, and everything that depends on the side is asked there:
 
 ```scala
 val outline = Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(12.0, 8.0))
-val core = Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(3.0, 2.0))
+val hole = Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(3.0, 2.0))
 val p = Vec2(1.7, 0.2)
 
-val room = outline.inside
-val aroundCore = core.outside
+val inOutline = outline.inside
+val aroundHole = hole.outside
 
-aroundCore.contains(p)                 // true around the core, false in it
-aroundCore.closest(p)                  // (point, distance), nearest on the outline
-aroundCore.keepInside(p, margin = 0.5) // moved so that it stays around the core
-aroundCore.edges                       // segments, their normals point into the region
-aroundCore.isOuterCorner(0)            // true: the core's corner sticks out into it
-aroundCore.invert                      // the core itself, the same as core.inside
-aroundCore.map(_ + Vec2(1.0, 0.0))     // everything around the moved core
+aroundHole.contains(p)                 // true around the hole, false in it
+aroundHole.closest(p)                  // (point, distance), nearest on the outline
+aroundHole.keepInside(p, margin = 0.5) // moved so that it stays around the hole
+aroundHole.edges                       // segments, their normals point into the region
+aroundHole.isOuterCorner(0)            // true: the hole's corner sticks out into it
+aroundHole.invert                      // the hole itself, the same as hole.inside
+aroundHole.map(_ + Vec2(1.0, 0.0))     // everything around the moved hole
 
 // the parts of a line that lie in the region, and the same for parallel lines
-room.clipLine(through = p, dir = Vec2(1.0, 0.0))
-room.hatchLines(dir = Vec2(1.0, 0.0), spacing = 0.5, through = p)
+inOutline.clipLine(through = p, dir = Vec2(1.0, 0.0))
+inOutline.hatchLines(dir = Vec2(1.0, 0.0), spacing = 0.5, through = p)
 ```
 
 - **The order of the points never decides the side.** It only decides the index:
@@ -207,50 +212,50 @@ room.hatchLines(dir = Vec2(1.0, 0.0), spacing = 0.5, through = p)
 - **`invert`** keeps the points and the index of the edges. Every point belongs
   to exactly one of the two regions, so staying out of a region is
   `region.invert.keepInside(p, margin)`.
-- **`isOuterCorner(i)`**: the region covers more than 180° around point `i`. A
-  rectangular room has no such corner, an L-shaped one has one.
+- **`isOuterCorner(i)`**: the region covers more than 180° around point `i`. The
+  inside of a rectangle has no such corner, the inside of an L-shape has one.
 - **`keepInside`** is made for every frame. A point that moves against an edge
   slides along it. It is exact in corners of 90° and more. In sharper ones the
   margin gets smaller, and in very sharp ones, about 30°, the point can end up
   outside.
-- **`clipLine` and `hatchLines`** leave out parts without an end, as around an
-  object that stands in the open.
+- **`clipLine` and `hatchLines`** leave out parts without an end, as they occur
+  in an `outside` region.
 - **Points may be moved in place**, the region follows its outline. To mirror it
   or to reverse the points, use `map` or build a new region.
 - An outline must not cross itself.
 
 ## Several regions
 
-A list of regions, `Arr[Region[T]]`, means what all of them have in common. A
-floor plan is such a list:
+A list of regions, `Arr[Region[T]]`, means what all of them have in common. That
+describes a shape with holes and notches, such as this plate:
 
 ```scala
 val outline = Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(12.0, 8.0))
-val core = Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(3.0, 2.0))
-val partition =
+val hole = Quad.rectFromCenter(center = Vec2(0.0, 0.0), size = Vec2(3.0, 2.0))
+val notch = // cut into the plate from its right edge
   Quad.rectFromCenterLine(start = Vec2(2.0, 2.5), end = Vec2(7.0, 2.5), width = 0.2)
 val p = Vec2(1.7, 0.2)
 
-val plan = Arr(outline.inside, core.outside, partition.outside)
+val plate = Arr(outline.inside, hole.outside, notch.outside)
 
-plan.contains(p)                 // in every region
-plan.closest(p)                  // nearest point on any outline, and its distance
-plan.keepInside(p, margin = 0.5) // in the room, away from the core and the partition
-plan.clipLine(through = p, dir = Vec2(1.0, 0.0))
-plan.hatchLines(dir = Vec2(1.0, 0.0), spacing = 0.5, through = p)
-plan.bounds                      // (min, max) of the room
+plate.contains(p)                 // in every region
+plate.closest(p)                  // nearest point on any outline, and its distance
+plate.keepInside(p, margin = 0.5) // on the plate, away from the hole and the notch
+plate.clipLine(through = p, dir = Vec2(1.0, 0.0))
+plate.hatchLines(dir = Vec2(1.0, 0.0), spacing = 0.5, through = p)
+plate.bounds                      // (min, max) of the plate
 ```
 
 - **The outlines have no restrictions among each other.** They may touch,
-  overlap, cross, or stick out of each other, like the partition above.
-- **Open space** with a few objects is a list of their `outside` regions. It has
-  no `bounds`, asking for them is an error. The same goes for `inside` regions
-  that have nothing in common.
-- **`closest` is meant for points of the plan.** For a point outside, the
-  nearest edge can be one that another region hides.
+  overlap, cross, or stick out of each other, like the notch above.
+- **Everything around a few shapes** is a list of their `outside` regions. It
+  has no `bounds`, asking for them is an error. The same goes for `inside`
+  regions that have nothing in common.
+- **`closest` is meant for points in all of the regions.** For a point outside,
+  the nearest edge can be one that another region hides.
 - **A list has no `invert` and no `edges`.** What a list leaves out is not a
   list again, and edges have neighbors only within their region.
-- **Two separate rooms are two lists**, because they have nothing in common.
+- **Two separate shapes are two lists**, because they have nothing in common.
 - Where two outlines cross, there is no corner point.
 
 ## From flat to space
@@ -260,15 +265,15 @@ stay the same:
 
 ```scala
 val frame = Frame(origin = Vec3(0.0, 0.0, 4.0), xAxis = Vec3.X, yAxis = Vec3.Y)
-val window = Quad.rectFromCenter(center = Vec2(1.0, 1.5), size = Vec2(0.8, 1.2))
+val rect = Quad.rectFromCenter(center = Vec2(1.0, 1.5), size = Vec2(0.8, 1.2))
 
 frame.at(Vec2(1.2, 1.55))            // the point in space
 frame.coordsOf(Vec3(1.2, 1.55, 4.0)) // back to 2D
 frame.normal                         // xAxis × yAxis
 
-val face = window.map(frame.at)      // a Quad[Vec3]
-val textured =                       // more fields, in the same step
-  window.map(p => (position = frame.at(p), uv = p))
+val face = rect.map(frame.at)        // a Quad[Vec3]
+val extended =                       // more fields, in the same step
+  rect.map(p => (position = frame.at(p), flat = p))
 ```
 
 The faces of the 2D builders look along `frame.normal`, see the next section.
@@ -281,9 +286,10 @@ for every triangle, quad, mesh and builder, and for `Plane.fromPoints`:
 > Seen from the front, the points run counterclockwise. `normal` points to the
 > front.
 
-It is also the painter's default, so `CullMode.Back` hides the back. A closed
-shape like `Box` or `sphereMesh` faces outwards, a builder with a `normal`
-argument along it. In 2D there is no front.
+It is also the default in WebGPU and the rule in glTF, so culling back faces
+(`CullMode.Back` in the `Painter`) hides the back. A closed shape like `Box` or
+`sphereMesh` faces outwards, a builder with a `normal` argument along it. In 2D
+there is no front.
 
 A face is turned like a sheet of paper:
 
@@ -326,14 +332,14 @@ Quads and triangles are also built directly in space. `f` makes the vertex from
 a position and its `uv`, which runs from the top left to the bottom right:
 
 ```scala
-val wall = Quad.fromDimensionsCenter(w = 4.0, h = 3.0, n = Vec3.Z, center = Vec3(0.0, 1.5, 0.0)):
+val quad = Quad.fromDimensionsCenter(w = 4.0, h = 3.0, n = Vec3.Z, center = Vec3(0.0, 1.5, 0.0)):
   (pos, uv) => (position = pos, uv = uv)
 
-wall.tl.uv  // (0, 0)
-wall.normal // +z
+quad.tl.uv  // (0, 0)
+quad.normal // +z
 
-val (bottom, top) = wall.subdivideH // position and uv are interpolated
-wall.splitByPlane(Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)) // what is above
+val (bottom, top) = quad.subdivideH // position and uv are interpolated
+quad.splitByPlane(Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)) // what is above
 ```
 
 - `subdivideH`, `subdivideV` and `splitByPlane` calculate new vertices, see
@@ -349,7 +355,24 @@ wall.splitByPlane(Plane.fromPointNormal(Vec3(0.0, 1.0, 0.0), Vec3.Y)) // what is
   was filled: seen from the front, columns run to the right and rows down.
 - `Plane` divides faces (`splitByPlane`) and mirrors (`reflectionMat`).
 
-## Into a form
+## Packing: `BufferedGeometry`
+
+A `BufferedGeometry[A]` is the output of this library and its boundary: packed
+data on the CPU, without any GPU state.
+
+| Field      | What it is                                                                        |
+| ---------- | --------------------------------------------------------------------------------- |
+| `vertices` | a `VertexArray[A]`: one `Float32Array`, vertex after vertex, in the layout of `A` |
+| `indices`  | the order in which the vertices are used, or `null` if it is the order they have  |
+| `topology` | what they form: `TriangleList`, `TriangleStrip`, …, or `null` if it is left open  |
+
+All builders set the `topology`: faces and meshes are a triangle list, a `Line`
+is a triangle strip. It is optional for a `BufferedGeometry` built by hand.
+
+It is the exchange format with everything outside. The `Painter` takes it and
+uploads it into a `Form`, its object for geometry on the GPU. Code that reads or
+writes model files, or passes geometry to another library, connects at the same
+place.
 
 ```scala
 val drawing = Arr(
@@ -371,11 +394,11 @@ position, which takes time and is only needed for smooth normals, compact
 vertices, `mesh.map` / `flatMap` and sections. A generated normal is added to
 the vertex as its last field, `normal: Vec3`, see `WithNormal`.
 
-**The fields have names in the form**, and shades take the ones they need by
-name. A vertex that is only a position, such as `Vec2` or the `Vec3` corners of
-`box.faces`, becomes the field `position`, so with a normal it is
-`(position: Vec3, normal: Vec3)`. Only a plain tuple of several fields stays
-without names, see
+**The packed fields have names**, and whatever reads them, such as a shader,
+finds them by name. A vertex that is only a position, such as `Vec2` or the
+`Vec3` corners of `box.faces`, becomes the field `position`, so with a normal it
+is `(position: Vec3, normal: Vec3)`. Only a plain tuple of several fields stays
+without names. Then only the order is left to go by, for shaders see
 [Vertices without names](sketch-authoring-guide.md#vertices-without-names-match-by-order).
 
 **Own normals** instead of the calculated ones are given in one of two ways:
@@ -387,9 +410,11 @@ without names, see
   after a rotation, a flip or a change of shape. So change the faces first and
   give the normals last: `Mesh(faces.map(…), normal)`.
 
-Pass the result to `painter.form(geometry = …)`, see
-[sketch-authoring-guide.md](sketch-authoring-guide.md). Faces are quads and
-triangles; a polygon with more points does not compile there.
+Only quads and triangles can be packed; a polygon with more points does not
+compile there.
+
+To draw the result with the `Painter`, pass it to `painter.form(geometry = …)`,
+see [sketch-authoring-guide.md](sketch-authoring-guide.md).
 
 # Extending it
 
@@ -400,9 +425,12 @@ Read this before adding to the library, and update it in the same change.
 - **Complex models from simple primitives**, in a chain of operations. The code
   describes the model.
 - **The same geometry serves drawing, ray tracing and physics.** So it stays
-  plain data, numbers and vectors, and becomes a render buffer only at the end.
-- **It is not a painter, and it knows no rooms.** It does not import the
-  `Painter`. Words like wall, floor or height above ground belong to the code
+  plain data, numbers and vectors, and is packed only at the end.
+- **The boundary is `BufferedGeometry`.** Nothing here imports the `Painter` or
+  knows its `Form`, and nothing outside needs to know faces or meshes to use the
+  result. What reads or writes packed geometry takes or returns this type.
+- **It knows no application.** Names, examples and this guide use the words of
+  geometry. Words like wall, floor or height above ground belong to the code
   that uses it.
 
 **Which operations there are**
@@ -415,8 +443,8 @@ Read this before adding to the library, and update it in the same change.
 - **An operation asks a vertex only for what it needs:** nothing, a 2D or a 3D
   position. All other fields are kept.
 - **An operation returns the most specific type that is still true.** One that
-  keeps the number of points keeps the type, so a quad stays a quad and still
-  fits into a form.
+  keeps the number of points keeps the type, so a quad stays a quad and can
+  still be packed.
 
 **Names**
 

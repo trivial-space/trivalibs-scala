@@ -17,17 +17,16 @@ object Side:
     @inline private[geometry] def isInside: Boolean = s
     @inline private[geometry] def opposite: Side = !s
 
-/** Everything on one side of an outline: a room is `outline.inside`, the space
-  * around a column is `column.outside`. Flat only, the vertices need a
-  * [[Pos2d]].
+/** Everything on one side of an outline: a plate is `outline.inside`, the space
+  * around a hole is `hole.outside`. Flat only, the vertices need a [[Pos2d]].
   *
   * **The order of the points never decides the side.** They may run in either
   * direction. They only decide the index of the edges: edge `i` runs between
   * point `i` and the next one, for both sides.
   *
-  * A floor plan is a list, `Arr[Region[T]]`. It means what all its regions have
-  * in common. Their outlines may touch, overlap, cross, or stick out of each
-  * other. A single outline must not cross itself.
+  * A plate with holes is a list, `Arr[Region[T]]`. It means what all its
+  * regions have in common. Their outlines may touch, overlap, cross, or stick
+  * out of each other. A single outline must not cross itself.
   *
   * The region refers to the outline. Moving points in place is fine; reversing
   * or mirroring them in place is not, use `map` for that.
@@ -77,9 +76,9 @@ object Region:
       out
 
   extension [T: Pos2d](r: Region[T])
-    /** Whether the corner at point `i` sticks out into the region, like the
-      * corner of a column: the region covers more than 180° around it. A
-      * rectangular room has none, around a rectangular column all four are.
+    /** Whether the corner at point `i` sticks out into the region: the region
+      * covers more than 180° around it. The inside of a rectangle has none, for
+      * its outside all four are.
       */
     @noinline def isOuterCorner(i: Int): Boolean =
       val ps = r.outline.vertices

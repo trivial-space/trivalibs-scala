@@ -2,6 +2,7 @@ package trivalibs.graphics.geometry
 
 import trivalibs.graphics.buffers.F32Array
 import trivalibs.graphics.buffers.F32Layout
+import trivalibs.graphics.buffers.PrimitiveTopology
 import trivalibs.graphics.buffers.VertexArray
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.Vec2Tuple
@@ -39,13 +40,21 @@ type WithNormal[T] = T match
 // BufferedGeometry + builders
 // ===========================================================================
 
-/** GPU-ready geometry produced by [[toBufferedGeometry]]: vertex data of schema
-  * `A` plus an optional index buffer. Pass straight to
-  * `painter.form(geometry = …)`.
+/** Packed geometry on the CPU: the vertices of schema `A` in one typed array,
+  * plus optional indices. No GPU state. The output of the geometry library and
+  * the exchange format with everything outside, such as
+  * `painter.form(geometry = …)`, which uploads it. Built by
+  * [[facesToBufferedGeometry]], [[facesToBufferedGeometryWithNormal]],
+  * [[toBufferedGeometry]] and `Line.toBufferedGeometry`.
+  *
+  * `topology` says how the vertices form triangles, lines or points. All
+  * builders here set it. `null` leaves it open: a new form then takes a triangle
+  * list.
   */
 class BufferedGeometry[A](
     val vertices: VertexArray[A],
     val indices: Opt[Uint16Array | Uint32Array],
+    val topology: Opt[PrimitiveTopology] = null,
 )
 
 // ---------------------------------------------------------------------------
@@ -110,7 +119,7 @@ type UnnamedWithNormal[T] = T match
 //   3. a plain class. Only its vertices are classes, in the buffer it is the
 //      named tuple of its fields, `ClassFields.AsTuple`.
 
-/** The geometry with the names its vertices have in a form. A vertex that is
+/** The geometry with the names its vertices have once packed. A vertex that is
   * only a position (a bare vector, a tuple of two or three numbers) becomes the
   * field `position`, the name [[Pos2d]] and [[Pos3d]] use too. A plain class
   * becomes the named tuple of its fields. All others keep their type. Changes
@@ -199,8 +208,8 @@ private inline def noVertex[T]: Nothing =
 // ---------------------------------------------------------------------------
 
 /** Convert a [[Mesh]] of `Quad`/`Triangle` faces into a [[BufferedGeometry]]
-  * (vertex data + index buffer) ready for `painter.form(geometry = …)`. For
-  * everything that needs shared positions: smooth normals and compact vertices.
+  * (vertex data + index buffer). For everything that needs shared positions:
+  * smooth normals and compact vertices.
   * Plain faces need no mesh, see [[facesToBufferedGeometry]] and
   * [[facesToBufferedGeometryWithNormal]]. `bufferType` picks the vertex
   * strategy and optional generated normals (see [[MeshBufferType]]). The vertex
@@ -208,8 +217,8 @@ private inline def noVertex[T]: Nothing =
   * field qualifies). A bare `Vec3` becomes the field `position`:
   * {{{
   * val mesh = sphereMesh(14, 20)((pos, uv) => (position = pos, uv = uv))
-  * val form = painter.form(geometry =
-  *   toBufferedGeometry(mesh, MeshBufferType.FaceVerticesWithVertexNormal))
+  * // has the fields (position: Vec3, uv: Vec2, normal: Vec3)
+  * toBufferedGeometry(mesh, MeshBufferType.FaceVerticesWithVertexNormal)
   * }}}
   * Each vertex is written field by field at compile-time offsets; nothing is
   * allocated per vertex.
@@ -232,16 +241,16 @@ transparent inline def toBufferedGeometry[T: Pos3d, Extra <: Tuple](
       namedWithNormal[T](buildWithNormal[T, T](mesh, bufferType, stride, write))
 
 /** Triangulate a list of [[Quad]]s / [[Triangle]]s straight into a
-  * [[BufferedGeometry]] for `painter.form(geometry = …)`, one vertex per face
-  * corner. The default for plain faces; with a normal per face it is
+  * [[BufferedGeometry]], one vertex per face corner. The default for plain
+  * faces; with a normal per face it is
   * [[facesToBufferedGeometryWithNormal]]. The vertex type needs no position:
   * any vertex schema works, including a bare `Vec2` for 2D drawing. A bare
   * vector becomes the field `position`. For a single face use
   * `quad.toBufferedGeometry` / `triangle.toBufferedGeometry`.
   * {{{
   * val quads: Arr[Quad[Vec2]] = …
-  * // has the attribute (position: Vec2)
-  * val form = painter.form(geometry = facesToBufferedGeometry(quads))
+  * // has the field (position: Vec2)
+  * facesToBufferedGeometry(quads)
   * }}}
   */
 transparent inline def facesToBufferedGeometry[T](
@@ -261,9 +270,9 @@ transparent inline def facesToBufferedGeometry[T](
   * vertex type of the geometry is [[WithNormal]] of it:
   * {{{
   * type V = (position: Vec3, uv: Vec2)
-  * val walls: Arr[Quad[V]] = …
-  * // has the attributes (position: Vec3, uv: Vec2, normal: Vec3)
-  * val form = painter.form(geometry = facesToBufferedGeometryWithNormal(walls))
+  * val quads: Arr[Quad[V]] = …
+  * // has the fields (position: Vec3, uv: Vec2, normal: Vec3)
+  * facesToBufferedGeometryWithNormal(quads)
   * }}}
   * Bare `Vec3` corners, as in `box.faces`, give
   * `(position: Vec3, normal: Vec3)`. A plain tuple works with an own [[Pos3d]]
@@ -340,6 +349,7 @@ def buildFaceList[T, A](
   BufferedGeometry(
     new VertexArray[A](data, vertexCount),
     faceIndices(faces, vertexCount),
+    PrimitiveTopology.TriangleList,
   )
 
 /** [[buildFaceList]] plus a normal per face: the one in `known`, or else
@@ -369,6 +379,7 @@ def buildFaceListWithNormal[T: Pos3d, A](
   BufferedGeometry(
     new VertexArray[A](data, vertexCount),
     faceIndices(faces, vertexCount),
+    PrimitiveTopology.TriangleList,
   )
 
 /** The three `…WithNormal` strategies, picked by `bufferType`. */
@@ -418,6 +429,7 @@ def buildFaceVerticesWithVertexNormal[T: Pos3d, A](
   BufferedGeometry(
     new VertexArray[A](data, vertexCount),
     faceIndices(faces, vertexCount),
+    PrimitiveTopology.TriangleList,
   )
 
 /** [[MeshBufferType.CompactVertices]]: one vertex per distinct position. */
@@ -437,6 +449,7 @@ def buildCompactVertices[T: Pos3d, A](
   BufferedGeometry(
     new VertexArray[A](data, vertexCount),
     compactIndices(mesh, vertexCount),
+    PrimitiveTopology.TriangleList,
   )
 
 /** [[MeshBufferType.CompactVerticesWithNormal]]. */
@@ -460,6 +473,7 @@ def buildCompactVerticesWithNormal[T: Pos3d, A](
   BufferedGeometry(
     new VertexArray[A](data, vertexCount),
     compactIndices(mesh, vertexCount),
+    PrimitiveTopology.TriangleList,
   )
 
 // ---------------------------------------------------------------------------

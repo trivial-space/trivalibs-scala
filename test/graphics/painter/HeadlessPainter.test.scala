@@ -2,7 +2,11 @@ package trivalibs.graphics.painter
 
 import munit.FunSuite
 import org.scalajs.dom.HTMLCanvasElement
+import trivalibs.graphics.geometry.BufferedGeometry
+import trivalibs.graphics.geometry.Line
+import trivalibs.graphics.geometry.LineAttribs
 import trivalibs.graphics.geometry.Triangle
+import trivalibs.graphics.geometry.facesToBufferedGeometry
 import trivalibs.utils.js.jsError
 import trivalibs.prelude.core.{*, given}
 import trivalibs.prelude.painter.{*, given}
@@ -902,6 +906,65 @@ class HeadlessPainterTest extends FunSuite:
           pixels(img),
           Seq.fill(4)(Seq(0.0, 255.0, 0.0, 255.0)).flatten,
         )
+
+  // The line fills the target. Its vertices drawn as a triangle list would
+  // leave half of it empty.
+  test("a form takes the topology of its geometry, unless it has its own"):
+    painterOn(PixelImage(2, 2)).flatMap: p =>
+      val shade = p.shade[(position: Vec2), EmptyTuple, EmptyTuple]: program =>
+        program.vert: ctx =>
+          ctx.out.position := vec4(ctx.in.position, 0.0, 1.0)
+        program.frag: ctx =>
+          ctx.out.color := vec4(0.0, 1.0, 0.0, 1.0)
+      val line = Line
+        .fromPoints(2.0, Arr(Vec2(-1.0, 0.0), Vec2(1.0, 0.0)))
+        .toBufferedGeometry()
+      val filledLater = p.form[LineAttribs]()
+      filledLater.set(geometries = Arr(line))
+      val overridden =
+        p.form[LineAttribs](topology = PrimitiveTopology.TriangleList)
+      overridden.set(geometry = line)
+      assert(overridden.topology == PrimitiveTopology.TriangleList)
+      val face = facesToBufferedGeometry(
+        Arr(Triangle(Vec2(0.0, 0.0), Vec2(1.0, 0.0), Vec2(0.0, 1.0))),
+      )
+      val strip = BufferedGeometry(
+        face.vertices,
+        face.indices,
+        PrimitiveTopology.TriangleStrip,
+      )
+      intercept[js.JavaScriptException](p.form(geometries = Arr(face, strip)))
+      p.form(
+        geometries = Arr(face, strip),
+        topology = PrimitiveTopology.TriangleList,
+      )
+      val changing = p.form(geometry = strip)
+      assert(changing.topology == PrimitiveTopology.TriangleStrip)
+      changing.set(geometry = face)
+      assert(changing.topology == PrimitiveTopology.TriangleList)
+      changing.set(topology = PrimitiveTopology.LineStrip)
+      changing.set(geometry = strip)
+      assert(changing.topology == PrimitiveTopology.LineStrip)
+      changing.set(topology = null)
+      assert(changing.topology == PrimitiveTopology.TriangleStrip)
+      changing.set(geometry = face)
+      assert(changing.topology == PrimitiveTopology.TriangleList)
+      changing.set(geometry = strip)
+      changing.set(vertices = face.vertices)
+      assert(changing.topology == PrimitiveTopology.TriangleList)
+      val a = p.panel(shape = p.shape(p.form(geometry = line), shade))
+      val b = p.panel(shape = p.shape(filledLater, shade))
+      val c = p.panel(shape = p.shape(overridden, shade))
+      p.paint(a, b, c)
+      val full = Seq.fill(4)(Seq(0.0, 255.0, 0.0, 255.0)).flatten
+      for
+        imageA <- p.showTo(a, PixelImage(2, 2)).toFuture
+        imageB <- p.showTo(b, PixelImage(2, 2)).toFuture
+        imageC <- p.showTo(c, PixelImage(2, 2)).toFuture
+      yield
+        assertEquals(pixels(imageA), full)
+        assertEquals(pixels(imageB), full)
+        assertNotEquals(pixels(imageC), full)
 
   test("bind groups are built once and survive raw uniform updates"):
     painterOn(PixelImage(1, 1)).map: p =>

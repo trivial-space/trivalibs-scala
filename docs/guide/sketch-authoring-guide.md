@@ -91,7 +91,8 @@ paint   = render panels off-screen;  show = present one to the canvas
 ### 2a. 3D geometry — lists of faces (the default path)
 
 For anything beyond a single primitive, build a list of `Quad`/`Triangle` faces
-and convert it. [geometry.md](geometry.md) has all types and builders.
+and pack it into a `BufferedGeometry`, vertices and indices on the CPU. `p.form`
+uploads it to the GPU. [geometry.md](geometry.md) has all types and builders.
 
 | Geometry                                                          | Function                                       |
 | ----------------------------------------------------------------- | ---------------------------------------------- |
@@ -218,10 +219,15 @@ p.shape(form, colorShade)  // attribs (position, color): compile error
 - **Vertices without names are the exception**: they match by order, see
   [below](#vertices-without-names-match-by-order).
 - **`form.set` keeps the vertex type.** An empty form, filled later, names it:
-  `p.form[LineAttribs](topology = …)`.
+  `p.form[LineAttribs]()`.
+- **The topology comes with the geometry**: a triangle list for faces, a strip
+  for lines. A `topology = …` set on the form wins over it, also for geometry
+  set later, until `form.set(topology = null)`. Raw vertices have none, they are
+  drawn as a triangle list unless the form has its own.
 - **The vertices can be a class** with all the data, while the shades name what
-  they read. The form then has the named tuple of its fields. See
-  [Named tuple or class](geometry.md#named-tuple-or-class).
+  they read. The form then has the named tuple of its fields, which
+  [Named tuple or class](geometry.md#named-tuple-or-class) takes from the class
+  as `Attribs`: `p.form[SurfaceVertex.Attribs]()` is an empty form for it.
 - **Code for forms of any vertex type** is `inline` if it calls `p.shape`,
   because the check needs the type, or it takes the finished shape. Code that
   creates such forms takes `[A: VertexFields]`.
@@ -263,12 +269,12 @@ logical thing is made of many chunks — e.g. a polyline that `line2d` split int
 fragments at its sharp corners:
 
 ```scala
-val form = p.form(
-  geometries = fragments,                      // Arr[BufferedGeometry[LineAttribs]]
-  topology   = PrimitiveTopology.TriangleStrip,
-)
+val form = p.form(geometries = fragments) // Arr[BufferedGeometry[LineAttribs]]
 // raw-vertex sibling: p.form(verticesAll = arrOfVertexArrays)
 ```
+
+Geometries with different topologies are an error, unless the form has its own
+`topology`.
 
 Reassigning geometry (`form.set(...)`, same params) is cheap enough to do per
 frame: buffers are reused while the new data still fits and only reallocated

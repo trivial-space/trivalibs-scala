@@ -64,17 +64,6 @@ object AddressMode:
   val MirrorRepeat: AddressMode = "mirror-repeat"
   extension (a: AddressMode) inline def toJs: js.Any = a.asInstanceOf[js.Any]
 
-/** Vertex primitive topology for a [[Form]] (default `TriangleList`). */
-opaque type PrimitiveTopology = String
-object PrimitiveTopology:
-  val TriangleList: PrimitiveTopology = "triangle-list"
-  val TriangleStrip: PrimitiveTopology = "triangle-strip"
-  val LineList: PrimitiveTopology = "line-list"
-  val LineStrip: PrimitiveTopology = "line-strip"
-  val PointList: PrimitiveTopology = "point-list"
-  extension (t: PrimitiveTopology)
-    inline def toJs: js.Any = t.asInstanceOf[js.Any]
-
 /** Face-culling mode for a [[Shape]] (default `None`). */
 opaque type CullMode = String
 object CullMode:

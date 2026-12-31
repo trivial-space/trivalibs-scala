@@ -1,6 +1,7 @@
 package trivalibs.graphics.geometry
 
 import munit.FunSuite
+import trivalibs.graphics.buffers.PrimitiveTopology
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*
@@ -227,6 +228,8 @@ class Line2dTest extends FunSuite:
     assert(geom.indices != null)
     // the strip walks both outlines in lockstep: 2 indices per iteration
     assertEquals(geom.indices.asInstanceOf[Uint16Array].length, 10)
+    val strip: Opt[PrimitiveTopology] = PrimitiveTopology.TriangleStrip
+    assertEquals(geom.topology, strip)
 
   test("toBufferedGeometry uv: caps at v=0.5, sides at 0 / 1, u spans 0..1"):
     val line = Line.fromPoints(

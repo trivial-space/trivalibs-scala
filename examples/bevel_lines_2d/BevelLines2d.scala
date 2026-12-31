@@ -88,10 +88,7 @@ def main(): Unit =
     val size = p.binding[Vec2]
 
     // All fragments of the split stroke live in one form, drawn in sequence.
-    val form = p.form(
-      geometries = generateGeometry(p.width, p.height),
-      topology = PrimitiveTopology.TriangleStrip,
-    )
+    val form = p.form(geometries = generateGeometry(p.width, p.height))
 
     val shape = p.shape(form, shade).bind("size" := size)
 

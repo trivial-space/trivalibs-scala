@@ -137,6 +137,24 @@ class VertexFitTest extends FunSuite:
       !typeChecks("form[Vec2].set(vertices = (??? : VertexArray[Vec3]))"),
     )
 
+  // ---- topology ----
+
+  test("the geometries of a form share one topology"):
+    def buffers(topology: Opt[PrimitiveTopology]) =
+      val b = FormBuffers()
+      b.topology = topology
+      b
+    val open = buffers(null)
+    val list = buffers(PrimitiveTopology.TriangleList)
+    val strip = buffers(PrimitiveTopology.TriangleStrip)
+    val stripTopology: Opt[PrimitiveTopology] = PrimitiveTopology.TriangleStrip
+    assert(sharedTopology(Arr(open, open), 2) == null)
+    assertEquals(sharedTopology(Arr(open, strip, strip), 3), stripTopology)
+    assertEquals(sharedTopology(Arr(strip, list), 1), stripTopology)
+    val error = intercept[js.JavaScriptException]:
+      sharedTopology(Arr(list, strip), 2)
+    assert(error.getMessage.contains("triangle-list and triangle-strip"))
+
   // ---- geometry with a generated normal ----
 
   type V = (position: Vec3, uv: Vec2)

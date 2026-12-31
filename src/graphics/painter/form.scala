@@ -1,5 +1,6 @@
 package trivalibs.graphics.painter
 
+import trivalibs.graphics.buffers.PrimitiveTopology
 import trivalibs.graphics.buffers.VertexArray
 import trivalibs.graphics.geometry.BufferedGeometry
 import trivalibs.graphics.painter.*
@@ -34,12 +35,35 @@ private[painter] class FormBuffers:
   var indexCount: Int = 0
   var indexFormat: String = "uint16"
 
+  /** The topology of the uploaded geometry, `null` if it has none. */
+  var topology: Opt[PrimitiveTopology] = null
+
 /** The fields of a form's vertices, in buffer order (see
   * [[SchemaFields.vertex]]). One object per distinct layout and painter:
   * [[Painter.vertexLayout]] hands out the same one for equal fields, so its
   * `id` stands for the layout in the pipeline cache key.
   */
 private[painter] final class VertexLayout(val id: Int, val fields: SchemaFields)
+
+/** The topology of the first `count` buffers, or `null` if none has one. An
+  * error if they differ, because a form draws all its buffers with one.
+  */
+private[painter] def sharedTopology(
+    buffers: Arr[FormBuffers],
+    count: Int,
+): Opt[PrimitiveTopology] =
+  var shared: Opt[PrimitiveTopology] = null
+  var i = 0
+  while i < count do
+    val own = buffers(i).topology
+    if own != null then
+      if shared == null then shared = own
+      else if shared != own then
+        throw jsError(
+          s"The geometries of a form need the same topology, found $shared and $own. Use one form for each, or set `topology` on the form to choose one for all.",
+        )
+    i += 1
+  shared
 
 /** GPU geometry for a [[Shape]]: one or more vertex buffers (each with an
   * optional index buffer) plus topology and front-face winding. Create via
@@ -66,9 +90,16 @@ class Form[A] private[painter] (
 ):
   private[painter] val buffers: Arr[FormBuffers] = Arr()
   private[painter] var activeBuffers: Int = 0
+
+  /** The topology the form is drawn with, see [[refreshTopology]]. */
   private[painter] var topology: PrimitiveTopology =
     PrimitiveTopology.TriangleList
   private[painter] var frontFace: FrontFace = FrontFace.CCW
+
+  /** The topology set on the form itself, `null` to take the one of the
+    * geometry.
+    */
+  private var ownTopology: Opt[PrimitiveTopology] = null
 
   /** The index format shared by all indexed buffers of this form, or `null`
     * when nothing is indexed. A strip-topology pipeline has to declare it (see
@@ -89,23 +120,28 @@ class Form[A] private[painter] (
     *
     * A vertex-only upload (`vertices` / `verticesAll`) clears the index buffer
     * of the buffers it writes — vertices and indices are always set together.
+    *
+    * The topology comes from the geometry, and is a triangle list if that has
+    * none, as with raw vertices. A `topology` set on the form, here or in an
+    * earlier call, wins over it and stays for all later geometry, until
+    * `topology = null` goes back to the one of the geometry.
     */
   def set(
       geometry: Maybe[BufferedGeometry[A]] = Maybe.Not,
       vertices: Maybe[VertexArray[A]] = Maybe.Not,
       geometries: Maybe[Arr[BufferedGeometry[A]]] = Maybe.Not,
       verticesAll: Maybe[Arr[VertexArray[A]]] = Maybe.Not,
-      topology: Maybe[PrimitiveTopology] = Maybe.Not,
+      topology: Maybe[Opt[PrimitiveTopology]] = Maybe.Not,
       frontFace: Maybe[FrontFace] = Maybe.Not,
   ): this.type =
-    topology.foreach(v => this.topology = v)
+    topology.foreach(v => ownTopology = v)
     frontFace.foreach(v => this.frontFace = v)
     geometry.foreach: geo =>
-      upload(0, geo.vertices, geo.indices, false)
+      upload(0, geo.vertices, geo.indices, geo.topology, false)
       activeBuffers = 1
       refreshIndexFormat()
     vertices.foreach: verts =>
-      upload(0, verts, null, false)
+      upload(0, verts, null, null, false)
       activeBuffers = 1
       refreshIndexFormat()
     geometries.foreach: geos =>
@@ -121,18 +157,29 @@ class Form[A] private[painter] (
       i = 0
       while i < geos.length do
         val geo = geos(i)
-        upload(i, geo.vertices, geo.indices, use32)
+        upload(i, geo.vertices, geo.indices, geo.topology, use32)
         i += 1
       activeBuffers = geos.length
       refreshIndexFormat()
     verticesAll.foreach: all =>
       var i = 0
       while i < all.length do
-        upload(i, all(i), null, false)
+        upload(i, all(i), null, null, false)
         i += 1
       activeBuffers = all.length
       refreshIndexFormat()
+    refreshTopology()
     this
+
+  /** The form's own topology, or else the one of its geometry, or else a
+    * triangle list.
+    */
+  private def refreshTopology(): Unit =
+    val own = ownTopology
+    if own != null then topology = own
+    else
+      topology = sharedTopology(buffers, activeBuffers)
+        .getOr(PrimitiveTopology.TriangleList)
 
   /** The format of the first indexed active buffer — they all share one after
     * `set` (see the widening above), so the first one speaks for the form.
@@ -150,10 +197,12 @@ class Form[A] private[painter] (
       index: Int,
       verts: VertexArray[A],
       indices: Opt[Uint16Array | Uint32Array],
+      topology: Opt[PrimitiveTopology],
       widenTo32: Boolean,
   ): Unit =
     while buffers.length <= index do buffers.push(FormBuffers())
     val b = buffers(index)
+    b.topology = topology
     uploadVertices(b, verts)
     if indices != null then uploadIndices(b, indices, widenTo32)
     else

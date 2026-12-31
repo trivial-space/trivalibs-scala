@@ -1,6 +1,7 @@
 package trivalibs.graphics.geometry
 
 import trivalibs.graphics.buffers.F32Array
+import trivalibs.graphics.buffers.PrimitiveTopology
 import trivalibs.graphics.buffers.VertexArray
 import trivalibs.graphics.interpolation.Lerp
 import trivalibs.graphics.math.*
@@ -690,10 +691,8 @@ object Line:
     line
 
   extension [T](line: Line[T])
-    /** Expand the line into a triangle-strip quad mesh with mitre joins, ready
-      * for `painter.form(geometry = …, topology =
-      * PrimitiveTopology.TriangleStrip)`. The shader `Attribs` is
-      * [[LineAttribs]].
+    /** Expand the line into a quad mesh with mitre joins, packed as a triangle
+      * strip with vertices of type [[LineAttribs]].
       *
       * The last four parameters describe this line's place in a longer stroke;
       * `toBufferedGeometries` fills them in for you.
@@ -920,14 +919,15 @@ object Line:
       BufferedGeometry(
         new VertexArray[LineAttribs](out, vertCount),
         makeIndexArray(indices, vertCount),
+        PrimitiveTopology.TriangleStrip,
       )
 
   extension [T](lines: Arr[Line[T]])
     /** Expand stroke fragments (typically from [[Line.splitAtAngle]]) into one
       * geometry each, threading the shared stroke length and the neighbouring
       * fragments' directions through so the result reads as a single continuous
-      * brush mark. Feed straight into
-      * `painter.form(geometries = …, topology = PrimitiveTopology.TriangleStrip)`.
+      * brush mark. To draw them as one, pass all to
+      * `painter.form(geometries = …)`.
       *
       * `totalLength` overrides the length `uv.x` is normalised against, which is
       * otherwise the sum of `lines`. Pass the finished stroke's length when

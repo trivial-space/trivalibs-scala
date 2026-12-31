@@ -274,6 +274,23 @@ building a writer.
 **Priority:** Low — no sketch crosses the budget today. Revisit when one does,
 or when geometry is regenerated per frame.
 
+### 🔄 `BufferedGeometry` knows its fields at runtime
+
+**Gap:** `BufferedGeometry` is the exchange format for packed geometry, but the
+names and formats of its vertex fields exist only in its type `A`. So code that
+writes a model file has to be `inline` or take `VertexFields[A]`, as
+`painter.form` does, and a reader has to know `A` before it opens the file.
+
+**Open:**
+
+- Writing works with `VertexFields[A]`. It lives in `graphics.shader`, which a
+  file writer should not need.
+- Reading a file with unknown fields needs a layout at runtime, and a checked
+  step from there to a known `A`.
+
+**Priority:** Low — nothing reads or writes model files yet. Decide with the
+first importer or exporter.
+
 ### 🔄 Additions to the geometry library
 
 Roughly noted, not designed. Each is built when something needs it, by the

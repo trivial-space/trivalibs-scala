@@ -76,6 +76,30 @@ class BuffersTest extends FunSuite:
     val ui = bg.indices.asInstanceOf[scala.scalajs.js.typedarray.Uint16Array]
     assertEquals(ui.toArray.toList.drop(6), List(4, 5, 6, 4, 6, 7))
 
+  test("faces and meshes are packed as a triangle list"):
+    val list: Opt[PrimitiveTopology] = PrimitiveTopology.TriangleList
+    val mesh = quadMesh()
+    assertEquals(facesToBufferedGeometry(mesh.faces).topology, list)
+    assertEquals(facesToBufferedGeometryWithNormal(mesh.faces).topology, list)
+    assertEquals(
+      toBufferedGeometry(mesh, MeshBufferType.CompactVertices).topology,
+      list,
+    )
+    assertEquals(
+      toBufferedGeometry(
+        mesh,
+        MeshBufferType.FaceVerticesWithVertexNormal,
+      ).topology,
+      list,
+    )
+    assertEquals(
+      toBufferedGeometry(
+        mesh,
+        MeshBufferType.CompactVerticesWithNormal,
+      ).topology,
+      list,
+    )
+
   // ---------------------------------------------------------------------------
   // facesToBufferedGeometryWithNormal
   // ---------------------------------------------------------------------------

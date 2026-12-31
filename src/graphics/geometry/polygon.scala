@@ -473,10 +473,7 @@ object Quad:
 
     /** This quad alone as a [[BufferedGeometry]] (4 vertices, indexed as two
       * triangles) — see [[facesToBufferedGeometry]]. Needs no [[Pos3d]],
-      * so a `Quad[Vec2]` works for 2D drawing:
-      * {{{
-      * painter.form(geometry = quad.toBufferedGeometry)
-      * }}}
+      * so a `Quad[Vec2]` works for 2D drawing.
       */
     transparent inline def toBufferedGeometry: Any =
       cornersToBufferedGeometry[T](q)

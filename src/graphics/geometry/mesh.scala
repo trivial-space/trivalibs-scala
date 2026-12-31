@@ -21,10 +21,10 @@ class FaceData(var normal: Opt[Vec3], val section: Int)
 
 /** A collection of [[Face]]s (triangles/quads) that knows which of them share a
   * position. Needed for smooth normals, compact vertices, [[map]] / [[flatMap]]
-  * over faces and sections. Plain faces go into a form without it, see
+  * over faces and sections. Plain faces are packed without it, see
   * [[facesToBufferedGeometry]]. Construct from faces with
-  * `Mesh(faces)` / `Mesh.apply`, transform with [[map]] / [[flatMap]], then hand
-  * to [[toBufferedGeometry]] for `painter.form`. The vertex type `T` needs a
+  * `Mesh(faces)` / `Mesh.apply`, transform with [[map]] / [[flatMap]], then
+  * pack with [[toBufferedGeometry]]. The vertex type `T` needs a
   * [[Pos3d]] (any named tuple with a `position: Vec3` field). Generators like
   * [[Box]] and [[sphereMesh]] / [[Grid]] produce faces or meshes directly.
   */

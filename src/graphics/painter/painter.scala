@@ -655,12 +655,15 @@ class Painter private[painter] (
     * a `BufferedGeometry` (from the geometry/mesh helpers, supports indices) or
     * a raw `VertexArray` (from `allocateAttribs`). `geometries` / `verticesAll`
     * take an `Arr` of those instead: several geometry buffers drawn in
-    * sequence as one shape (see [[Form]]). `topology` defaults to triangle-list
-    * and `frontFace` to CCW. Reassign later with `form.set(...)`, which reuses
-    * the GPU buffers while the new data fits.
+    * sequence as one shape (see [[Form]]). `topology` defaults to the one of the
+    * geometry, or a triangle list if it has none. Passed here, it wins over the
+    * one of every geometry, also of later ones, until
+    * `form.set(topology = null)`. `frontFace` defaults to CCW.
+    * Reassign later with `form.set(...)`, which reuses the GPU buffers while the
+    * new data fits.
     *
     * The vertex type `A` comes from the geometry. A form created empty, to be
-    * filled later, names it: `painter.form[LineAttribs](topology = …)`.
+    * filled later, names it: `painter.form[LineAttribs]()`.
     */
   def form[A](
       geometry: Maybe[BufferedGeometry[A]] = Maybe.Not,
