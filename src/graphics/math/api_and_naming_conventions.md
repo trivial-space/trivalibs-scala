@@ -149,8 +149,8 @@ m.rotateX(angle)  // -> Mat  (new allocation)
 - Rotations multiply on the right: `m.rotateX(a)` is `m * Mat4.fromRotationX(a)`
   (likewise `Y`, `Z`, on `Mat3`, and `Mat2`'s `m.rotate(a)` with
   `Mat2.fromRotation(a)`); the `Self` / `To` forms compute the same
-- Beyond WGSL: `lerp` (alias of `mix`), `fit…`, `quadraticBezier` /
-  `cubicBezier`
+- Beyond WGSL: `lerp` (alias of `mix`), `fit…`, `flipY` (`Vec2`),
+  `quadraticBezier` / `cubicBezier`
 
 ### MutableOps — `Self` (in-place) and `To` (write to target)
 

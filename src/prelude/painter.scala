@@ -58,8 +58,6 @@ object painter:
   // GPU-only hash extensions (`x.hash`, `u.hashU`, `u.hash1`); their
   // receivers are shader types only.
   export trivalibs.graphics.shader.lib.random.`hash$package`.{*, given}
-  // GPU-only `screenUv(clip)`.
-  export trivalibs.graphics.shader.lib.coords.`coords$package`.{*, given}
 
   // ── trivalibs.graphics.math.cpu ────────────────────────────────────────────
   export trivalibs.graphics.math.cpu.`package$package`.{*, given}

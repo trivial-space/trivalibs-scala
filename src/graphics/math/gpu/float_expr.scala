@@ -295,7 +295,8 @@ given Vec2BaseG[FloatExpr, Vec2Expr]:
   * scalar), `.perp` (Vec2), `.mix`,
   * `.clamp`/`.clamp01`, `.min`/`.max`, `.abs`/`.floor`/`.fract`/`.sqrt`/
   * `.inverseSqrt`/`.trunc`/`.exp2`, `.pow` (vector or scalar exponent),
-  * `.smoothstep` (vector or scalar edges), `.fit0111`/ `.fit1101`, and swizzles
+  * `.smoothstep` (vector or scalar edges), `.fit0111`/ `.fit1101`,
+  * `.flipY` (Vec2, for a `uv`), and swizzles
   * (`.xy`, `.xyz`, `.rgb`, `.wzyx`, …). Same surface as the GPU `Expr[T]` so
   * shader code reads like the CPU `Vec*` API.
   */
@@ -385,6 +386,9 @@ given Vec2ImmutableOpsG[FloatExpr, Vec2Expr]:
     override def clamp01: Vec2Expr = Vec2Expr(s"saturate(${v.wgsl})")
     override def fit0111: Vec2Expr = Vec2Expr(s"(${v.wgsl} * 2.0 - 1.0)")
     override def fit1101: Vec2Expr = Vec2Expr(s"(${v.wgsl} * 0.5 + 0.5)")
+    override def flipY: Vec2Expr = Vec2Expr(
+      s"(${v.wgsl} * vec2<f32>(1.0, -1.0) + vec2<f32>(0.0, 1.0))",
+    )
     @annotation.targetName("mixVecG")
     override def mix(b: Vec2Expr, t: Vec2Expr): Vec2Expr =
       Vec2Expr(s"mix(${v.wgsl}, ${b.wgsl}, ${t.wgsl})")

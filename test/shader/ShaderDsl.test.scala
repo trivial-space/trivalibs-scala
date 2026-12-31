@@ -80,6 +80,12 @@ class ShaderDslTest extends FunSuite:
     assertEquals(a.perp.toString, "(a.yx * vec2<f32>(-1.0, 1.0))")
     assertEquals((a + b).perp.toString, "((a + b).yx * vec2<f32>(-1.0, 1.0))")
 
+  test("Vec2Expr flipY emits its operand once"):
+    assertEquals(
+      (Vec2Expr("a") + Vec2Expr("b")).flipY.toString,
+      "((a + b) * vec2<f32>(1.0, -1.0) + vec2<f32>(0.0, 1.0))",
+    )
+
   test("transpose of a matrix expression produces native WGSL"):
     assertEquals(Mat2Expr("m").transpose.toString, "transpose(m)")
     assertEquals(Mat3Expr("m").transpose.toString, "transpose(m)")

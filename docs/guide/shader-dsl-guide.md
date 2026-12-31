@@ -199,7 +199,8 @@ GPU expressions mirror the CPU math surface, so shader code reads like CPU code:
 - **vectors** (`Vec2/3/4Expr`): component-wise `+ - * /` (vector or scalar),
   `.dot .cross .length .distance .normalize .mix .clamp .min .max .abs .fract`,
   swizzles `.xy .xyz .rgb .wzyx …`. On a `Vec2Expr`, `.cross` is a scalar, and
-  `.perp` turns 90° to the left. The CPU vectors have the same operations.
+  `.perp` turns 90° to the left and `.flipY` is `(x, 1 - y)`, for a `uv`. The
+  CPU vectors have the same operations.
 - **constructors**: `vec2(x,y)`, `vec3(xy, z)`, `vec4(rgb, 1.0)`,
   `vec3(scalar)`. Scalars and shorter vectors combine in any split
   (`vec4(xy, zw)`, `vec4(x, y, zw)`), like `Vec3(…)` and `Vec4(…)` on the CPU.
@@ -359,7 +360,7 @@ depth + an inverse view-projection in a resolve pass:
 
 ```scala
 val d   = ctx.textures.depth.load(ivec2(ctx.in.uv * ctx.bindings.res))
-val ndc = vec3(ctx.in.uv.x * 2.0 - 1.0, 1.0 - ctx.in.uv.y * 2.0, d)
+val ndc = vec3(ctx.in.uv.flipY.fit0111, d)
 val wh  = ctx.bindings.invVp * vec4(ndc, 1.0)
 val world = wh.xyz / wh.w
 ```
@@ -593,7 +594,7 @@ val bg: Vec3    = Vec3(hue, 0.8, 0.5).hsv2rgb // CPU: inlined scalar kernel
 val c: Vec3Expr = vec3(hue, 0.8, 0.5).hsv2rgb // GPU: emits color_hsv2rgb(…)
 ```
 
-`Hash`, `Blur`, `LineCross` and `Screen` are GPU-only; CPU randomness is
+`Hash`, `Blur` and `LineCross` are GPU-only; CPU randomness is
 `trivalibs.utils.random`.
 
 **A noise that repeats without a seam** every `size` units needs a whole-number
@@ -601,19 +602,30 @@ val c: Vec3Expr = vec3(hue, 0.8, 0.5).hsv2rgb // GPU: emits color_hsv2rgb(…)
 is multiplied by `period / size`. In 2D the period along y has to be even.
 
 **Reading a panel at the place of the fragment on the screen**, such as a
-reflection painted with the same view: `screenUv(clip)`. The vertex shader
-passes its clip-space position on, the fragment shader calculates the `uv` from
-it. It needs no uniform with the size of the panel, unlike
-`ctx.fragCoord.xy / size`.
+reflection painted with the same view, needs a screen `uv`. There are two ways,
+take whichever is more convenient in the sketch.
+
+With the size of the panel that is painted, as a uniform:
+
+```scala
+// frag:
+val screenUv = ctx.fragCoord.xy / ctx.bindings.size
+```
+
+Or from the clip-space position, as a varying and without the size:
 
 ```scala
 // vert, with a varying `clip: Vec4` and `val clip = LetVec4("clip")`:
 clip := ctx.bindings.vp * vec4(ctx.in.position, 1.0),
 ctx.out.position := clip,
 ctx.out.clip := clip,
-// frag:
-ctx.out.color := ctx.textures.reflection(screenUv(ctx.in.clip), ctx.bindings.samp)
+// frag, y is flipped because clip space has y up:
+val clip = ctx.in.clip
+val screenUv = (clip.xy / clip.w).fit1101.flipY
 ```
+
+The division by `w` belongs into the fragment shader. A `uv` calculated per
+vertex is bent by the perspective.
 
 ## Raw WGSL bodies
 

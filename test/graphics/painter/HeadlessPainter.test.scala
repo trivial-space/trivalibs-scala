@@ -623,9 +623,9 @@ class HeadlessPainterTest extends FunSuite:
       panel.set(width = 3)
       assertPaintedAt(panel, 3, 6)
 
-  // ---- screenUv ----
+  // ---- clip position as a varying ----
 
-  test("screenUv is the place of a fragment on the screen, in perspective"):
+  test("a clip position gives the place on the screen, in perspective"):
     painterOn(PixelImage(8, 6)).flatMap: p =>
       // The vertices differ in `w`, so the triangle is seen in perspective.
       val shade =
@@ -636,7 +636,9 @@ class HeadlessPainterTest extends FunSuite:
               ctx.out.position := ctx.in.position,
             )
           program.frag: ctx =>
-            ctx.out.color := vec4(screenUv(ctx.in.clip), 0.0, 1.0)
+            val clip = ctx.in.clip
+            val screenUv = (clip.xy / clip.w).fit1101.flipY
+            ctx.out.color := vec4(screenUv, 0.0, 1.0)
       val vertices = allocateAttribs[(position: Vec4)](3)
       vertices(0).set0(-1.0, -1.0, 0.5, 1.0)
       vertices(1).set0(12.0, -4.0, 2.0, 4.0)

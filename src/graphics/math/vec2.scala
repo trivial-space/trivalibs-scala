@@ -78,6 +78,12 @@ trait Vec2ImmutableOpsG[Num, Vec]:
     def clamp01: Vec
     def fit0111: Vec
     def fit1101: Vec
+
+    /** `(x, 1 - y)`: a `uv` whose y runs the other way, between the top left
+      * origin of textures and a bottom left one. For values from -1 to 1, such
+      * as clip space, change the range first: `clip.fit1101.flipY`.
+      */
+    def flipY: Vec
     @scala.annotation.targetName("mixVecG")
     def mix(b: Vec, t: Vec): Vec
     @scala.annotation.targetName("mixScalarG")
@@ -265,6 +271,8 @@ trait Vec2ImmutableOps[Vec]:
     def fit0111: Vec = create(v.x.fit0111, v.y.fit0111)
     @inline
     def fit1101: Vec = create(v.x.fit1101, v.y.fit1101)
+    @inline
+    def flipY: Vec = create(v.x, 1.0 - v.y)
     @scala.annotation.targetName("mixVec")
     @inline
     def mix(b: Vec, t: Vec): Vec =
