@@ -422,7 +422,9 @@ in `utils/bufferdata.scala`.
 ## Conventions
 
 - **Examples**: Each implementation step gets a new example in `examples/`.
-  Previous examples are never deleted and must keep compiling.
+  Previous examples are never deleted and must keep compiling. No type
+  annotation on a value where the type is inferred: it would suggest that users
+  have to write it.
 - When writing new shader code in examples, prefer the scala shader DSL over raw
   WGSL strings.
 - **Plain data, type classes, extensions.** The default for all library design:

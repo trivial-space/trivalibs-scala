@@ -22,12 +22,11 @@ def main(): Unit =
 
     val box = Box(Vec3.zero, 1.4, 1.4, 1.4)
     val faces = box.faces((corner, uvw) =>
-      (position = corner, uv = Vec2((uvw.x + uvw.z) / 2.0, uvw.y)): BoxVertex,
+      (position = corner, uv = Vec2((uvw.x + uvw.z) / 2.0, uvw.y)),
     )
 
     // All attributes of the geometry: position, uv and the generated normal.
-    val form: Form[WithNormal[BoxVertex]] =
-      painter.form(geometry = facesToBufferedGeometryWithNormal(faces))
+    val form = painter.form(geometry = facesToBufferedGeometryWithNormal(faces))
 
     type Uniforms = (mvp: VertexUniform[Mat4])
 

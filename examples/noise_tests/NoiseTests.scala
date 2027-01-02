@@ -19,7 +19,7 @@ import scala.scalajs.js.annotation.*
 
 // 4×2 grid showing 8 float-output hash functions using DSL if/else.
 // Top row: scalar hashes. Bottom row: vec hashes.
-private val hashDisplay: WgslFn[(uv: Vec2, time: Float), Vec4] =
+private val hashDisplay =
   WgslFn
     .dsl[(uv: Vec2, time: Float), Vec4]("hash_display"): (p, ret) =>
       val N = LetFloat("N")

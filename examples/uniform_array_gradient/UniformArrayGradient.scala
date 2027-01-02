@@ -33,7 +33,7 @@ import scala.scalajs.js.annotation.*
   * and this many stops; `count` says how many are live.
   */
 type MaxStops = 8
-val MaxStops: Int = valueOf[MaxStops]
+val MaxStops = valueOf[MaxStops]
 
 val BandCount = 6
 val Gap = 0.02
