@@ -59,7 +59,7 @@ private[painter] def sharedTopology(
     if own != null then
       if shared == null then shared = own
       else if shared != own then
-        throw jsError(
+        throwError(
           s"The geometries of a form need the same topology, found $shared and $own. Use one form for each, or set `topology` on the form to choose one for all.",
         )
     i += 1

@@ -79,12 +79,12 @@ class Grid[T](val coordOps: CoordOps = CoordOps.ClampToEdge):
 
   def addCol(vals: Arr[T]): Unit =
     if width > 0 && vals.length != height then
-      throw jsError(s"addCol: length ${vals.length} != height $height")
+      throwError(s"addCol: length ${vals.length} != height $height")
     _cols.push(vals)
 
   def addRow(vals: Arr[T]): Unit =
     if vals.length != width then
-      throw jsError(s"addRow: length ${vals.length} != width $width")
+      throwError(s"addRow: length ${vals.length} != width $width")
     var i = 0
     while i < width do
       _cols(i).push(vals(i))

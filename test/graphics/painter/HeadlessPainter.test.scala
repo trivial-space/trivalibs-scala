@@ -7,7 +7,7 @@ import trivalibs.graphics.geometry.Line
 import trivalibs.graphics.geometry.LineAttribs
 import trivalibs.graphics.geometry.Triangle
 import trivalibs.graphics.geometry.facesToBufferedGeometry
-import trivalibs.utils.js.jsError
+import trivalibs.utils.js.throwError
 import trivalibs.prelude.core.{*, given}
 import trivalibs.prelude.painter.{*, given}
 
@@ -155,7 +155,7 @@ class HeadlessPainterTest extends FunSuite:
         .toFuture
         .map: device =>
           val getContext: js.Function1[String, Any] =
-            kind => throw jsError(s"getContext($kind)")
+            kind => throwError(s"getContext($kind)")
           val canvasLike = Obj
             .literal(width = 4, height = 4, getContext = getContext)
             .asInstanceOf[HTMLCanvasElement]

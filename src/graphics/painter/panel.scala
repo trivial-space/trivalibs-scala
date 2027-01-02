@@ -325,7 +325,7 @@ class Panel private[painter] (val painter: Painter):
   // (filled by `Painter.resolvePanelDepth` each frame) and we hand that back.
   private[painter] def depthSamplingView: GPUTextureView =
     if frozen && !depthSamplable then
-      throw jsError(
+      throwError(
         "Panel: a frozen panel keeps its depth only if it was sampled before " +
           "freeze(). Bind binding(depth = true) before freezing.",
       )
@@ -381,7 +381,7 @@ class Panel private[painter] (val painter: Painter):
       flipY: Maybe[Boolean] = Maybe.Not,
       premultipliedAlpha: Maybe[Boolean] = Maybe.Not,
   ): this.type =
-    if frozen then throw jsError("Panel.set: the panel is frozen")
+    if frozen then throwError("Panel.set: the panel is frozen")
     val allocationBefore = allocationKey
     width.foreach(v => this.specWidth = v)
     height.foreach(v => this.specHeight = v)
@@ -422,12 +422,12 @@ class Panel private[painter] (val painter: Painter):
     // targets. Compose a chain of single-format panels instead. Checked here —
     // the choke point for both initial construction and later reconfiguration.
     if this.formats.length > 1 && needsPong then
-      throw jsError(
+      throwError(
         "Panel: MRT (multiple formats) cannot host auto-pong layers. " +
           "Chain a single-format panel for post-processing instead.",
       )
     if this.formats.length > 1 && hasSource then
-      throw jsError(
+      throwError(
         "Panel: MRT (multiple formats) cannot have a source. Bind the source " +
           "panel as a texture of the MRT shapes instead.",
       )
@@ -857,7 +857,7 @@ class Panel private[painter] (val painter: Painter):
       sourceWidth = TextureSource.width(external)
       sourceHeight = TextureSource.height(external)
       if sourceWidth <= 0 || sourceHeight <= 0 then
-        throw jsError(
+        throwError(
           "Panel.set(source): the image has no size yet — an <img> still " +
             "loading, or a <video> before its first frame",
         )

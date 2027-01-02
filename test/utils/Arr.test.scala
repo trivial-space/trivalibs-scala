@@ -16,7 +16,7 @@ class ArrTest extends FunSuite:
     assertEquals(Arr(a, b).indexOf(b), 1)
     assertEquals(Arr(a).indexOf(b), -1)
 
-  test("jsError reaches a Scala catch as a JavaScriptException"):
+  test("throwError reaches a Scala catch as a JavaScriptException"):
     val error = intercept[scala.scalajs.js.JavaScriptException]:
-      throw jsError("message")
+      throwError("message")
     assert(error.getMessage.contains("message"))

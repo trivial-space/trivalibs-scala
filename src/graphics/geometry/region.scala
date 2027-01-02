@@ -180,7 +180,7 @@ object Region:
         through: Vec2,
     ): Arr[Segment[Vec2]] =
       if !(spacing > 0.0) then
-        throw jsError("hatchLines: spacing must be larger than 0")
+        throwError("hatchLines: spacing must be larger than 0")
       val d = dir.normalize
       val left = d.perp
       // How far the outlines reach to both sides of the line through `through`.
@@ -233,9 +233,9 @@ object Region:
           found = true
         i += 1
       if !found then
-        throw jsError("bounds: the space is open, no region is an inside one")
+        throwError("bounds: the space is open, no region is an inside one")
       if minX >= maxX || minY >= maxY then
-        throw jsError("bounds: the regions have nothing in common")
+        throwError("bounds: the regions have nothing in common")
       (min = Vec2(minX, minY), max = Vec2(maxX, maxY))
 
 // ---------------------------------------------------------------------------

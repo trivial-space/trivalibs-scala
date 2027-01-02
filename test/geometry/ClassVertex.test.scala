@@ -68,7 +68,8 @@ class ClassVertexTest extends FunSuite:
     )
 
   test("a flat quad can be divided, with and without names"):
-    def corner(x: Double, y: Double) = FlatCorner(Vec2(x, 1.0 - y), Vec2(x, y))
+    def corner(x: Double, y: Double) =
+      FlatCorner(uv = Vec2(x, y).flipY, position = Vec2(x, y))
     val q = Quad(corner(0, 1), corner(0, 0), corner(1, 0), corner(1, 1))
     val (left, right) = q.subdivideV
     assertEquals((left.br.position.x, right.tl.uv.y), (0.5, 0.0))

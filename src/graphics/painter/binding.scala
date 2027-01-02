@@ -5,7 +5,7 @@ import trivalibs.graphics.buffers.UniformArray
 import trivalibs.graphics.shader.F32Type
 import trivalibs.utils.js.Arr
 import trivalibs.utils.js.Obj
-import trivalibs.utils.js.jsError
+import trivalibs.utils.js.throwError
 import trivalibs.utils.numbers.IntExt.given
 
 import scala.compiletime.summonInline
@@ -126,7 +126,7 @@ object BufferBinding:
       elem: F32Type[E],
   ): Unit =
     if UniformArray.floatsFor(values.length, elem) > b.data.length then
-      throw jsError(
+      throwError(
         s"UniformArray: ${values.length} values given for a buffer sized for fewer — a panel binding is sized by its first value",
       )
     UniformArray.writeValues(b.data, 0, values, elem)

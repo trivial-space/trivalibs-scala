@@ -308,7 +308,7 @@ object WebGPU:
         if logAdapter then log("WebGPU adapter: " + describe(adapter.info))
         requireAdapter.foreach: accept =>
           if !accept(adapter.info) then
-            throw jsError(
+            throwError(
               "WebGPU adapter rejected by requireAdapter: " +
                 describe(adapter.info),
             )

@@ -111,7 +111,7 @@ Add a public `destroy(): Unit` to the painter classes that own GPU resources:
 Each class carries a `private var destroyed = false` flag:
 
 - `destroy()` is **idempotent** (no-op if already destroyed) and sets the flag.
-- Use-after-destroy **throws** `throw jsError("<Resource>: use after destroy")`
+- Use-after-destroy **throws** `throwError("<Resource>: use after destroy")`
   (plain JS `Error`, per the trivalibs no-Scala-exceptions rule) from the public
   use/mutation entry points — `Form` render/buffer access, `BufferBinding`
   `set`/`update`/bind, `Panel` paint/bind/show/`binding`. The guard is a single
@@ -141,7 +141,7 @@ Feasibility / cost notes:
   cheap and avoids per-inner-loop checks. If a guard would land on a genuine hot
   path, limit it to the outermost call.
 - Bundle-size discipline applies (library code): boolean field +
-  `throw jsError(...)`, no Scala exception types, no stdlib.
+  `throwError(...)`, no Scala exception types, no stdlib.
 - A small test can assert `destroy()` is idempotent and that a guarded call
   after destroy throws.
 

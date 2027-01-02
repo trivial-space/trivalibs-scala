@@ -152,7 +152,7 @@ object PixelFrames:
       */
     def pixelsAt(index: Int): PixelImage =
       if index < 0 || index >= sequence.frames.length then
-        throw jsError(
+        throwError(
           s"PixelFrames.pixelsAt: index $index outside 0 until ${sequence.frames.length}",
         )
       PixelImage.literal(
@@ -197,7 +197,7 @@ object PixelImage:
       else PixelFormat.Rgba16Float
     val length = PixelData.length(data)
     if length != width * height * PixelData.Channels then
-      throw jsError(
+      throwError(
         s"PixelImage: data length $length is not width · height · 4 = ${width * height * PixelData.Channels}",
       )
     literal(width, height, format, data)
@@ -247,24 +247,24 @@ object PixelTarget:
     val height = image.height
     val format = image.format
     if format.bytesPerPixel == 0 then
-      throw jsError(
+      throwError(
         s"$where: unsupported pixel target format '${format.toJs}'; " +
           "use rgba8unorm, rgba16float or rgba32float",
       )
     if !(width > 0 && height > 0) then
-      throw jsError(s"$where: invalid pixel target size ${width}×$height")
+      throwError(s"$where: invalid pixel target size ${width}×$height")
     if js.special.in("frames", target) then
       if !js.Array.isArray(target.asInstanceOf[PixelFrames].frames) then
-        throw jsError(s"$where: PixelFrames.frames must be an array")
+        throwError(s"$where: PixelFrames.frames must be an array")
     else
       val data = image.data
       if js.isUndefined(data) || !PixelData.matches(format, data) then
-        throw jsError(
+        throwError(
           s"$where: PixelImage.data must be the array type of '${format.toJs}' " +
             "(Uint8Array / Float16Array / Float32Array)",
         )
       val length = PixelData.length(data)
       if length != width * height * PixelData.Channels then
-        throw jsError(
+        throwError(
           s"$where: PixelImage.data length $length is not width · height · 4 = ${width * height * PixelData.Channels}",
         )

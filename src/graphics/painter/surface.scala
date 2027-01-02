@@ -132,7 +132,7 @@ private[painter] final class CaptureSurface(val target: PixelTarget)
     if pixelFormat.asString == PixelFormat.Rgba32Float.asString &&
       !device.features.has("float32-filterable")
     then
-      throw jsError(
+      throwError(
         "Painter.init: an rgba32float pixel target needs the device feature " +
           "'float32-filterable'. Pass requiredFeatures = " +
           "Arr(\"float32-filterable\") to Painter.init, or use rgba16float.",

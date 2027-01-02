@@ -285,10 +285,10 @@ minimal JS:
   `IllegalArgumentException`, `RuntimeException`, etc. — Scala.js renders these
   with their Java namespace (e.g. `java.util.NoSuchElementException`) in the JS
   console, leaking implementation details to consumers. Throw a plain JS `Error`
-  instead via `throw jsError(message)` (`jsError` from `utils/js.scala` throws
-  by itself, the `throw` shows it at the call site). Never construct a
-  `js.JavaScriptException`: it links the hashing of all Scala collections (~21k
-  chars). Use `js.Error(...)` directly when rejecting a `js.Promise`.
+  instead via `throwError(message)` from `utils/js.scala`, without a `throw` in
+  front. Never construct a `js.JavaScriptException`: it links the hashing of all
+  Scala collections (~21k chars). Use `js.Error(...)` directly when rejecting a
+  `js.Promise`.
 - **Trivalibs helpers everywhere**: `Arr`, `Dict`, `Obj.literal`, `Opt`,
   `Maybe`, `maybe()`.
 

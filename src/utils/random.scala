@@ -111,7 +111,7 @@ extension [A](arr: Arr[A])
   /** A uniformly picked element. Throws on an empty array. */
   def pick(): A =
     if arr.length == 0 then
-      throw trivalibs.utils.js.jsError("pick(): empty array")
+      trivalibs.utils.js.throwError("pick(): empty array")
     arr((random * arr.length).toInt)
 
   /** Shuffles `arr` **in place** (Fisher–Yates). See [[shuffled]] for the

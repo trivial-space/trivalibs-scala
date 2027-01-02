@@ -170,7 +170,7 @@ class Painter private[painter] (
     */
   def canvas: HTMLCanvasElement = surface match
     case s: CanvasSurface => s.canvas
-    case _ => throw jsError("Painter.canvas: this painter has no canvas")
+    case _ => throwError("Painter.canvas: this painter has no canvas")
 
   /** Convenience: set up a `CanvasInput` for this painter's canvas with the
     * interactive-canvas defaults (focusable, cleared outline, focus on
@@ -248,7 +248,7 @@ class Painter private[painter] (
     */
   def atSize[A](width: Int, height: Int)(body: => A): A =
     if !(width > 0 && height > 0) then
-      throw jsError(s"Painter.atSize: invalid size ${width}×$height")
+      throwError(s"Painter.atSize: invalid size ${width}×$height")
     val prevWidth = overrideWidth
     val prevHeight = overrideHeight
     overrideWidth = width
@@ -1140,7 +1140,7 @@ class Painter private[painter] (
   // =========================================================================
 
   private def paintPanel(panel: Panel): Unit =
-    if panel.frozen then throw jsError("Painter.paint: the panel is frozen")
+    if panel.frozen then throwError("Painter.paint: the panel is frozen")
     panel.ensureSize()
     // Its content was produced by `set`.
     if panel.sourceOnly then return
@@ -1615,7 +1615,7 @@ class Painter private[painter] (
       var i = 0
       while i < names.length do
         val b = resolveValueSlot(shade, i, bindings, inst, runtime)
-        if b == null then throw jsError(missingBindingMessage(names(i)))
+        if b == null then throwError(missingBindingMessage(names(i)))
         entries.push(bindingEntry(i, b))
         i += 1
       device.createBindGroup(
@@ -1660,7 +1660,7 @@ class Painter private[painter] (
             sampled = runtimeP
             view = runtimeP.views(0).sampling
         else if k == 0 then view = srcView
-        if view == null then throw jsError(missingBindingMessage(names(k)))
+        if view == null then throwError(missingBindingMessage(names(k)))
         if sampled != null then
           cache.panels(k) = sampled
           cache.epochs(k) = sampled.bindEpoch
@@ -1950,7 +1950,7 @@ class Painter private[painter] (
       if panel.sourcePixelFormat.asString == TextureFormat.Rgba32Float.asString &&
         !device.features.has("float32-filterable")
       then
-        throw jsError(
+        throwError(
           "Panel: drawing an rgba32float source needs the device feature " +
             "'float32-filterable'. Pass requiredFeatures = " +
             "Arr(\"float32-filterable\") to Painter.init, use rgba16float, or " +

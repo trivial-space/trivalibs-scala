@@ -14,7 +14,7 @@ import trivalibs.graphics.math.gpu.UVec2
 import trivalibs.graphics.math.gpu.UVec3
 import trivalibs.graphics.math.gpu.UVec4
 import trivalibs.utils.js.Arr
-import trivalibs.utils.js.jsError
+import trivalibs.utils.js.throwError
 
 import scala.annotation.implicitNotFound
 import scala.compiletime.*
@@ -297,7 +297,7 @@ given [T, N <: Int]
   ): Unit =
     val vs = v.values
     if vs.length > n.value then
-      throw jsError(
+      throwError(
         s"UniformArray: ${vs.length} values given for an array of ${n.value}",
       )
     UniformArray.writeValues(a, off, vs, inner)
