@@ -1,6 +1,5 @@
 package trivalibs.graphics.painter
 
-import trivalibs.graphics.buffers.BufferBinding
 import trivalibs.graphics.math.cpu.Vec4
 import trivalibs.graphics.painter.*
 import trivalibs.graphics.shader.F32Type

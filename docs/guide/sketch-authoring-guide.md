@@ -221,9 +221,9 @@ p.shape(form, colorShade)  // attribs (position, color): compile error
 - **`form.set` keeps the vertex type.** An empty form, filled later, names it:
   `p.form[LineAttribs]()`.
 - **The topology comes with the geometry**: a triangle list for faces, a strip
-  for lines. A `topology = …` set on the form wins over it, also for geometry
-  set later, until `form.set(topology = null)`. Raw vertices have none, they are
-  drawn as a triangle list unless the form has its own.
+  for lines. A `topology = PrimitiveTopology.…` set on the form wins over it,
+  also for geometry set later, until `form.set(topology = null)`. Raw vertices
+  have none, they are drawn as a triangle list unless the form has its own.
 - **The vertices can be a class** with all the data, while the shades name what
   they read. The form then has the named tuple of its fields, which
   [Named tuple or class](geometry.md#named-tuple-or-class) takes from the class

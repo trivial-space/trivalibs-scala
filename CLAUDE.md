@@ -148,20 +148,20 @@ with minimal low-level overhead.
   `shader/lib/` holds reusable WGSL function libraries (`noise/` simplex /
   extended (psrdnoise) / worley, `color`, `coords`, `random/hash`, `blur`,
   `line`).
-- `src/graphics/buffers/` — every GPU buffer is f32 data in an `F32Array`:
-  `BufferBinding[T]` (uniform sync, `UniformArray`), `VertexArray[A]` from
-  `allocateAttribs[A]` (field refs with the vector ops), `F32Layout`
-  (compile-time vertex offsets).
+- `src/graphics/buffers/` — f32 data in an `F32Array` and its layout, no GPU
+  objects: `VertexArray[A]` from `allocateAttribs[A]` (field refs with the
+  vector ops), `F32Layout` (compile-time vertex offsets), `UniformArray`.
 - `src/graphics/geometry/` — segments, polygons, regions, frames, and mesh /
   plane / grid / shape geometry. **Before adding to it, read "Extending it" in
   `docs/guide/geometry.md`, and update that guide in the same change.** The
   operations of `Line` are described in `docs/guide/lines.md` instead.
 - `src/graphics/scene/` — transform / camera / scene graph.
 - `src/graphics/painter/` — the Painter abstraction. `webgpu.scala` holds the
-  manual WebGPU JS facade traits — painter-internal, not a generic binding. Bind
-  groups are cached per shape / layer / instance, and per panel with runtime
-  bindings it is drawn on (`BindCache`), and validated by three counters, so
-  each has a hard rule:
+  manual WebGPU JS facade traits — painter-internal, not a generic binding.
+  `BufferBinding[T]` (`binding.scala`) is a uniform value and its GPU buffer.
+  Bind groups are cached per shape / layer / instance, and per panel with
+  runtime bindings it is drawn on (`BindCache`), and validated by three
+  counters, so each has a hard rule:
   - **Any change to `Panel` that replaces, swaps, moves or destroys a texture or
     view must call `viewsChanged()`** (bumps `bindEpoch`). A missed call fails
     silently: cached bind groups keep sampling the stale or destroyed texture.

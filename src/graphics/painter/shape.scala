@@ -1,6 +1,5 @@
 package trivalibs.graphics.painter
 
-import trivalibs.graphics.buffers.BufferBinding
 import trivalibs.graphics.painter.GPUDevice
 import trivalibs.graphics.painter.GPUSampler
 import trivalibs.graphics.shader.derive

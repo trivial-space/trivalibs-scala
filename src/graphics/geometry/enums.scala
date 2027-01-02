@@ -1,10 +1,11 @@
-package trivalibs.graphics.buffers
+package trivalibs.graphics.geometry
 
 import scala.scalajs.js
 
 /** How vertices, taken in their order or in that of the indices, form triangles,
-  * lines or points. Part of a packed geometry, and read by whatever draws or
-  * writes it.
+  * lines or points. The values are the names WebGPU uses. Part of a
+  * [[BufferedGeometry]]; a form of the painter takes it from there or has its
+  * own.
   */
 opaque type PrimitiveTopology = String
 object PrimitiveTopology:

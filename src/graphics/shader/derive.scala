@@ -1,8 +1,8 @@
 package trivalibs.graphics.shader
 
-import trivalibs.graphics.buffers.BufferBinding
 import trivalibs.graphics.buffers.UniformArray
 import trivalibs.graphics.math.gpu.Expr.Sampler
+import trivalibs.graphics.painter.BufferBinding
 import trivalibs.graphics.painter.GPUDevice
 import trivalibs.utils.js.Arr
 

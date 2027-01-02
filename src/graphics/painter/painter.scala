@@ -3,6 +3,7 @@ package trivalibs.graphics.painter
 import org.scalajs.dom.HTMLCanvasElement
 import trivalibs.graphics.buffers.*
 import trivalibs.graphics.geometry.BufferedGeometry
+import trivalibs.graphics.geometry.PrimitiveTopology
 import trivalibs.graphics.math.*
 import trivalibs.graphics.math.cpu.*
 import trivalibs.graphics.math.cpu.Vec2

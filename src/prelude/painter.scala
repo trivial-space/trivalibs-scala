@@ -28,6 +28,9 @@ package trivalibs.prelude
   */
 object painter:
 
+  // ── trivalibs.graphics.geometry ────────────────────────────────────────────
+  export trivalibs.graphics.geometry.PrimitiveTopology
+
   // ── trivalibs.graphics.interpolation ───────────────────────────────────────
   // The CPU/GPU-shared interpolation layer: the `LerpBy` type class, its `Lerp`
   // alias, and the `t.lerpIn(lo, hi)` extension that reads any `Lerp` bounds.
@@ -125,6 +128,8 @@ object painter:
   }
 
   // ── trivalibs.graphics.painter ─────────────────────────────────────────────
+  export trivalibs.graphics.painter.`binding$package`.{*, given}
+  export trivalibs.graphics.painter.BufferBinding
   export trivalibs.graphics.painter.`layer$package`.{*, given}
   export trivalibs.graphics.painter.`panel$package`.{*, given}
   export trivalibs.graphics.painter.`shape$package`.{*, given}
@@ -276,15 +281,12 @@ object painter:
 
   // ── trivalibs.graphics.buffers ─────────────────────────────────────────────
   export trivalibs.graphics.buffers.`vertices$package`.{*, given}
-  export trivalibs.graphics.buffers.`binding$package`.{*, given}
   export trivalibs.graphics.buffers.`uniform_array$package`.{*, given}
   export trivalibs.graphics.buffers.`f32$package`.{*, given}
   export trivalibs.graphics.buffers.{
-    BufferBinding,
     UniformArray,
     VertexArray,
     VertexRef,
-    PrimitiveTopology,
     F32Layout,
     F32Ref,
     Vec2Ref,

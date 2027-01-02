@@ -173,7 +173,7 @@ code compiles down to lean native JS.
   - `lib/` — CPU-side helpers (noise, color, coords) mirroring `shader/lib/`
   - `shader/` — `ShaderDef`, WGSL generation, the Scala shader DSL,
     `shader/lib/` function libraries (noise, color, blur, hashing, coords)
-  - `buffers/` — `BufferBinding`, typed vertex attributes
+  - `buffers/` — f32 buffer data: typed vertex attributes, uniform arrays
   - `geometry/` — mesh, plane, grid, polygon, shape geometry
   - `scene/` — transform, camera, scene graph
   - `painter/` — the Painter abstraction + the painter-internal WebGPU facades

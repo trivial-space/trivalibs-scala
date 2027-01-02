@@ -1,8 +1,7 @@
-package trivalibs.graphics.buffers
+package trivalibs.graphics.painter
 
-import trivalibs.graphics.painter.GPUBuffer
-import trivalibs.graphics.painter.GPUBufferUsage
-import trivalibs.graphics.painter.GPUDevice
+import trivalibs.graphics.buffers.F32Array
+import trivalibs.graphics.buffers.UniformArray
 import trivalibs.graphics.shader.F32Type
 import trivalibs.utils.js.Arr
 import trivalibs.utils.js.Obj
@@ -13,7 +12,7 @@ import scala.compiletime.summonInline
 
 /** A typed uniform buffer: the CPU-side value as f32 words plus its GPU
   * buffer, kept in sync. Create via
-  * [[trivalibs.graphics.painter.Painter.binding]], then update with [[set]] /
+  * [[Painter.binding]], then update with [[set]] /
   * [[:=]] (each re-uploads to the GPU). Pass the binding directly as a
   * shape/layer binding value (`"mvp" := binding`). `T` is the CPU value type
   * (`Mat4`, `Vec3`, `Double`, a `UniformArray`, …); its [[F32Type]] says how

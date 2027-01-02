@@ -1,7 +1,6 @@
 package trivalibs.graphics.geometry
 
 import trivalibs.graphics.buffers.F32Array
-import trivalibs.graphics.buffers.PrimitiveTopology
 import trivalibs.graphics.buffers.VertexArray
 import trivalibs.graphics.interpolation.Lerp
 import trivalibs.graphics.math.*

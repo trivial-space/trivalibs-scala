@@ -1,8 +1,8 @@
 package trivalibs.graphics.painter
 
-import trivalibs.graphics.buffers.PrimitiveTopology
 import trivalibs.graphics.buffers.VertexArray
 import trivalibs.graphics.geometry.BufferedGeometry
+import trivalibs.graphics.geometry.PrimitiveTopology
 import trivalibs.graphics.painter.*
 import trivalibs.graphics.shader.SchemaFields
 import trivalibs.utils.js.*

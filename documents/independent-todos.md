@@ -68,10 +68,10 @@ Add a public `destroy(): Unit` to the painter classes that own GPU resources:
   every entry in `buffers`. The teardown already exists internally (it runs on
   `set` when an upload outgrows its allocation); expose it as a public sweep
   over all buffers.
-- **`BufferBinding`** (`buffers/…`) — destroy the underlying `GPUBuffer` (the
-  WebGPU facade already has `GPUBuffer.destroy()`, `webgpu.scala:139`). This is
-  the one the baker would actually use (free the transient `model` binding after
-  `p.paint`).
+- **`BufferBinding`** (`painter/binding.scala`) — destroy the underlying
+  `GPUBuffer` (the WebGPU facade already has `GPUBuffer.destroy()`,
+  `webgpu.scala:139`). This is the one the baker would actually use (free the
+  transient `model` binding after `p.paint`).
 - **`Panel`** (`panel.scala`) — destroy color / pong / msaa / depth textures;
   reuse the existing texture-teardown logic (`panel.scala:133-134, 450-458`). It
   must call `viewsChanged()`, like every other texture or view change: bind
@@ -305,6 +305,12 @@ background is in [geometry-core-plan.md](done/geometry-core-plan.md).
   the front of its frame. Until then a polygon with more than 4 points cannot go
   into a `Form`. See the sketch repo's `room-passages-plan.md`, _Floors_. _Waits
   for:_ a slanted room with a passage.
+- **Paths:** connected segments, open or closed, in `segment.scala` next to
+  `Segment`. Like it, they are made of vertices. _Waits for:_ a use.
+- **`Ray`, `Sphere` and the infinite line**, in `primitives.scala` next to
+  `Plane`: numbers only, no vertices. The name `Line` is free for it once the
+  brush stroke has its own, see the `Line` review below. _Waits for:_ ray
+  tracing or physics.
 - **`normal` for any polygon in 3D, `edges` for any polygon.** `normal` follows
   the front rule. `edges` of a polygon only follow the path and face nothing.
   _Waits for:_ faces that are not built in place.
@@ -329,8 +335,6 @@ background is in [geometry-core-plan.md](done/geometry-core-plan.md).
 - **`rectFromDiagonal(min, max)`.** _Waits for:_ a use.
 - **`clean`:** an outline without repeated points and points on a straight side.
   Never called automatically. _Waits for:_ generated or imported outlines.
-- **The methods of `Plane` as extensions**, to follow the conventions. _Waits
-  for:_ the next change to `Plane`.
 - **`mesh.map(f, keepNormals = true)`**, for own normals that stay valid. _Waits
   for:_ a mesh with own normals that is mapped.
 - **`frame.at` for any 2D vertex, keeping its other fields**, so
@@ -345,6 +349,22 @@ background is in [geometry-core-plan.md](done/geometry-core-plan.md).
 The API of `Line` is work in progress. It gets one review as a whole, for
 consistency and readability, and breaking changes are fine. Points collected so
 far, none decided:
+
+- **The name `Line`.** In a library of geometry it means the infinite line. What
+  the type describes is a stroke: a path with a width. Candidate: `Stroke`, with
+  `StrokeVertex` and `StrokeAttribs`.
+- **Built on general paths.** Some of it has nothing to do with strokes and
+  could work on a path of any vertices with a position and a `Lerp`, where the
+  width is one more field:
+  - general: length and direction of the segments, `flatMapWithNeighbours`,
+    `smoothEdges`, `splitAtAngle`, and the missing `subdivide` / `resample`;
+  - partly: `cleanup`, whose distances and limits depend on the width;
+  - only for strokes: `narrowAtTightTurns`, `FoldTreatment`, `lenOffset`,
+    `plannedLength` and the packing with its ribs, caps and `uv`.
+
+  To be checked: today every vertex stores its `len` and `dir`, a general path
+  would calculate them. And `splitAtAngle` has to hand `lenOffset` on to the
+  parts.
 
 - **One unit for angles.** `splitAtAngle` takes radians, `smoothEdges`,
   `cleanup` and `smoothAngleThreshold` take `1 - cos(turn)`, and three of the
@@ -383,11 +403,11 @@ cheap.
 
 **Note only, no plan.** All eight integer types have a `WGSLType`
 ([shader/types.scala:260-323](../src/graphics/shader/types.scala#L260-L323)), so
-they can be written in a uniform schema — but none has a `UniformValue`
-([buffers/binding.scala:46-104](../src/graphics/buffers/binding.scala#L46-L104)
-covers `Float`, `Double`, `Vec2-4`, `Mat2-4` only), so nothing can actually bind
-one. Counts and indices therefore travel as `Double`/f32 and get `.toI32`'d in
-the shader, which is what every consumer does today.
+they can be written in a uniform schema — but none has an `F32Type`
+([shader/types.scala:88-280](../src/graphics/shader/types.scala#L88-L280) covers
+`Float`, `Double`, `Vec2-4`, `Mat2-4` only), so nothing can actually bind one.
+Counts and indices therefore travel as `Double`/f32 and get `.toI32`'d in the
+shader, which is what every consumer does today.
 
 If a sketch ever needs a genuine integer uniform, **add all forms at once** —
 scalar and vector, signed and unsigned — rather than the one shape that happened

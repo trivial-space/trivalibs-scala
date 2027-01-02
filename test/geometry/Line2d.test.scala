@@ -1,7 +1,6 @@
 package trivalibs.graphics.geometry
 
 import munit.FunSuite
-import trivalibs.graphics.buffers.PrimitiveTopology
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.given
 import trivalibs.utils.js.*

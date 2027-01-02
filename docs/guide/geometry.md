@@ -491,7 +491,9 @@ data on the CPU, without any GPU state.
 | `topology` | what they form: `TriangleList`, `TriangleStrip`, …, or `null` if it is left open  |
 
 All builders set the `topology`: faces and meshes are a triangle list, a `Line`
-is a triangle strip. It is optional for a `BufferedGeometry` built by hand.
+is a triangle strip. It is optional for a `BufferedGeometry` built by hand. The
+values are in `trivalibs.graphics.geometry.PrimitiveTopology`, also part of the
+painter prelude.
 
 It is the exchange format with everything outside. The `Painter` takes it and
 uploads it into a `Form`, its object for geometry on the GPU. Code that reads or
