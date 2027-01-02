@@ -28,14 +28,18 @@ package trivalibs.prelude
   */
 object painter:
 
-  // ── trivalibs.graphics.math ────────────────────────────────────────────────
+  // ── trivalibs.graphics.geometry ────────────────────────────────────────────
+  export trivalibs.graphics.geometry.PrimitiveTopology
+
+  // ── trivalibs.graphics.interpolation ───────────────────────────────────────
   // The CPU/GPU-shared interpolation layer: the `LerpBy` type class, its `Lerp`
   // alias, and the `t.lerpIn(lo, hi)` extension that reads any `Lerp` bounds.
   // Note the absence of `LerpBy.given` — exporting those would put them in
   // identifier scope, where they would hide the vector ops' own `lerp`. They
   // are found through implicit scope instead; see interpolation.scala.
-  export trivalibs.graphics.math.`interpolation$package`.{*, given}
-  export trivalibs.graphics.math.LerpBy
+  export trivalibs.graphics.interpolation.`interpolation$package`.{*, given}
+  export trivalibs.graphics.interpolation.LerpBy
+  export trivalibs.graphics.interpolation.NoLerp
 
   // ── trivalibs.graphics.lib ─────────────────────────────────────────────────
   // The shared CPU/GPU extensions (`c.hsv2rgb`, `p.polarToCart`,
@@ -124,6 +128,8 @@ object painter:
   }
 
   // ── trivalibs.graphics.painter ─────────────────────────────────────────────
+  export trivalibs.graphics.painter.`binding$package`.{*, given}
+  export trivalibs.graphics.painter.BufferBinding
   export trivalibs.graphics.painter.`layer$package`.{*, given}
   export trivalibs.graphics.painter.`panel$package`.{*, given}
   export trivalibs.graphics.painter.`shape$package`.{*, given}
@@ -131,7 +137,6 @@ object painter:
     TextureFormat as _,
     FilterMode as _,
     AddressMode as _,
-    PrimitiveTopology as _,
     CullMode as _,
     FrontFace as _,
     BlendFactor as _,
@@ -154,7 +159,6 @@ object painter:
     TextureFormat,
     FilterMode,
     AddressMode,
-    PrimitiveTopology,
     CullMode,
     FrontFace,
     BlendFactor,
@@ -241,6 +245,8 @@ object painter:
     BuiltinFragCoord,
     BuiltinFrontFacing,
     BuiltinSampleIndex,
+    VertexFields,
+    VertexFit,
   }
 
   // ── trivalibs.graphics.shader.dsl ──────────────────────────────────────────
@@ -275,11 +281,9 @@ object painter:
 
   // ── trivalibs.graphics.buffers ─────────────────────────────────────────────
   export trivalibs.graphics.buffers.`vertices$package`.{*, given}
-  export trivalibs.graphics.buffers.`binding$package`.{*, given}
   export trivalibs.graphics.buffers.`uniform_array$package`.{*, given}
   export trivalibs.graphics.buffers.`f32$package`.{*, given}
   export trivalibs.graphics.buffers.{
-    BufferBinding,
     UniformArray,
     VertexArray,
     VertexRef,

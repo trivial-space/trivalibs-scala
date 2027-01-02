@@ -1,5 +1,6 @@
 package trivalibs.graphics.math.cpu
 
+import trivalibs.graphics.interpolation.NoLerp
 import trivalibs.graphics.math.*
 
 // === implementations for common matrix types ===
@@ -33,6 +34,7 @@ final class Mat2(
 object Mat2 extends Mat2ImmutableOps[Mat2]:
   inline def create(m00: Double, m01: Double, m10: Double, m11: Double) = Mat2(m00, m01, m10, m11)
   inline given Mat2ImmutableOps[Mat2] = Mat2
+  given NoLerp[Mat2]()
 // format: on
 
   given Mat2Mutable[Mat2]:

@@ -1,17 +1,17 @@
 # Lerp as the one interpolation type class
 
-## Status (2026-10-17)
+## Status
 
-**Implemented, not archived.** Steps 1 and 2 landed in trivalibs `7278824`. Step
-3 is still open, and deciding it is what keeps this plan in `documents/` and out
-of `documents/done/`. See [What comes next](#what-comes-next).
+**Done and archived, 2026-12-29.** Not updated anymore. The work on `Lerp`
+continues in the sketch repo's `vertex-lerp-plan.md`: its own package, and
+instances derived for named tuples.
 
-| step                                                    | state                               |
-| ------------------------------------------------------- | ----------------------------------- |
-| 1. delete `NumExt.lerpIn`                               | done                                |
-| 2. `LerpBy` + concrete instances + `lerpIn`             | done, with deviations (below)       |
-| 3. move `numbers` / `interpolation` to `trivalibs.math` | open, not decided                   |
-| follow-up: linear-algebra indirection audit             | not started, separate investigation |
+| step                                                    | outcome                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. delete `NumExt.lerpIn`                               | done                                                                                                                                                                                                                                                         |
+| 2. `LerpBy` + concrete instances + `lerpIn`             | done, with deviations (below)                                                                                                                                                                                                                                |
+| 3. move `numbers` / `interpolation` to `trivalibs.math` | decided differently: only `interpolation` moves, to `trivalibs.graphics.interpolation`. `numbers` stays in `utils`. Taken over by `vertex-lerp-plan.md`                                                                                                      |
+| follow-up: linear-algebra indirection audit             | done by [runtime-performance-plan.md](runtime-performance-plan.md): measured on `rooms/columns`, small vector ops link inline, `bun run check:link` finds the rest. What is open is in [math-hot-path-followups-plan.md](../math-hot-path-followups-plan.md) |
 
 Covered by `test/math/LerpIn.test.scala`. User-facing usage is in
 `docs/guide/shader-dsl-guide.md`.
@@ -368,10 +368,14 @@ call. Concrete given **plus** `inline def lerp` is what restores the arithmetic.
    package, next to `utils`/`graphics`. Vector math stays in `graphics` — those
    types are tailored to the painter API.
 
-Steps 1 and 2 are done (see [Status](#status-2026-10-17)). Step 3 is open, and
-carries one unresolved cost:
+Steps 1 and 2 are done (see [Status](#status)). Step 3 carried one unresolved
+cost:
 
 ### Step 3's open question: implicit scope
+
+**Resolved 2026-12-29** by none of the options below: written with plain
+numbers, `(a._1.mix(b._1, t), …)`, the tuple instances stay in `LerpBy`'s
+companion and need no `graphics.math.cpu`. They link to the same code.
 
 The concrete-instance work changed the shape of this problem. `LerpBy`'s
 companion no longer holds anything that mentions `Vec*Base` — the vector and
@@ -391,6 +395,9 @@ Options to weigh when step 3 is taken up:
 - keep `LerpBy` where it is and move only `numbers`.
 
 ## Follow-up: linear-algebra indirection audit
+
+**Done** by [runtime-performance-plan.md](runtime-performance-plan.md), see
+[Status](#status). This is the original note.
 
 Separate investigation, after this refactor. The goal is that the CPU math in
 render loops carries as little indirection as possible, and the method above is
@@ -412,20 +419,3 @@ address:
   whether it then inlines the body is unmeasured. For `v.x.mix(b.x, t)`, three
   calls per vector op inside a subdivision loop, that is the number that
   matters.
-
-## What comes next
-
-The type class itself is finished and in use. What keeps the plan active is one
-undecided step. The audit is separate work.
-
-1. **Decide step 3.** Choose one of the three options in
-   [Step 3's open question](#step-3s-open-question-implicit-scope), or drop the
-   move entirely. Either way, record the outcome here. This is the only thing
-   blocking archival.
-2. **Archive.** Once step 3 is implemented or explicitly rejected, move this
-   file to `documents/done/`.
-3. **Split out the audit.** The
-   [linear-algebra indirection audit](#follow-up-linear-algebra-indirection-audit)
-   does not depend on step 3 and does not block archival. When archiving, move
-   it to its own plan or to `documents/independent-todos.md` so it is not buried
-   in a done document.

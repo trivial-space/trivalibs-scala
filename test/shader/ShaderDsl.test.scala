@@ -69,6 +69,30 @@ class ShaderDslTest extends FunSuite:
     val v = Vec4Expr("v")
     assertEquals((m * v).toString, "(m * v)")
 
+  test("Vec2Expr cross and perp emit each operand once"):
+    val a = Vec2Expr("a")
+    val b = Vec2Expr("b")
+    assertEquals(a.cross(b).toString, "determinant(mat2x2<f32>(a, b))")
+    assertEquals(
+      a.cross(Vec2(1.0, 2.0)).toString,
+      "determinant(mat2x2<f32>(a, vec2<f32>(1.0, 2.0)))",
+    )
+    assertEquals(a.perp.toString, "(a.yx * vec2<f32>(-1.0, 1.0))")
+    assertEquals((a + b).perp.toString, "((a + b).yx * vec2<f32>(-1.0, 1.0))")
+
+  test("Vec2Expr flipY emits its operand once"):
+    assertEquals(
+      (Vec2Expr("a") + Vec2Expr("b")).flipY.toString,
+      "((a + b) * vec2<f32>(1.0, -1.0) + vec2<f32>(0.0, 1.0))",
+    )
+
+  test("transpose of a matrix expression produces native WGSL"):
+    assertEquals(Mat2Expr("m").transpose.toString, "transpose(m)")
+    assertEquals(Mat3Expr("m").transpose.toString, "transpose(m)")
+    val m = Mat4Expr("m")
+    val v = Vec4Expr("v")
+    assertEquals((m.transpose * v).toString, "(transpose(m) * v)")
+
   test("vec2/vec3/vec4 constructors produce correct WGSL"):
     val x = FloatExpr("x")
     val y = FloatExpr("y")
@@ -84,6 +108,35 @@ class ShaderDslTest extends FunSuite:
     val s = FloatExpr("s")
     assertEquals(vec4(xy, s, s).toString, "vec4<f32>(xy, s, s)")
     assertEquals(vec4(xyz, s).toString, "vec4<f32>(xyz, s)")
+
+  test("vec3 and vec4 take scalars and shorter vectors in any split"):
+    val a = Vec2Expr("a")
+    val b = Vec2Expr("b")
+    val v = Vec3Expr("v")
+    val s = FloatExpr("s")
+    assertEquals(vec3(a, s).toString, "vec3<f32>(a, s)")
+    assertEquals(vec3(s, a).toString, "vec3<f32>(s, a)")
+    assertEquals(vec4(s, v).toString, "vec4<f32>(s, v)")
+    assertEquals(vec4(a, b).toString, "vec4<f32>(a, b)")
+    assertEquals(vec4(s, a, s).toString, "vec4<f32>(s, a, s)")
+    assertEquals(vec4(s, s, a).toString, "vec4<f32>(s, s, a)")
+
+  test("vec3 and vec4 take literals next to vectors"):
+    val a = Vec2Expr("a")
+    val v = Vec3Expr("v")
+    val s = FloatExpr("s")
+    assertEquals(vec3(a, 0.5).toString, "vec3<f32>(a, 0.5)")
+    assertEquals(vec3(0.5, a).toString, "vec3<f32>(0.5, a)")
+    assertEquals(vec3(a, 1).toString, "vec3<f32>(a, f32(1))")
+    assertEquals(vec3(1, a).toString, "vec3<f32>(f32(1), a)")
+    assertEquals(vec4(v, 1.0).toString, "vec4<f32>(v, 1.0)")
+    assertEquals(vec4(1.0, v).toString, "vec4<f32>(1.0, v)")
+    assertEquals(vec4(v, 1).toString, "vec4<f32>(v, f32(1))")
+    assertEquals(vec4(a, 0.0, 1.0).toString, "vec4<f32>(a, 0.0, 1.0)")
+    assertEquals(vec4(a, s, 1.0).toString, "vec4<f32>(a, s, 1.0)")
+    assertEquals(vec4(a, 0, 1).toString, "vec4<f32>(a, f32(0), f32(1))")
+    assertEquals(vec4(0.0, a, 1.0).toString, "vec4<f32>(0.0, a, 1.0)")
+    assertEquals(vec4(0.0, s, a).toString, "vec4<f32>(0.0, s, a)")
 
   // =========================================================================
   // Stmt and Block

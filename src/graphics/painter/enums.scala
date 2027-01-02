@@ -23,6 +23,13 @@ object TextureFormat:
   val Rg32Float: TextureFormat = "rg32float"
   val Rgba32Float: TextureFormat = "rgba32float"
 
+  /** The format of the painter's surface ([[Painter.preferredFormat]]): the
+    * browser's 8-bit canvas format, which a sketch cannot know, or the one of
+    * the pixel target. For `Painter.init(…, panelFormat = …)` and for a panel's
+    * `format` / `formats`; not a format of its own.
+    */
+  val Surface: TextureFormat = "surface"
+
   /** Wrap a raw WebGPU format string (e.g. the preferred canvas format).
     * Internal — sketches use the named constants. */
   private[graphics] inline def of(s: String): TextureFormat = s
@@ -30,6 +37,11 @@ object TextureFormat:
     inline def toJs: js.Any = f.asInstanceOf[js.Any]
     /** The underlying WGSL format string. Internal. */
     private[graphics] inline def asString: String = f
+    /** `f`, or `surfaceFormat` when `f` is [[Surface]]. */
+    private[painter] inline def resolve(
+        inline surfaceFormat: TextureFormat,
+    ): TextureFormat =
+      if f == Surface then surfaceFormat else f
 
 /** Sampler filtering mode (`Nearest` / `Linear`), used for mag/min/mipmap
   * filters in [[Painter.sampler]].
@@ -51,17 +63,6 @@ object AddressMode:
   val Repeat: AddressMode = "repeat"
   val MirrorRepeat: AddressMode = "mirror-repeat"
   extension (a: AddressMode) inline def toJs: js.Any = a.asInstanceOf[js.Any]
-
-/** Vertex primitive topology for a [[Form]] (default `TriangleList`). */
-opaque type PrimitiveTopology = String
-object PrimitiveTopology:
-  val TriangleList: PrimitiveTopology = "triangle-list"
-  val TriangleStrip: PrimitiveTopology = "triangle-strip"
-  val LineList: PrimitiveTopology = "line-list"
-  val LineStrip: PrimitiveTopology = "line-strip"
-  val PointList: PrimitiveTopology = "point-list"
-  extension (t: PrimitiveTopology)
-    inline def toJs: js.Any = t.asInstanceOf[js.Any]
 
 /** Face-culling mode for a [[Shape]] (default `None`). */
 opaque type CullMode = String

@@ -8,6 +8,7 @@ import trivalibs.graphics.painter.GPUShaderStage
 import trivalibs.utils.js.Arr
 import trivalibs.utils.js.Dict
 import trivalibs.utils.js.Obj
+import trivalibs.utils.js.indexOf
 import trivalibs.utils.js.set
 
 import scala.NamedTuple.AnyNamedTuple
@@ -99,6 +100,22 @@ object SchemaFields:
             attribsImpl[nr, tr](
               f.add(constValue[n].asInstanceOf[String], summonInline[F32Type[h]], 0),
             )
+
+  /** The fields of a form's vertex schema, each with its [[F32Type]]. Like
+    * [[attribs]], but also for vertices without names — a plain tuple or a
+    * single type — whose fields are named `""`.
+    */
+  inline def vertex[A]: SchemaFields =
+    inline erasedValue[A] match
+      case _: Tuple         => unnamedImpl[A & Tuple](SchemaFields())
+      case _: AnyNamedTuple => attribs[A]
+      case _ => SchemaFields().add("", summonInline[F32Type[A]], 0)
+
+  private inline def unnamedImpl[Ts <: Tuple](f: SchemaFields): SchemaFields =
+    inline erasedValue[Ts] match
+      case _: EmptyTuple => f
+      case _: (h *: tr)  =>
+        unnamedImpl[tr](f.add("", summonInline[F32Type[h]], 0))
 
   /** Uniform fields: the visibility wrappers are removed, and decide the
     * stage visibility; a bare field gets `bare` (both stages for a shape, the
@@ -244,6 +261,30 @@ object SchemaFields:
   /** No fields. */
   val empty: SchemaFields = SchemaFields()
 
+/** The fields of the vertex type `A` (see [[SchemaFields.vertex]]) as a type
+  * class: `painter.form` needs them at runtime. Every vertex type has one,
+  * derived where `A` is known, so code that makes forms of any type takes it as
+  * a context bound: `def upload[A: VertexFields](…): Form[A]`.
+  */
+opaque type VertexFields[A] = SchemaFields
+
+object VertexFields:
+  inline given [A] => VertexFields[A] =
+    // Without geometry nothing decides `A`, and the compiler picks either end.
+    summonFrom:
+      case _: (A =:= Nothing) => unknownVertex
+      case _: (A =:= Any)     => unknownVertex
+      case _                  => of[A](SchemaFields.vertex[A])
+
+  private inline def unknownVertex: Nothing =
+    error(
+      "A form without geometry needs its vertex type: p.form[(position: Vec3, uv: Vec2)](…)",
+    )
+
+  def of[A](fields: SchemaFields): VertexFields[A] = fields
+
+  extension [A](v: VertexFields[A]) def fields: SchemaFields = v
+
 // =============================================================================
 // Generation from the descriptors — plain functions, run once per shade
 // =============================================================================
@@ -358,21 +399,41 @@ $fragmentBody
     * vertex writers use.
     */
   def vertexBufferLayout(attribs: SchemaFields): js.Dynamic =
-    val attributes = Arr[js.Dynamic]()
-    var offset = 0
+    vertexBufferLayout(attribs, attribs)
+
+  /** WebGPU vertex buffer layout for a shade that reads `attribs` from vertices
+    * with the fields `vertex`: the shader locations count the attributes, the
+    * offsets and the stride are those of the vertex. Attributes are found by
+    * name, or by position when the vertex fields have no names (see
+    * [[SchemaFields.vertex]]). [[VertexFit]] checks at compile time that every
+    * attribute is there.
+    */
+  def vertexBufferLayout(
+      attribs: SchemaFields,
+      vertex: SchemaFields,
+  ): js.Dynamic =
+    val offsets = Arr[Int]()
+    var stride = 0
     var i = 0
+    while i < vertex.length do
+      offsets.push(stride * 4)
+      stride += vertex.types(i).asInstanceOf[F32Type[?]].floats
+      i += 1
+    // Not `!= ""`: on an array element that links the generic equality.
+    val named = vertex.length > 0 && vertex.names(0).length > 0
+    val attributes = Arr[js.Dynamic]()
+    i = 0
     while i < attribs.length do
-      val f = attribs.types(i).asInstanceOf[F32Type[?]]
+      val field = if named then vertex.names.indexOf(attribs.names(i)) else i
       attributes.push(
         Obj.literal(
           shaderLocation = i,
-          offset = offset * 4,
-          format = f.vertexFormat,
+          offset = offsets(field),
+          format = attribs.types(i).asInstanceOf[F32Type[?]].vertexFormat,
         ),
       )
-      offset += f.floats
       i += 1
-    Obj.literal(arrayStride = offset * 4, attributes = attributes)
+    Obj.literal(arrayStride = stride * 4, attributes = attributes)
 
   /** Bind-group layout entries of a uniform group: a sampler or a uniform
     * buffer per field, with its stage visibility.

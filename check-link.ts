@@ -6,6 +6,9 @@
 //
 // - bytes by top-level package, raw and gzipped;
 // - every `scala.*` module, and the non-stdlib modules that pull it in;
+// - code outside the stdlib that reaches Scala's generic `==`, the default
+//   `js.Array` operations or `js.JavaScriptException`, each of which links a
+//   large part of the collections;
 // - op functions of `trivalibs.graphics.math*` that call through `$thiz` or a
 //   given parameter instead of being monomorphic, and who calls them;
 // - classes whose constructor runs `Object.defineProperty` (`js.Object`
@@ -14,7 +17,7 @@
 //
 // Usage: bun check-link.ts [dir] [--strict]
 //        bun check-link.ts [dir] --entries name,name   (bundle sizes)
-// `--strict` exits 1 when any of the last four lists is non-empty.
+// `--strict` exits 1 when any of the last five lists is non-empty.
 
 import { gzipSync } from 'bun'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -185,6 +188,40 @@ for (const [roots, mods] of [...byRoots].sort(
 	console.log(`  ${mods.join(', ')}`)
 }
 
+// ---- collection leaks ----
+
+// Small calls that link a large part of the Scala collections; see "Known
+// stdlib-leak traps" in CLAUDE.md for what to write instead.
+const leaks: { what: string; call: RegExp }[] = [
+	{
+		what: 'generic `==`',
+		call: /\$m_sr_BoxesRunTime\$\(\)\.|\$dp_equals__O__Z\(/,
+	},
+	{ what: 'default `js.Array` operation', call: /\$m_sjs_js_ArrayOps\$\(\)\./ },
+	{
+		what: '`js.JavaScriptException`',
+		call: /\bnew (?:\$j_[\w$]+\.)?\$c_sjs_js_JavaScriptException\(/,
+	},
+]
+const leakLines: string[] = []
+for (const f of files) {
+	if (isStdlib(f) || isRuntime(f)) continue
+	for (const line of code.get(f)!.split('\n')) {
+		for (const { what, call } of leaks) {
+			const at = line.search(call)
+			if (at < 0) continue
+			// The statement around the call, without the module aliases.
+			const text = line
+				.slice(Math.max(0, at - 80), at + 160)
+				.replace(/\$j_[\w$]+\./g, '')
+				.trim()
+			leakLines.push(`- ${what} in ${nameOf(f)}: \`${text}\``)
+		}
+	}
+}
+console.log(`\n## Collection leaks: ${leakLines.length}\n`)
+for (const l of leakLines) console.log(l)
+
 // ---- dispatching op functions ----
 
 const fnDecl = /function (\$f_[\w$]+)\(([^)]*)\)\s*\{/g
@@ -283,6 +320,7 @@ for (const w of wrappers) {
 if (
 	strict &&
 	(scalaModules.length > 0 ||
+		leakLines.length > 0 ||
 		dispatching.length > 0 ||
 		defineProp.length > 0 ||
 		longRefs.length > 0)

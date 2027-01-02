@@ -1,26 +1,31 @@
 package trivalibs.graphics.painter
 
 import trivalibs.graphics.painter.*
+import trivalibs.graphics.shader.SchemaFields
 import trivalibs.utils.js.*
 
 import scala.annotation.publicInBinary
 import scala.scalajs.js
 
-/** A compiled shader — the WGSL module plus its vertex/bind-group/pipeline
-  * layouts. Opaque handle in sketch code: create via [[Painter.shade]] /
-  * [[Painter.layerShade]] and pass to [[Painter.shape]] / [[Painter.layer]];
-  * its fields drive the render pipeline internally and aren't part of the
-  * sketch API. (`uniformIndices`/`panelIndices` are public only because the
-  * inline `bind` machinery reads them.)
+/** A compiled shader — the WGSL module, the vertex attributes it reads and its
+  * bind-group / pipeline layouts. Opaque handle in sketch code: create via
+  * [[Painter.shade]] / [[Painter.layerShade]] and pass to [[Painter.shape]] /
+  * [[Painter.layer]]; its fields drive the render pipeline internally and
+  * aren't part of the sketch API. (`uniformIndices`/`panelIndices` are public
+  * only because the inline `bind` machinery reads them.)
+  *
+  * The type names the shade's schemas: `A` the vertex attributes (`EmptyTuple`
+  * for a layer shade), `U` the uniforms, `P` the panels. A shade knows which
+  * attributes it needs, not where they are in the buffer: that is the
+  * [[Form]]'s part, so one shade draws forms with different vertex types.
   */
-class Shade[U, P] @publicInBinary private[painter] (
+class Shade[A, U, P] @publicInBinary private[painter] (
     private[painter] val id: Int,
     private[painter] val shaderModule: GPUShaderModule,
-    private[painter] val vertexBufferLayout: Opt[js.Dynamic],
+    private[painter] val attribs: SchemaFields,
     private[painter] val valueBindGroupLayout: Opt[GPUBindGroupLayout],
     private[painter] val panelBindGroupLayout: Opt[GPUBindGroupLayout],
     private[painter] val pipelineLayout: GPUPipelineLayout,
-    private[painter] val isLayer: Boolean,
     val uniformIndices: Dict[Int],
     val panelIndices: Dict[Int],
 ):

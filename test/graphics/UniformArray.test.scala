@@ -4,6 +4,7 @@ import munit.FunSuite
 import trivalibs.graphics.math.cpu.{*, given}
 import trivalibs.graphics.math.gpu.Expr.*
 import trivalibs.graphics.math.gpu.given
+import trivalibs.graphics.painter.BufferBinding
 import trivalibs.graphics.shader.*
 import trivalibs.graphics.shader.given
 import trivalibs.utils.js.Arr

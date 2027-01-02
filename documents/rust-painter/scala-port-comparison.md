@@ -30,7 +30,7 @@ teaching.
 | `Shape`              | `Shape[U, P]`            | [shape.scala](../../src/graphics/painter/shape.scala)               | Drawable: Form + Shade + bindings + instances.                              |
 | `Effect`             | **`Layer[U, P]`**        | [layer.scala](../../src/graphics/painter/layer.scala)               | Fullscreen post-processing pass (no Form, fragment-only Shade).             |
 | `Layer`              | **`Panel`**              | [panel.scala](../../src/graphics/painter/panel.scala)               | Render target: textures + ordered shapes + ordered layers.                  |
-| `BindingBuffer<T>`   | `BufferBinding[T, F]`    | [buffers/binding.scala](../../src/graphics/buffers/binding.scala)   | Typed uniform buffer (CPU `StructRef` + GPU `GPUBuffer`).                   |
+| `BindingBuffer<T>`   | `BufferBinding[T]`       | [binding.scala](../../src/graphics/painter/binding.scala)           | Typed uniform buffer (CPU `F32Array` + GPU `GPUBuffer`).                    |
 | `ValueBinding`       | named-tuple bind entry   | n/a                                                                 | Dispatched in `Shape.bind(...)` by runtime type.                            |
 | `LayerBinding`       | `PanelBinding` / `Panel` | [panel.scala](../../src/graphics/painter/panel.scala) (lines 13-20) | Texture view bound as shader input.                                         |
 | `InstanceBinding`    | `Instance[U, P]`         | [instance.scala](../../src/graphics/painter/instance.scala)         | Per-draw-call binding overrides.                                            |
@@ -418,8 +418,8 @@ for i <- 0 until 10 do
 | `m.binding()` (to pass to Shape)      | pass `m` directly in `"name" := m`     |
 | n/a                                   | `m.get` (CPU-side read, no GPU fetch)  |
 
-See [buffers/binding.scala:110-122](../../src/graphics/buffers/binding.scala)
-for `set` / `:=` / `update` / `get`.
+See [binding.scala](../../src/graphics/painter/binding.scala) for `set` / `:=` /
+`update` / `get`.
 
 ### Sampler
 
@@ -874,7 +874,7 @@ and the procedural builders Rust sketches reach for:
 - **`sphereMesh(vSegs, hSegs)((p, _) => vertex)`**
   ([shapes.scala](../../src/graphics/geometry/shapes.scala)).
 - **`Grid[V]`** ([grid.scala](../../src/graphics/geometry/grid.scala)) →
-  `Mesh(grid.ccwQuads)`. Used in `examples/geometry3d_scene/`.
+  `Mesh(grid.quads)`. Used in `examples/geometry3d_scene/`.
 - **`Quad.fromDimensionsCenter[T](w, h, normal, center)((pos, uv) => v)`**
   ([polygon.scala](../../src/graphics/geometry/polygon.scala)) — the direct Rust
   `Quad3D::from_dimensions_center_f` analog. Builds an arbitrary-orientation

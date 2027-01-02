@@ -25,7 +25,8 @@ has no `requestAnimationFrame`. So this plan adds:
   `requestAnimationFrame`; `DenoWindowSurface`: `setTimeout` loop; NativeScript:
   its rAF, to verify.
 - `Animator` takes the scheduler instead of calling the global
-  `requestAnimationFrame`.
+  `requestAnimationFrame`. Its limit for `tpf` (`maxFrameTime`) stays, also in
+  `p.animate`: a window host can be paused just like a browser tab.
 - `p.animate(frame)` routed through `surface.requestFrame`. The free `animate`
   stays as the browser convenience; sketches move to `p.animate` only where they
   want to run on a window host. `p.animate` is also what lets

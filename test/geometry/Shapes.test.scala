@@ -108,7 +108,7 @@ class ShapesTest extends FunSuite:
   // faces() normals
   // ---------------------------------------------------------------------------
 
-  test("faces returns 6 faces with correct normals"):
+  test("faces returns 6 faces, their fronts point outwards"):
     val c = Box.unit
     val expected = Arr(
       Vec3(0, 0, 1),
@@ -119,10 +119,13 @@ class ShapesTest extends FunSuite:
       Vec3(0, -1, 0),
     )
     val fs = c.faces
+    val built = c.faces((corner, uvw) => (position = corner, uvw = uvw))
     assertEquals(fs.length, 6)
+    assertEquals(built.length, 6)
     var i = 0
     while i < 6 do
-      assert(fs(i)._2.approxEq(expected(i)), s"face $i normal mismatch")
+      assert(fs(i).normal.approxEq(expected(i)), s"face $i normal mismatch")
+      assert(built(i).normal.approxEq(expected(i)), s"built face $i")
       i += 1
 
   // ---------------------------------------------------------------------------

@@ -219,6 +219,16 @@ extension [A](arr: Arr[A])
     */
   inline def +=(a: A): Unit = arr.push(a)
 
+  /** The first index of `a`, or -1: the JS `.indexOf`, so objects are compared
+    * by reference. Shadows the one of `js.ArrayOps`, whose generic `==` links
+    * the equality of all Scala collections.
+    */
+  inline def indexOf(a: A): Int =
+    arr
+      .asInstanceOf[js.Dynamic]
+      .indexOf(a.asInstanceOf[js.Any])
+      .asInstanceOf[Int]
+
 // Core extensions for for-comprehension support
 extension [A](promise: js.Promise[A])
   inline def map[B](f: A => B): js.Promise[B] =
@@ -230,7 +240,7 @@ extension [A](promise: js.Promise[A])
   inline def withFilter(p: A => Boolean): js.Promise[A] =
     promise.`then`[A]: a =>
       if p(a) then a
-      else throw jsError("Promise.withFilter predicate failed")
+      else throwError("Promise.withFilter predicate failed")
 
   inline def recover[B >: A](pf: PartialFunction[Any, B]): js.Promise[B] =
     promise.`catch`[B]: (err: Any) =>
@@ -251,7 +261,7 @@ extension [A](promise: js.Promise[A | Null])
 
   inline def orError(message: String): js.Promise[A] =
     promise.`then`[A]: value =>
-      if value == null then throw jsError(message)
+      if value == null then throwError(message)
       else value.asInstanceOf[A]
 
   /** Resolves to `default` when the promise resolves to `null`. */
@@ -283,12 +293,23 @@ inline def log(
 ): Unit =
   js.Dynamic.global.console.log(a, b, c, d, e, f)
 
-/** Constructs a throwable that surfaces as a plain JavaScript `Error` with the
-  * given message when thrown — use as `throw jsError(message)`.
+/** Throws a plain JavaScript `Error` with the given message. It never returns,
+  * so the compiler and the linker treat it like a Scala `throw`: code after it
+  * is dropped, and `if x == null then throwError(…)` narrows `x`.
   *
-  * Scala.js unwraps the [[scala.scalajs.js.JavaScriptException]] at the throw
-  * site, so consumers see a native `Error` in the console rather than a leaked
-  * Java/Scala exception namespace (e.g. `java.util.NoSuchElementException`).
+  * Consumers see a native `Error` in the console rather than a leaked Java/Scala
+  * exception namespace (e.g. `java.util.NoSuchElementException`). A Scala
+  * `catch` gets it as a [[scala.scalajs.js.JavaScriptException]]. That class is
+  * not used here, because it is a case class and links the hashing of all Scala
+  * collections.
+  *
+  * Reading the exception in a Scala `catch` links that class too. Ignoring it,
+  * as in `case _: Throwable => …`, does not. Where the bundle size matters, get
+  * the plain JS error with `js.special.tryCatch`:
+  * {{{
+  * js.special.tryCatch(() => risky()): e =>
+  *   log(e.asInstanceOf[js.Error].message)
+  * }}}
   */
-inline def jsError(message: String): js.JavaScriptException =
-  js.JavaScriptException(js.Error(message))
+inline def throwError(message: String): Nothing =
+  js.special.`throw`(js.Error(message))

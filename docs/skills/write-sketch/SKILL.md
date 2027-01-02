@@ -31,13 +31,21 @@ query the live API — don't read library source by default.
    `package sketches.<category>.<name>` and rename the `@main def`.
 2. **Write the shader(s)** with the DSL (`p.shade[A,V,U]` for geometry,
    `p.layerShade[U]` for full-screen passes). Schemas are named tuples; field
-   order = layout index, field name = WGSL name.
-3. **Geometry**: for 3D, the default path is a **`Mesh`** of `Quad`/`Triangle`
-   faces → `p.form(geometry = toBufferedGeometry(mesh, MeshBufferType.…))`
-   (builders: `Box`, `sphereMesh`, `Grid` → `Mesh(grid.ccwQuads)`;
-   `…WithFaceNormal`/`…WithVertexNormal` generate normals). Use
-   `allocateAttribs[A](n)` + `p.form(vertices = …)` only for simple one-off
-   primitives. Then `p.binding[T]` / `p.binding(init)` for uniforms.
+   order = layout index, field name = WGSL name. Attribs list only what the
+   shader reads: a shade takes them from the form by name. Default names:
+   `position`, `uv`, `normal`; a bare `Vec2` / `Vec3` corner becomes `position`.
+   Always name the fields of other vertices: plain tuples match by order and
+   completely, and a wrong order of equal types is no compile error.
+3. **Geometry**: for 3D, the default path is a list of `Quad`/`Triangle` faces →
+   `p.form(geometry = facesToBufferedGeometryWithNormal(faces))`, or
+   `facesToBufferedGeometry(faces)` without normals (builders: `Box`, `Grid` →
+   `grid.quads`). For smooth normals or shared vertices a **`Mesh`** →
+   `toBufferedGeometry(mesh, MeshBufferType.…)` (`sphereMesh`, `Mesh(faces)`). A
+   vertex is a vector, a named tuple, or for many fields a plain class; quads of
+   all of them can be divided (`subdivideH`, `splitByPlane`). Types and
+   builders: `trivalibs/docs/guide/geometry.md`. Use `allocateAttribs[A](n)` +
+   `p.form(vertices = …)` only for simple one-off primitives. Then
+   `p.binding[T]` / `p.binding(init)` for uniforms.
 4. **Compose**: `p.shape(form, shade).bind("name" := value, …)` and/or
    `p.layer(shade).bind(...)`, then
    `p.panel(shape = …, layer = …, clearColor = …)`.
@@ -106,9 +114,12 @@ mutators are `set(...)` / `bind(...)` / `instances`:
 - **`tpf` is milliseconds** (Rust used seconds) — scale (`t += tpf * 0.001`).
 - **`onResize` runs immediately** and on every resize — init aspect/resolution
   uniforms there.
-- **HDR needs a float format**: `format = TextureFormat.Rgba16Float` (default
-  canvas format clamps > 1.0). Formats are typed `TextureFormat` constants, not
-  strings.
+- **Panels are `Rgba16Float` by default**: values outside 0–1 survive until
+  `p.show`, so `.clamp01` where a shader relies on the cut. Give textures that
+  are painted once and kept `format = TextureFormat.Rgba8Unorm`: half the
+  memory, which decides whether a sketch runs on mobile. For all panels:
+  `Painter.init(canvas, panelFormat = TextureFormat.Surface)`. Formats are typed
+  `TextureFormat` constants, not strings.
 - **Mip chains**: `mips = true` auto-generates; to hand-build a pyramid use
   mip-target layers (`mipSource`/`mipTarget`) — the painter then skips
   auto-generation. A `Layer`'s first texture slot auto-reads the previous pass

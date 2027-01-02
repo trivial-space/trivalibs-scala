@@ -7,7 +7,7 @@ import trivalibs.utils.js.*
   * `shape.instances(i).bind(...)`.
   */
 class Instance[U, P](
-    val shade: Shade[U, P],
+    val shade: Shade[?, U, P],
     val painter: Painter,
 ) extends Bindable[U, P]:
   var bindings: BindingSlots = Arr()
@@ -21,7 +21,7 @@ class Instance[U, P](
   *   shape.instances.add("model" := models(i), "tint" := tints(i))
   * }}}
   */
-class InstanceList[U, P](val shade: Shade[U, P], val painter: Painter):
+class InstanceList[U, P](val shade: Shade[?, U, P], val painter: Painter):
   val items: Arr[Instance[U, P]] = Arr()
 
   /** The instance at index `i` (e.g. to re-`bind` it per frame). */

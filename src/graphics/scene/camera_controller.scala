@@ -14,9 +14,10 @@ import trivalibs.utils.events.PointerButton
 // hand-off without a jump. It only translates input into parameters and
 // delegates the transform update to `PerspectiveCamera.move`.
 //
-//   speed       — metres per second for translation
+//   speed       — meters per second for translation
 //   sensitivity — radians of look per pixel of drag
-// ---------------------------------------------------------------------------
+//   fly         — whether Space/Shift change the height
+//---------------------------------------------------------------------------
 
 /** Maps a polled [[trivalibs.utils.events.CanvasInput]] to first-person
   * movement of a bound [[PerspectiveCamera]].
@@ -28,13 +29,17 @@ import trivalibs.utils.events.PointerButton
   * @param sensitivity
   *   radians of look per ~1000 px of drag.
   * @param speed
-  *   metres per second of translation.
+  *   meters per second of translation.
+  * @param fly
+  *   whether Space and Shift move the camera up and down. Without it they do
+  *   nothing, and the camera keeps its height.
   */
 class BasicFirstPersonCameraController(
     cam: PerspectiveCamera,
     in: CanvasInput,
     val sensitivity: Double = 1.0,
     val speed: Double = 3.0,
+    val fly: Boolean = true,
 ):
   /** Advance the bound camera by one frame, given the frame's `tpf` (ms). The
     * caller must have ticked the input with `in.update(tpf)` this frame (the
@@ -60,9 +65,10 @@ class BasicFirstPersonCameraController(
     if in.isKeyDown(Key.KeyD) || in.isKeyDown(Key.ArrowRight) then left -= dist
 
     var up = 0.0
-    if in.isKeyDown(Key.Space) then up += dist
-    if in.isKeyDown(Key.ShiftLeft) || in.isKeyDown(Key.ShiftRight) then
-      up -= dist
+    if fly then
+      if in.isKeyDown(Key.Space) then up += dist
+      if in.isKeyDown(Key.ShiftLeft) || in.isKeyDown(Key.ShiftRight) then
+        up -= dist
 
     val drag = in.drag.delta
     // 1000px of drag ≈ one sensitivity-scaled radian; the drag grabs the scene,

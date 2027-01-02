@@ -93,11 +93,7 @@ def main(): Unit =
       v(5).set1(0.0, 0.0)
       p.form(vertices = v)
 
-    val mipSampler = p.sampler(
-      magFilter = FilterMode.Linear,
-      minFilter = FilterMode.Linear,
-      mipmapFilter = FilterMode.Linear,
-    )
+    val mipSampler = p.samplerLinear(maxAnisotropy = 16)
 
     val leftMvp = p.binding[Mat4]
     val rightMvp = p.binding[Mat4]
@@ -129,7 +125,7 @@ def main(): Unit =
       proj = Mat4.perspective(Pi / 3.5, w / h, 0.1, 50.0)
 
     status.textContent =
-      "left: 16×16 PixelImage, nearest, re-uploaded every second · right: 2D canvas, mips, trilinear"
+      "left: 16×16 PixelImage, nearest, re-uploaded every second · right: 2D canvas, mips, trilinear, anisotropic"
 
     var t = 0.0
     var sinceUpload = 0.0

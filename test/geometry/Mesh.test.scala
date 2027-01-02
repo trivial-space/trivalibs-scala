@@ -9,24 +9,24 @@ import trivalibs.utils.js.*
 class MeshTest extends FunSuite:
 
   // ---------------------------------------------------------------------------
-  // derived Position for named-tuple / case-class vertices
+  // derived Pos3d for named-tuple / case-class vertices
   // ---------------------------------------------------------------------------
 
-  test("Position is derived for a named tuple with a position field"):
+  test("Pos3d is derived for a named tuple with a position field"):
     type Vertex = (position: Vec3, uv: Vec2)
     val v: Vertex = (position = Vec3(1, 2, 3), uv = Vec2(0.5, 0.25))
-    val p = summon[Position[Vertex]]
+    val p = summon[Pos3d[Vertex]]
     assert(p.pos(v).approxEq(Vec3(1, 2, 3)))
 
-  test("derived Position locates position field at a non-zero index"):
+  test("derived Pos3d locates position field at a non-zero index"):
     type Vertex = (uv: Vec2, color: Vec3, position: Vec3)
     val v: Vertex =
       (uv = Vec2(0.5, 0.25), color = Vec3(9, 9, 9), position = Vec3(1, 2, 3))
-    val p = summon[Position[Vertex]]
+    val p = summon[Pos3d[Vertex]]
     // Must read index 2, not 0 (which would be the uv → garbage).
     assert(p.pos(v).approxEq(Vec3(1, 2, 3)))
 
-  test("derived Position welds named-tuple vertices by position"):
+  test("derived Pos3d welds named-tuple vertices by position"):
     type Vertex = (position: Vec3, uv: Vec2)
     val m = new Mesh[Vertex]()
     def vert(x: Double, y: Double) =
@@ -60,6 +60,57 @@ class MeshTest extends FunSuite:
     val m   = makeMesh()
     val key = posKey(Vec3(1, 0, 0))
     assert(m.positionMap.contains(key))
+
+  // ---------------------------------------------------------------------------
+  // posKey
+  // ---------------------------------------------------------------------------
+
+  // The points of a divided edge, calculated from either end.
+  def assertSameKeysFromBothEnds(parts: Int): Unit =
+    for
+      width <- Seq(0.1, 0.3, 0.7, 1.0, 1.2, 2.5, 3.0, 10.0)
+      center <- Seq(0.0, 0.1, 0.35, 1.0, 2.7)
+      i <- 0 to parts
+    do
+      val a = center - width / 2.0
+      val b = center + width / 2.0
+      val fromA = a + (b - a) * (i.toDouble / parts)
+      val fromB = b + (a - b) * ((parts - i).toDouble / parts)
+      assertEquals(
+        posKey(Vec3(fromA, 0, 0)),
+        posKey(Vec3(fromB, 0, 0)),
+        s"width $width, center $center, point $i of $parts: $fromA / $fromB",
+      )
+
+  test("posKey ignores rounding errors at decimal coordinates"):
+    assertEquals(
+      posKey(Vec3(0.09999999999999998, 0, 0)),
+      posKey(Vec3(0.1, 0, 0)),
+    )
+    Seq(3, 5, 6, 10, 20, 50).foreach(assertSameKeysFromBothEnds)
+
+  test("posKey ignores rounding errors at halves of halves"):
+    // 1 / 32 is 312.5 steps
+    assertEquals(
+      posKey(Vec3(0.03125 - 1e-15, 0, 0)),
+      posKey(Vec3(0.03125 + 1e-15, 0, 0)),
+    )
+    Seq(8, 16, 32, 64).foreach(assertSameKeysFromBothEnds)
+
+  test("posKey is the same on both sides of zero"):
+    assertEquals(posKey(Vec3(-1e-15, -0.0, 0)), posKey(Vec3(1e-15, 0, 0)))
+
+  test("posKey separates different points, also far from the origin"):
+    assertNotEquals(posKey(Vec3(0, 0, 0)), posKey(Vec3(0.0002, 0, 0)))
+    assertNotEquals(posKey(Vec3(-0.0001, 0, 0)), posKey(Vec3(0, 0, 0)))
+    assertNotEquals(posKey(Vec3(300000, 0, 0)), posKey(Vec3(300001, 0, 0)))
+
+  test("faces share a position that was calculated in two ways"):
+    val m = new Mesh[Vec3]()
+    val x = 0.09999999999999998
+    m.addFace(Triangle(Vec3(0, 0, 0), Vec3(x, 0, 0), Vec3(0, 1, 0)))
+    m.addFace(Triangle(Vec3(0.1, 0, 0), Vec3(0.1, 1, 0), Vec3(0, 1, 0)))
+    assertEquals(m.positions.length, 4)
 
   test("adjacentFaces returns faces sharing a vertex"):
     val m   = makeMesh()
@@ -118,11 +169,11 @@ class MeshTest extends FunSuite:
     m.removeFace(0)
     // After swap-remove, the surviving face's refs should point to index 0
     val face = m.faces(0)
-    val arr  = face.asInstanceOf[Arr[Vec3]]
+    val arr  = face.vertices
     var ok   = true
     var i    = 0
     while i < arr.length do
-      val key = posKey(arr(i).pos)
+      val key = posKey(arr(i))
       if m.positionMap.contains(key) then
         val vp = m.positions(m.positionMap(key))
         // All refs in vp.faces should have faceIndex == 0 (the only remaining face)

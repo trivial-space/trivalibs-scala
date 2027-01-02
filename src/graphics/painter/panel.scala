@@ -1,6 +1,5 @@
 package trivalibs.graphics.painter
 
-import trivalibs.graphics.buffers.BufferBinding
 import trivalibs.graphics.math.cpu.Vec4
 import trivalibs.graphics.painter.*
 import trivalibs.graphics.shader.F32Type
@@ -77,6 +76,7 @@ class Panel private[painter] (val painter: Painter):
   private[painter] var depthTest: Boolean = false
   private[painter] var multisample: Boolean = false
   private[painter] var mipLevels: Int = 1
+  // Never holds `TextureFormat.Surface`: `set` resolves it.
   private[painter] var formats: Arr[TextureFormat] = Arr()
   private[painter] var shapes: Arr[AnyShape] = Arr()
   private[painter] var layers: Arr[AnyLayer] = Arr()
@@ -126,8 +126,8 @@ class Panel private[painter] (val painter: Painter):
   private var depthResolvePending: Boolean = false
   private var msaaTextures: Arr[GPUTexture] = Arr()
   private var msaaViews: Arr[GPUTextureView] = Arr()
-  private var allocatedWidth: Int = 0
-  private var allocatedHeight: Int = 0
+  private[painter] var allocatedWidth: Int = 0
+  private[painter] var allocatedHeight: Int = 0
   // Usage bits the color slots were allocated with. A source needs the copy
   // bits on top; only a missing bit reallocates.
   private var allocatedUsage: Int = 0
@@ -157,8 +157,27 @@ class Panel private[painter] (val painter: Painter):
   // whenever `sourceView` changes.
   private[painter] var sourceGroup: Opt[GPUBindGroup] = null
 
-  private[painter] def panelWidth: Int = allocatedWidth
-  private[painter] def panelHeight: Int = allocatedHeight
+  /** Width in pixels at the next `paint`: the one it was given, else the
+    * source's own unless `followSurface`, else the painter's current
+    * [[Painter.width]]. So it is right before the first paint and directly
+    * after a resize. A frozen panel keeps the size it was painted at.
+    *
+    * An `Int`, like the `width` parameter of [[set]]: `p.panel(width =
+    * other.width)`. For an aspect ratio, convert one side first
+    * (`panel.width.toDouble / panel.height`).
+    */
+  def width: Int =
+    if frozen then allocatedWidth
+    else if specWidth > 0 then specWidth
+    else if hasSource && !followSurface then sourceWidth
+    else painter.width.toInt
+
+  /** Height in pixels at the next `paint`, see [[width]]. */
+  def height: Int =
+    if frozen then allocatedHeight
+    else if specHeight > 0 then specHeight
+    else if hasSource && !followSurface then sourceHeight
+    else painter.height.toInt
 
   /** Effective number of mip levels: an explicit `mipLevels`, or — when
     * `mipLevels == 0` (set via `mips = true`) — the full chain computed from
@@ -174,7 +193,7 @@ class Panel private[painter] (val painter: Painter):
   private[painter] def effectiveFormats: Arr[TextureFormat] =
     if formats.length > 0 then formats
     else if hasSource then Arr(sourceDefaultFormat)
-    else Arr(painter.preferredFormat)
+    else painter.defaultFormats
 
   /** The content depends on the source alone: nothing drawn or composed over
     * it, no surface tracking. `set` produces it and `paint` skips the panel.
@@ -306,7 +325,7 @@ class Panel private[painter] (val painter: Painter):
   // (filled by `Painter.resolvePanelDepth` each frame) and we hand that back.
   private[painter] def depthSamplingView: GPUTextureView =
     if frozen && !depthSamplable then
-      throw jsError(
+      throwError(
         "Panel: a frozen panel keeps its depth only if it was sampled before " +
           "freeze(). Bind binding(depth = true) before freezing.",
       )
@@ -362,7 +381,7 @@ class Panel private[painter] (val painter: Painter):
       flipY: Maybe[Boolean] = Maybe.Not,
       premultipliedAlpha: Maybe[Boolean] = Maybe.Not,
   ): this.type =
-    if frozen then throw jsError("Panel.set: the panel is frozen")
+    if frozen then throwError("Panel.set: the panel is frozen")
     val allocationBefore = allocationKey
     width.foreach(v => this.specWidth = v)
     height.foreach(v => this.specHeight = v)
@@ -377,7 +396,10 @@ class Panel private[painter] (val painter: Painter):
     multisample.foreach(v => this.multisample = v)
     mips.foreach(v => if v then this.mipLevels = 0)
     mipLevels.foreach(v => if v > 0 then this.mipLevels = v)
-    formats.orElse(format.map(f => Arr(f))).foreach(v => this.formats = v)
+    formats
+      .orElse(format.map(f => Arr(f)))
+      .foreach: v =>
+        this.formats = v.map(f => f.resolve(painter.preferredFormat))
     shapes
       .orElse(shape.map(s => Arr(s)))
       .foreach(v => this.shapes = v.asInstanceOf[Arr[AnyShape]])
@@ -400,12 +422,12 @@ class Panel private[painter] (val painter: Painter):
     // targets. Compose a chain of single-format panels instead. Checked here —
     // the choke point for both initial construction and later reconfiguration.
     if this.formats.length > 1 && needsPong then
-      throw jsError(
+      throwError(
         "Panel: MRT (multiple formats) cannot host auto-pong layers. " +
           "Chain a single-format panel for post-processing instead.",
       )
     if this.formats.length > 1 && hasSource then
-      throw jsError(
+      throwError(
         "Panel: MRT (multiple formats) cannot have a source. Bind the source " +
           "panel as a texture of the MRT shapes instead.",
       )
@@ -416,7 +438,7 @@ class Panel private[painter] (val painter: Painter):
     // A source-only panel's size doesn't depend on the surface, so its content
     // is complete here instead of on a paint that may never come.
     if sourceOnly then
-      ensureSize(0, 0)
+      ensureSize()
       if !directSource then painter.renderPanel(this)
     this
 
@@ -706,14 +728,14 @@ class Panel private[painter] (val painter: Painter):
     new TextureViewBundle(perMip, tex.createView())
 
   // What the color slots are allocated from, apart from size and usage: the
-  // formats (a source's default one when none are set; the preferred format
+  // formats (a source's default one when none are set; the painter's default
   // never changes), MSAA, depth, the mip setting and the pong slot. `set`
   // compares it before and after, and raises `needsRealloc` on a difference.
   private def allocationKey: String =
     val formatKey =
       if formats.length > 0 then formats.asInstanceOf[Arr[String]].join(",")
       else if hasSource then sourceDefaultFormat.asString
-      else "preferred"
+      else "default"
     s"$formatKey|$multisample|$depthTest|$mipLevels|$needsPong"
 
   // Every color slot of a source panel can trade places with the source
@@ -728,22 +750,14 @@ class Panel private[painter] (val painter: Painter):
     w != allocatedWidth || h != allocatedHeight || needsRealloc ||
       (allocatedUsage & colorUsage) != colorUsage
 
-  /** Resolve the panel size — explicit, else the source's own unless
-    * `followSurface`, else the surface's — and reallocate when it or an
-    * allocation input changed. Keeps a source's pixels across the reallocation,
-    * and moves them between slot 0 and the source texture when the path
-    * changes.
+  /** Bring the allocation to [[width]] × [[height]]: reallocate when the size
+    * or an allocation input changed. Keeps a source's pixels across the
+    * reallocation, and moves them between slot 0 and the source texture when
+    * the path changes.
     */
-  private[painter] def ensureSize(surfaceW: Int, surfaceH: Int): Unit =
-    val useSource = hasSource && !followSurface
-    val w =
-      if specWidth > 0 then specWidth
-      else if useSource then sourceWidth
-      else surfaceW
-    val h =
-      if specHeight > 0 then specHeight
-      else if useSource then sourceHeight
-      else surfaceH
+  private[painter] def ensureSize(): Unit =
+    val w = width
+    val h = height
     val direct = directSource
     if sourceInSlot0 && (!direct || allocationStale(w, h)) then
       adoptSlot0AsSource()
@@ -843,7 +857,7 @@ class Panel private[painter] (val painter: Painter):
       sourceWidth = TextureSource.width(external)
       sourceHeight = TextureSource.height(external)
       if sourceWidth <= 0 || sourceHeight <= 0 then
-        throw jsError(
+        throwError(
           "Panel.set(source): the image has no size yet — an <img> still " +
             "loading, or a <video> before its first frame",
         )
@@ -856,7 +870,7 @@ class Panel private[painter] (val painter: Painter):
       // reallocation must not keep them as the source.
       releaseSourceTexture()
       sourceInSlot0 = false
-      ensureSize(0, 0)
+      ensureSize()
       TextureSource.upload(
         painter.queue,
         source,

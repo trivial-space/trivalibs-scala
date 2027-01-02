@@ -101,7 +101,8 @@ trait NumExt[P]:
     def mix(b: P, t: P): P
     /** Linear interpolation from the receiver to `b`. Bounds first, parameter
       * last — for the reverse spelling (`t.lerpIn(lo, hi)`, which reads better
-      * when `t` is the varying value) see `graphics/math/interpolation.scala`.
+      * when `t` is the varying value) see
+      * `graphics/interpolation/interpolation.scala`.
       * That one is a single definition per receiver type on purpose, and it is
       * why no `lerpIn` lives here: an extension method resolves by name from a
       * single source, so two of them hide rather than overload each other.

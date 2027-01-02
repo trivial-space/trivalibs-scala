@@ -64,7 +64,7 @@ def main(): Unit =
         col.push(Vec3(wx, wy, wz))
       terrainGrid.addCol(col)
 
-    val terrainMesh = Mesh(terrainGrid.ccwQuads)
+    val terrainMesh = Mesh(terrainGrid.quads)
 
     val terrainGeo = toBufferedGeometry(
       terrainMesh,
@@ -81,15 +81,7 @@ def main(): Unit =
     // -------------------------------------------------------------------------
 
     def makeBoxShape(box: Box) =
-      val mesh = new Mesh[Vec3]()
-      val faces = box.faces
-      faces.foreach: (face, normal) =>
-        mesh.addFace(face, normal)
-
-      val geo = toBufferedGeometry(
-        mesh,
-        MeshBufferType.FaceVerticesWithFaceNormal,
-      )
+      val geo = facesToBufferedGeometryWithNormal(box.faces)
       painter.shape(
         painter.form(geometry = geo),
         shade,
@@ -142,10 +134,11 @@ def main(): Unit =
       .panel(
         clearColor = (0.05, 0.07, 0.12, 1.0),
         depthTest = true,
+        multisample = true,
         shapes = sceneShapes,
       )
 
-    val view = Mat4.lookAt(-5.0, 15.0, 25.0, 3.0, 1.0, 5.0, 0.0, 1.0, 0.0)
+    val view = Mat4.lookAt(-8.0, 12.0, 18.0, 3.0, 1.0, 5.0, 0.0, 1.0, 0.0)
 
     painter.onResize: (w, h) =>
       val p = Mat4.perspective(Pi / 4.0, w / h, 0.1, 200.0)

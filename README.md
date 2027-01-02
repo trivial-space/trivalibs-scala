@@ -173,7 +173,7 @@ code compiles down to lean native JS.
   - `lib/` — CPU-side helpers (noise, color, coords) mirroring `shader/lib/`
   - `shader/` — `ShaderDef`, WGSL generation, the Scala shader DSL,
     `shader/lib/` function libraries (noise, color, blur, hashing, coords)
-  - `buffers/` — `BufferBinding`, typed vertex attributes
+  - `buffers/` — f32 buffer data: typed vertex attributes, uniform arrays
   - `geometry/` — mesh, plane, grid, polygon, shape geometry
   - `scene/` — transform, camera, scene graph
   - `painter/` — the Painter abstraction + the painter-internal WebGPU facades
@@ -256,7 +256,9 @@ feature-planning docs (for _extending_ it) live under `documents/`.
 - **Guides** — [`docs/guide/`](docs/guide/): the
   [sketch authoring guide](docs/guide/sketch-authoring-guide.md) (end-to-end
   flow + render model), the [shader DSL guide](docs/guide/shader-dsl-guide.md)
-  (schemas, ctx, ops, `WgslFn`), the
+  (schemas, ctx, ops, `WgslFn`), the [geometry guide](docs/guide/geometry.md)
+  (outlines, regions, faces, meshes), the [lines guide](docs/guide/lines.md)
+  (strokes with a changing width), the
   [painter setup guide](docs/guide/painter-setup-guide.md) (offscreen and
   headless rendering, readback, adapter selection), and
   [gotchas](docs/guide/gotchas.md).

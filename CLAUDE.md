@@ -127,9 +127,14 @@ with minimal low-level overhead.
 
 - `src/graphics/math/` — Vec2–4, Mat2–4 with three representations each (mutable
   class, immutable tuple, buffer type). Operations via type class traits
-  (`Vec3Base[Num, Vec]`, `Vec3Mutable`, `Vec3ImmutableOps`). Also
-  `interpolation.scala` (the `Lerp` type class, for code generic in the value it
-  interpolates).
+  (`Vec3Base[Num, Vec]`, `Vec3Mutable`, `Vec3ImmutableOps`).
+- `src/graphics/interpolation/` — the `Lerp` type class, for code generic in the
+  value it interpolates; derived for named tuples and plain classes. Depends on
+  `utils` only: a type puts its own instance into its companion. **A new class
+  whose fields are only valid together** (unit length, right angles) needs an
+  own `LerpBy` or a `given NoLerp[…]` there, otherwise it gets a wrong one
+  automatically. Never export a `LerpBy` given: in identifier scope it hides the
+  `lerp` of the vectors.
 - `src/graphics/lib/` — the helper library's CPU side plus the shared CPU/GPU
   extensions: `color.scala`, `coords.scala`,
   `noise/{simplex, extended, worley, extensions}.scala`, and `args.scala` (the
@@ -143,17 +148,20 @@ with minimal low-level overhead.
   `shader/lib/` holds reusable WGSL function libraries (`noise/` simplex /
   extended (psrdnoise) / worley, `color`, `coords`, `random/hash`, `blur`,
   `line`).
-- `src/graphics/buffers/` — every GPU buffer is f32 data in an `F32Array`:
-  `BufferBinding[T]` (uniform sync, `UniformArray`), `VertexArray[A]` from
-  `allocateAttribs[A]` (field refs with the vector ops), `F32Layout`
-  (compile-time vertex offsets).
-- `src/graphics/geometry/` — mesh / plane / grid / polygon / shape geometry.
+- `src/graphics/buffers/` — f32 data in an `F32Array` and its layout, no GPU
+  objects: `VertexArray[A]` from `allocateAttribs[A]` (field refs with the
+  vector ops), `F32Layout` (compile-time vertex offsets), `UniformArray`.
+- `src/graphics/geometry/` — segments, polygons, regions, frames, and mesh /
+  plane / grid / shape geometry. **Before adding to it, read "Extending it" in
+  `docs/guide/geometry.md`, and update that guide in the same change.** The
+  operations of `Line` are described in `docs/guide/lines.md` instead.
 - `src/graphics/scene/` — transform / camera / scene graph.
 - `src/graphics/painter/` — the Painter abstraction. `webgpu.scala` holds the
-  manual WebGPU JS facade traits — painter-internal, not a generic binding. Bind
-  groups are cached per shape / layer / instance, and per panel with runtime
-  bindings it is drawn on (`BindCache`), and validated by three counters, so
-  each has a hard rule:
+  manual WebGPU JS facade traits — painter-internal, not a generic binding.
+  `BufferBinding[T]` (`binding.scala`) is a uniform value and its GPU buffer.
+  Bind groups are cached per shape / layer / instance, and per panel with
+  runtime bindings it is drawn on (`BindCache`), and validated by three
+  counters, so each has a hard rule:
   - **Any change to `Panel` that replaces, swaps, moves or destroys a texture or
     view must call `viewsChanged()`** (bumps `bindEpoch`). A missed call fails
     silently: cached bind groups keep sampling the stale or destroyed texture.
@@ -168,8 +176,9 @@ with minimal low-level overhead.
   (`StructArray`/`StructRef`, typed binary buffers of mixed field types, not
   used by the painter; math ops opt-in via `bufferdata_math.scala`),
   `numbers.scala` (numeric extensions), `js.scala` (interop helpers),
-  `animate.scala` (`requestAnimationFrame` lifecycle), `misc.scala`,
-  `random.scala`.
+  `class_fields.scala` (`ClassFields`: a plain class seen as the named tuple of
+  its fields, by macro), `animate.scala` (`requestAnimationFrame` lifecycle),
+  `misc.scala`, `random.scala`.
 - `src/preact/` — type-safe Preact bindings with signals and HTML DSL; the
   interactive DOM layer that integrates with and drives the graphics layers.
 - `examples/` — one example per feature, each with `index.html` + `main.js` +
@@ -187,6 +196,14 @@ with minimal low-level overhead.
 tuple position = layout index, field name = WGSL variable name, type = WGSLType
 mapping.
 
+**CPU and GPU meet by name**: uniforms, panels and vertex attributes are all
+matched by field name, and a new interop API does the same. The default vertex
+names are `position`, `uv` and `normal`; geometry builders use them, and a bare
+vector becomes `position` (`named` in `geometry/buffers.scala`). The one
+exception are vertices that are plain tuples: they match a shade by order and
+completely, and swapped fields of the same type are not detected
+(`shader/vertex_fit.scala`). Say so wherever an API takes them.
+
 **Named tuple aliases don't reduce in match types**: The compiler can't prove a
 type alias is a `NamedTuple`. Walk the schema with an
 `inline erasedValue[T] match` on `AnyNamedTuple`, which runs after the alias is
@@ -203,6 +220,9 @@ every walk step is re-typed at each call site, i.e. user compile time (see
 
 - `documents/*.md` — Living blueprints for feature designs and implementations,
   for not yet completed features.
+- `documents/independent-todos.md` — small open tasks without a plan of their
+  own. Never archived; a finished entry moves to
+  `documents/done/completed-independent-todos.md`.
 - `documents/done/*.md` — Completed designs, for reference and historical
   record, including base designs and decisions that shaped the current codebase.
 - `documents/scala-reference/*.md` — Scala language features and conventions,
@@ -265,9 +285,10 @@ minimal JS:
   `IllegalArgumentException`, `RuntimeException`, etc. — Scala.js renders these
   with their Java namespace (e.g. `java.util.NoSuchElementException`) in the JS
   console, leaking implementation details to consumers. Throw a plain JS `Error`
-  instead via `throw jsError(message)` (`jsError` from `utils/js.scala` only
-  constructs the throwable — always pair it with `throw`). Use `js.Error(...)`
-  directly when rejecting a `js.Promise`.
+  instead via `throwError(message)` from `utils/js.scala`, without a `throw` in
+  front. Never construct a `js.JavaScriptException`: it links the hashing of all
+  Scala collections (~21k chars). Use `js.Error(...)` directly when rejecting a
+  `js.Promise`.
 - **Trivalibs helpers everywhere**: `Arr`, `Dict`, `Obj.literal`, `Opt`,
   `Maybe`, `maybe()`.
 
@@ -364,6 +385,15 @@ avoid them; in `inline` library helpers, route through native JS:
   NumExt's `d.round`.
 - **`zip` / `zipWithIndex` on an `Arr`** → `js.WrappedArray` + collection
   builders. Index with a `while` loop instead.
+- **`==` / `!=` where the linker does not know the type** (an array element,
+  `opt.get`, two DOM objects) → generic `equals`, which links the equality of
+  all Scala collections and can pull in `IndexedSeq`, `StringOps` and the JVM
+  system properties (~13–30k chars). For "is the string empty" use
+  `.length > 0`, for objects `eq`, for numbers put both into a `val x: Double`
+  first. On an `Arr`, `indexOf` is safe with the extension from
+  `trivalibs.utils.js` in scope; write `indexOf(x) >= 0` instead of
+  `contains(x)`. `bun run check:link` lists every such place under "Collection
+  leaks".
 
 ### Diagnosing bundle size
 
@@ -384,13 +414,17 @@ that `full` mode erases. Code that casts a `Double` to `Float` (or any narrowing
 `asInstanceOf`) compiles fine under `full` but throws `ClassCastException` under
 `fast`. `full` is the deployment target, but the consuming repo's dev lane
 (`sketch:watch`) links in `dev`, so library code must not rely on that erasure.
-Narrowing a JS number for a native API: pass the value through untyped instead
-of casting it, like `NarrowingDataView` in `utils/bufferdata.scala`.
+Reading a missing key is such a cast too when the values are Scala classes: test
+`dict.has(key)` before `dict.at(key)`. Narrowing a JS number for a native API:
+pass the value through untyped instead of casting it, like `NarrowingDataView`
+in `utils/bufferdata.scala`.
 
 ## Conventions
 
 - **Examples**: Each implementation step gets a new example in `examples/`.
-  Previous examples are never deleted and must keep compiling.
+  Previous examples are never deleted and must keep compiling. No type
+  annotation on a value where the type is inferred: it would suggest that users
+  have to write it.
 - When writing new shader code in examples, prefer the scala shader DSL over raw
   WGSL strings.
 - **Plain data, type classes, extensions.** The default for all library design:
@@ -399,7 +433,8 @@ of casting it, like `NarrowingDataView` in `utils/bufferdata.scala`.
   - Operations are extensions. What an operation needs from a generic type is a
     type class with `given` instances (`Lerp`), not a base trait.
   - Classes are plain, not `case class`. Staying close to JS and small comes
-    before idiomatic Scala. Fields are `var` where changing them in a running
+    before idiomatic Scala. Code generic in a named tuple can take them too,
+    through `ClassFields`. Fields are `var` where changing them in a running
     sketch makes sense, otherwise `val`; the emitted code is the same.
   - **Immutable by default, also with plain classes.** An operation returns
     something new and never changes its receiver or arguments. Its name is the

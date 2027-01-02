@@ -2,7 +2,12 @@ package trivalibs.graphics.painter
 
 import munit.FunSuite
 import org.scalajs.dom.HTMLCanvasElement
-import trivalibs.utils.js.jsError
+import trivalibs.graphics.geometry.BufferedGeometry
+import trivalibs.graphics.geometry.Line
+import trivalibs.graphics.geometry.LineAttribs
+import trivalibs.graphics.geometry.Triangle
+import trivalibs.graphics.geometry.facesToBufferedGeometry
+import trivalibs.utils.js.throwError
 import trivalibs.prelude.core.{*, given}
 import trivalibs.prelude.painter.{*, given}
 
@@ -11,6 +16,8 @@ import scala.concurrent.Future
 import scala.scalajs.js
 import scala.scalajs.js.Thenable.Implicits.*
 import scala.scalajs.js.typedarray.*
+
+class PaintedCorner(val position: Vec2, val color: Vec3)
 
 /** GPU integration tests: render offscreen through node-webgpu and assert on
   * the read-back pixels. `webgpu` is a dev dependency, loaded with a dynamic
@@ -55,10 +62,16 @@ class HeadlessPainterTest extends FunSuite:
   private def painterOn(
       target: PixelTarget,
       features: Arr[String] = Arr(),
+      panelFormat: Maybe[TextureFormat] = Maybe.Not,
   ): Future[Painter] =
     gpuOrSkip.flatMap: g =>
       Painter
-        .init(target, g, requiredFeatures = features)
+        .init(
+          target,
+          g,
+          requiredFeatures = features,
+          panelFormat = panelFormat,
+        )
         .toFuture
         .recover:
           case e =>
@@ -142,7 +155,7 @@ class HeadlessPainterTest extends FunSuite:
         .toFuture
         .map: device =>
           val getContext: js.Function1[String, Any] =
-            kind => throw jsError(s"getContext($kind)")
+            kind => throwError(s"getContext($kind)")
           val canvasLike = Obj
             .literal(width = 4, height = 4, getContext = getContext)
             .asInstanceOf[HTMLCanvasElement]
@@ -499,13 +512,178 @@ class HeadlessPainterTest extends FunSuite:
       val panel =
         p.panel(source = solid(2, 2, 40, 80, 160, 255), followSurface = true)
       p.paint(panel)
-      assertEquals((panel.panelWidth, panel.panelHeight), (5, 3))
+      assertEquals((panel.allocatedWidth, panel.allocatedHeight), (5, 3))
       p.show(panel)
       p.awaitReadback().toFuture.map: _ =>
         assertEquals(
           pixels(out),
           Seq.fill(15)(Seq(40.0, 80.0, 160.0, 255.0)).flatten,
         )
+
+  // ---- panel format ----
+
+  private def formatOf(panel: Panel): String =
+    panel.painter.paint(panel)
+    panel.effectiveFormats(0).asString
+
+  // Doubles 1.0 in a first panel and halves it in a second one.
+  private def doubledAndHalved(p: Painter): Future[Double] =
+    val bright = p.panel(clearColor = (2.0, 0.0, 0.0, 1.0))
+    val shade = p.layerShade[EmptyTuple, (tex: FragmentPanel)]: program =>
+      program.frag: ctx =>
+        ctx.out.color := ctx.textures.tex.load(ivec2(ctx.fragCoord.xy)) * 0.5
+    val halved = p.panel(layer = p.layer(shade).bind("tex" := bright))
+    p.paint(bright, halved)
+    val out = PixelImage(1, 1, PixelFormat.Rgba16Float)
+    p.showTo(halved, out).toFuture.map(image => channel(image, 0, 0, 0))
+
+  test("panels are float by default and keep values above 1"):
+    painterOn(PixelImage(1, 1)).flatMap: p =>
+      assertEquals(p.panelFormat.asString, "rgba16float")
+      assertEquals(p.preferredFormat.asString, "rgba8unorm")
+      assertEquals(formatOf(p.panel(clearColor = Vec4(1.0))), "rgba16float")
+      doubledAndHalved(p).map(red => assertEqualsDouble(red, 1.0, 1e-3))
+
+  test("panelFormat = Surface gives panels the surface format"):
+    painterOn(
+      PixelImage(1, 1),
+      panelFormat = TextureFormat.Surface,
+    ).flatMap: p =>
+      assertEquals(p.panelFormat.asString, "rgba8unorm")
+      assertEquals(formatOf(p.panel(clearColor = Vec4(1.0))), "rgba8unorm")
+      doubledAndHalved(p).map(red => assertEqualsDouble(red, 0.5, 0.01))
+
+  test("a single panel can ask for the surface format"):
+    painterOn(PixelImage(1, 1)).map: p =>
+      val single =
+        p.panel(clearColor = Vec4(1.0), format = TextureFormat.Surface)
+      assertEquals(formatOf(single), "rgba8unorm")
+      val mrt = p.panel(
+        formats = Arr(TextureFormat.Surface, TextureFormat.Rgba16Float),
+      )
+      assertEquals(
+        mrt.effectiveFormats.map(_.asString).toSeq,
+        Seq("rgba8unorm", "rgba16float"),
+      )
+
+  test("a source keeps its own format whatever the painter's default is"):
+    painterOn(PixelImage(2, 2)).map: p =>
+      val source = p.panel(source = solid(2, 2, 40, 80, 160, 255))
+      assertEquals(formatOf(source), "rgba8unorm")
+
+  test("panels on an rgba32float target default to rgba32float"):
+    val target = PixelImage(1, 1, PixelFormat.Rgba32Float)
+    painterOn(target, Arr("float32-filterable")).map: p =>
+      assertEquals(p.panelFormat.asString, "rgba32float")
+
+  test("init on a device takes a panelFormat"):
+    painterOn(PixelImage(1, 1)).map: host =>
+      val p = Painter.init(
+        PixelImage(1, 1),
+        host.device,
+        panelFormat = TextureFormat.Surface,
+      )
+      assertEquals(p.panelFormat.asString, "rgba8unorm")
+
+  // ---- panel size ----
+
+  private def assertSize(panel: Panel, width: Int, height: Int): Unit =
+    assertEquals((panel.width, panel.height), (width, height))
+
+  // The size a panel reports is the one the next paint allocates.
+  private def assertPaintedAt(panel: Panel, width: Int, height: Int): Unit =
+    assertSize(panel, width, height)
+    panel.painter.paint(panel)
+    assertEquals(
+      (panel.allocatedWidth, panel.allocatedHeight),
+      (width, height),
+    )
+
+  test("a panel knows its size before the first paint"):
+    painterOn(PixelImage(8, 6)).map: p =>
+      val image = solid(2, 3, 40, 80, 160, 255)
+      assertPaintedAt(p.panel(), 8, 6)
+      assertPaintedAt(p.panel(width = 5), 5, 6)
+      assertPaintedAt(p.panel(width = 5, height = 4), 5, 4)
+      assertPaintedAt(p.panel(source = image), 2, 3)
+      assertPaintedAt(p.panel(source = image, height = 7), 2, 7)
+      assertPaintedAt(p.panel(source = image, followSurface = true), 8, 6)
+
+  test("a panel without its own size follows the painter's, until frozen"):
+    painterOn(PixelImage(8, 6)).map: p =>
+      val panel = p.panel(clearColor = (1.0, 0.0, 0.0, 1.0))
+      p.paint(panel)
+      val frozen = p.panel(clearColor = (1.0, 0.0, 0.0, 1.0))
+      p.paint(frozen)
+      frozen.freeze()
+      p.atSize(4, 2):
+        assertPaintedAt(panel, 4, 2)
+        assertSize(frozen, 8, 6)
+      assertSize(panel, 8, 6)
+      panel.set(width = 3)
+      assertPaintedAt(panel, 3, 6)
+
+  // ---- clip position as a varying ----
+
+  test("a clip position gives the place on the screen, in perspective"):
+    painterOn(PixelImage(8, 6)).flatMap: p =>
+      // The vertices differ in `w`, so the triangle is seen in perspective.
+      val shade =
+        p.shade[(position: Vec4), (clip: Vec4), EmptyTuple]: program =>
+          program.vert: ctx =>
+            Block(
+              ctx.out.clip := ctx.in.position,
+              ctx.out.position := ctx.in.position,
+            )
+          program.frag: ctx =>
+            val clip = ctx.in.clip
+            val screenUv = (clip.xy / clip.w).fit1101.flipY
+            ctx.out.color := vec4(screenUv, 0.0, 1.0)
+      val vertices = allocateAttribs[(position: Vec4)](3)
+      vertices(0).set0(-1.0, -1.0, 0.5, 1.0)
+      vertices(1).set0(12.0, -4.0, 2.0, 4.0)
+      vertices(2).set0(-2.0, 6.0, 1.0, 2.0)
+      val panel = p.panel(shape = p.shape(p.form(vertices = vertices), shade))
+      p.paint(panel)
+      p.showTo(panel, PixelImage(8, 6))
+        .toFuture
+        .map: image =>
+          var y = 0
+          while y < 6 do
+            var x = 0
+            while x < 8 do
+              assertEqualsDouble(channel(image, x, y, 0), (x + 0.5) / 8 * 255, 1.0)
+              assertEqualsDouble(channel(image, x, y, 1), (y + 0.5) / 6 * 255, 1.0)
+              x += 1
+            y += 1
+
+  // ---- math on both sides ----
+
+  test("transpose, cross and perp give the same on the GPU as on the CPU"):
+    painterOn(PixelImage(1, 1)).flatMap: p =>
+      val m = Mat4.fromTranslation(Vec3(0.2, 0.4, 0.6))
+      val v = Vec4(1.0, 0.0, 0.0, 0.5)
+      val a = Vec2(0.9, -0.3)
+      val b = Vec2(0.4, 0.7)
+      val shade =
+        p.layerShade[(m: Mat4, v: Vec4, a: Vec2, b: Vec2)]: program =>
+          program.frag: ctx =>
+            ctx.out.color := vec4(
+              (ctx.bindings.m.transpose * ctx.bindings.v).w,
+              ctx.bindings.a.cross(ctx.bindings.b),
+              ctx.bindings.a.perp,
+            )
+      val layer =
+        p.layer(shade).bind("m" := m, "v" := v, "a" := a, "b" := b)
+      val panel = p.panel(layer = layer, format = TextureFormat.Rgba16Float)
+      p.paint(panel)
+      p.showTo(panel, PixelImage(1, 1, PixelFormat.Rgba16Float))
+        .toFuture
+        .map: image =>
+          assertEqualsDouble(channel(image, 0, 0, 0), (m.transpose * v).w, 1e-3)
+          assertEqualsDouble(channel(image, 0, 0, 1), a.cross(b), 1e-3)
+          assertEqualsDouble(channel(image, 0, 0, 2), a.perp.x, 1e-3)
+          assertEqualsDouble(channel(image, 0, 0, 3), a.perp.y, 1e-3)
 
   // ---- binding resolution ----
 
@@ -597,16 +775,198 @@ class HeadlessPainterTest extends FunSuite:
   private class Counter:
     var n = 0
 
-  // Count the device's `createBindGroup` calls from here on.
-  private def countBindGroups(p: Painter): Counter =
+  // Count the device's calls of `method` (one argument) from here on.
+  private def countCalls(p: Painter, method: String): Counter =
     val counter = Counter()
     val device = p.device.asInstanceOf[js.Dynamic]
-    val original = device.createBindGroup.bind(device)
-    device.createBindGroup = ((descriptor: js.Dynamic) =>
+    val original = device.selectDynamic(method).bind(device)
+    device.updateDynamic(method)(((descriptor: js.Dynamic) =>
       counter.n += 1
       original(descriptor)
-    ): js.Function1[js.Dynamic, js.Dynamic]
+    ): js.Function1[js.Dynamic, js.Dynamic])
     counter
+
+  private def countBindGroups(p: Painter): Counter =
+    countCalls(p, "createBindGroup")
+
+  // ---- one form, many shades ----
+
+  // A triangle over the whole target, the same other values on every vertex.
+  private type Wide = (color: Vec3, position: Vec2, weight: Double, tint: Vec4)
+  private type Narrow = (position: Vec2, color: Vec3)
+
+  private def targetCorners =
+    Arr(Vec2(-1.0, -1.0), Vec2(3.0, -1.0), Vec2(-1.0, 3.0))
+
+  private def wideVertices(color: Vec3): VertexArray[Wide] =
+    val vertices = allocateAttribs[Wide](3)
+    val corners = targetCorners
+    var i = 0
+    while i < 3 do
+      val vertex: Wide = (color, corners(i), 1.0, Vec4(0.0, 0.0, 1.0, 1.0))
+      vertices(i) := vertex
+      i += 1
+    vertices
+
+  private def narrowVertices(color: Vec3): VertexArray[Narrow] =
+    val vertices = allocateAttribs[Narrow](3)
+    val corners = targetCorners
+    var i = 0
+    while i < 3 do
+      val vertex: Narrow = (corners(i), color)
+      vertices(i) := vertex
+      i += 1
+    vertices
+
+  private def colorShade(p: Painter) =
+    p.shade[(position: Vec2, color: Vec3), (color: Vec3), EmptyTuple]:
+      program =>
+        program.vert: ctx =>
+          Block(
+            ctx.out.color := ctx.in.color,
+            ctx.out.position := vec4(ctx.in.position, 0.0, 1.0),
+          )
+        program.frag: ctx =>
+          ctx.out.color := vec4(ctx.in.color, 1.0)
+
+  private def tintShade(p: Painter) =
+    p.shade[(tint: Vec4, position: Vec2), (tint: Vec4), EmptyTuple]:
+      program =>
+        program.vert: ctx =>
+          Block(
+            ctx.out.tint := ctx.in.tint,
+            ctx.out.position := vec4(ctx.in.position, 0.0, 1.0),
+          )
+        program.frag: ctx =>
+          ctx.out.color := ctx.in.tint
+
+  test("two shades read different attributes of one form, by name"):
+    painterOn(PixelImage(2, 2)).flatMap: p =>
+      val form = p.form(vertices = wideVertices(Vec3(1.0, 0.0, 0.0)))
+      val first = p.panel(shape = p.shape(form, colorShade(p)))
+      val second = p.panel(shape = p.shape(form, tintShade(p)))
+      p.paint(first, second)
+      for
+        a <- p.showTo(first, PixelImage(2, 2)).toFuture
+        b <- p.showTo(second, PixelImage(2, 2)).toFuture
+      yield
+        assertEquals(
+          pixels(a),
+          Seq.fill(4)(Seq(255.0, 0.0, 0.0, 255.0)).flatten,
+        )
+        assertEquals(
+          pixels(b),
+          Seq.fill(4)(Seq(0.0, 0.0, 255.0, 255.0)).flatten,
+        )
+
+  test("forms with the same layout share a pipeline, others do not"):
+    painterOn(PixelImage(2, 2)).flatMap: p =>
+      val shade = colorShade(p)
+      val narrow = narrowVertices(Vec3(0.0, 1.0, 0.0))
+      def panelOf(shape: AnyShape) = p.panel(shape = shape)
+      val a = panelOf(
+        p.shape(p.form(vertices = wideVertices(Vec3(1.0, 0.0, 0.0))), shade),
+      )
+      val b = panelOf(
+        p.shape(p.form(vertices = wideVertices(Vec3(0.0, 0.0, 1.0))), shade),
+      )
+      val c = panelOf(p.shape(p.form(vertices = narrow), shade))
+      val counter = countCalls(p, "createRenderPipeline")
+      p.paint(a, b)
+      assertEquals(counter.n, 1)
+      p.paint(c)
+      assertEquals(counter.n, 2)
+      p.paint(a, b, c)
+      assertEquals(counter.n, 2)
+      p.showTo(c, PixelImage(2, 2)).toFuture.map: img =>
+        assertEquals(
+          pixels(img),
+          Seq.fill(4)(Seq(0.0, 255.0, 0.0, 255.0)).flatten,
+        )
+
+  test("a class vertex draws like the named tuple of its fields"):
+    painterOn(PixelImage(2, 2)).flatMap: p =>
+      val shade = colorShade(p)
+      val corners = targetCorners
+      val green = Vec3(0.0, 1.0, 0.0)
+      val face = Triangle(
+        PaintedCorner(corners(0), green),
+        PaintedCorner(corners(1), green),
+        PaintedCorner(corners(2), green),
+      )
+      val a = p.panel(
+        shape = p.shape(p.form(geometry = face.toBufferedGeometry), shade),
+      )
+      val b = p.panel(
+        shape = p.shape(p.form(vertices = narrowVertices(green)), shade),
+      )
+      val counter = countCalls(p, "createRenderPipeline")
+      p.paint(a, b)
+      assertEquals(counter.n, 1)
+      p.showTo(a, PixelImage(2, 2)).toFuture.map: img =>
+        assertEquals(
+          pixels(img),
+          Seq.fill(4)(Seq(0.0, 255.0, 0.0, 255.0)).flatten,
+        )
+
+  // The line fills the target. Its vertices drawn as a triangle list would
+  // leave half of it empty.
+  test("a form takes the topology of its geometry, unless it has its own"):
+    painterOn(PixelImage(2, 2)).flatMap: p =>
+      val shade = p.shade[(position: Vec2), EmptyTuple, EmptyTuple]: program =>
+        program.vert: ctx =>
+          ctx.out.position := vec4(ctx.in.position, 0.0, 1.0)
+        program.frag: ctx =>
+          ctx.out.color := vec4(0.0, 1.0, 0.0, 1.0)
+      val line = Line
+        .fromPoints(2.0, Arr(Vec2(-1.0, 0.0), Vec2(1.0, 0.0)))
+        .toBufferedGeometry()
+      val filledLater = p.form[LineAttribs]()
+      filledLater.set(geometries = Arr(line))
+      val overridden =
+        p.form[LineAttribs](topology = PrimitiveTopology.TriangleList)
+      overridden.set(geometry = line)
+      assert(overridden.topology == PrimitiveTopology.TriangleList)
+      val face = facesToBufferedGeometry(
+        Arr(Triangle(Vec2(0.0, 0.0), Vec2(1.0, 0.0), Vec2(0.0, 1.0))),
+      )
+      val strip = BufferedGeometry(
+        face.vertices,
+        face.indices,
+        PrimitiveTopology.TriangleStrip,
+      )
+      intercept[js.JavaScriptException](p.form(geometries = Arr(face, strip)))
+      p.form(
+        geometries = Arr(face, strip),
+        topology = PrimitiveTopology.TriangleList,
+      )
+      val changing = p.form(geometry = strip)
+      assert(changing.topology == PrimitiveTopology.TriangleStrip)
+      changing.set(geometry = face)
+      assert(changing.topology == PrimitiveTopology.TriangleList)
+      changing.set(topology = PrimitiveTopology.LineStrip)
+      changing.set(geometry = strip)
+      assert(changing.topology == PrimitiveTopology.LineStrip)
+      changing.set(topology = null)
+      assert(changing.topology == PrimitiveTopology.TriangleStrip)
+      changing.set(geometry = face)
+      assert(changing.topology == PrimitiveTopology.TriangleList)
+      changing.set(geometry = strip)
+      changing.set(vertices = face.vertices)
+      assert(changing.topology == PrimitiveTopology.TriangleList)
+      val a = p.panel(shape = p.shape(p.form(geometry = line), shade))
+      val b = p.panel(shape = p.shape(filledLater, shade))
+      val c = p.panel(shape = p.shape(overridden, shade))
+      p.paint(a, b, c)
+      val full = Seq.fill(4)(Seq(0.0, 255.0, 0.0, 255.0)).flatten
+      for
+        imageA <- p.showTo(a, PixelImage(2, 2)).toFuture
+        imageB <- p.showTo(b, PixelImage(2, 2)).toFuture
+        imageC <- p.showTo(c, PixelImage(2, 2)).toFuture
+      yield
+        assertEquals(pixels(imageA), full)
+        assertEquals(pixels(imageB), full)
+        assertNotEquals(pixels(imageC), full)
 
   test("bind groups are built once and survive raw uniform updates"):
     painterOn(PixelImage(1, 1)).map: p =>

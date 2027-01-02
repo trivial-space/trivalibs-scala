@@ -1,5 +1,6 @@
 package trivalibs.graphics.math.cpu
 
+import trivalibs.graphics.interpolation.NoLerp
 import trivalibs.graphics.math.*
 
 // === implementations for common matrix types ===
@@ -54,6 +55,7 @@ object Mat3 extends Mat3ImmutableOps[Mat3]:
       m20: Double, m21: Double, m22: Double,
   ) = new Mat3(m00, m01, m02, m10, m11, m12, m20, m21, m22)
   inline given Mat3ImmutableOps[Mat3] = Mat3
+  given NoLerp[Mat3]()
 
   /** Extract the upper-left 3×3 of a Mat4 (rotation + scale, drops translation). */
   def fromUpperLeft(m: Mat4): Mat3 =

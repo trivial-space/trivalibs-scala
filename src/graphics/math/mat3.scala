@@ -5,7 +5,7 @@ import trivalibs.utils.numbers.NumExt.given
 // ---------------------------------------------------------------------------
 // Generic variants — purely abstract, `Num` is `Double` or `FloatExpr`.
 // `Mat3ImmutableOpsG` is implemented by the GPU expressions only. The CPU has
-// `Mat3ImmutableOps` below; both are kept in sync by hand, see
+// `Mat3ImmutableOps` below, with more operations, see
 // `api_and_naming_conventions.md`.
 // ---------------------------------------------------------------------------
 
@@ -40,6 +40,9 @@ trait Mat3ImmutableOpsG[Num, Mat]:
     def *(other: Mat): Mat
     @scala.annotation.targetName("vecMulG")
     def *[Vec](v: Vec)(using Vec3BaseG[Num, Vec], Vec3ImmutableOpsG[Num, Vec]): Vec
+
+    /** Rows and columns swapped. For a pure rotation this is the inverse. */
+    def transpose: Mat
 // format: on
 
 // ---------------------------------------------------------------------------

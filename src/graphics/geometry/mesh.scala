@@ -9,34 +9,43 @@ import scala.scalajs.js
 /** A mesh face: either a [[Triangle]] or a [[Quad]] of vertices `T`. */
 type Face[T] = Triangle[T] | Quad[T]
 
+private[geometry] def faceNormal[T: Pos3d](face: Face[T]): Vec3 =
+  if face.vertices.length == 3 then face.asInstanceOf[Triangle[T]].normal
+  else face.asInstanceOf[Quad[T]].normal
+
 class PositionFaceRef(val faceIndex: Int, val vertexSlot: Int)
 
 class VertexPosition[T](val position: Vec3, val faces: Arr[PositionFaceRef])
 
 class FaceData(var normal: Opt[Vec3], val section: Int)
 
-/** A collection of [[Face]]s (triangles/quads) with shared-position tracking —
-  * the idiomatic way to build 3D geometry. Construct from faces with
-  * `Mesh(faces)` / `Mesh.apply`, transform with [[map]] / [[flatMap]], then hand
-  * to [[toBufferedGeometry]] for `painter.form`. The vertex type `T` needs a
-  * [[Position]] (any named tuple with a `position: Vec3` field). Generators like
+/** A collection of [[Face]]s (triangles/quads) that knows which of them share a
+  * position. Needed for smooth normals, compact vertices, [[map]] / [[flatMap]]
+  * over faces and sections. Plain faces are packed without it, see
+  * [[facesToBufferedGeometry]]. Construct from faces with
+  * `Mesh(faces)` / `Mesh.apply`, transform with [[map]] / [[flatMap]], then
+  * pack with [[toBufferedGeometry]]. The vertex type `T` needs a
+  * [[Pos3d]] (any named tuple with a `position: Vec3` field). Generators like
   * [[Box]] and [[sphereMesh]] / [[Grid]] produce faces or meshes directly.
   */
-class Mesh[T: Position]:
+class Mesh[T: Pos3d]:
   val faces: Arr[Face[T]] = Arr()
   val faceData: Arr[FaceData] = Arr()
   val positions: Arr[VertexPosition[T]] = Arr()
   val positionMap: Dict[Int] = Dict()
 
-  /** Add a [[Face]] (triangle/quad). `normal` is **optional** — pass it only if
-    * you already know it (a cheap shortcut); otherwise [[toBufferedGeometry]]
-    * computes face/vertex normals itself when a `…WithNormal` buffer type is
-    * requested. `section` tags faces for [[newFromSection]]. */
+  /** Add a [[Face]] (triangle/quad). `normal` is **optional** — pass it if you
+    * already know it (a cheap shortcut) or want another one than that of the
+    * front; otherwise [[toBufferedGeometry]] computes face/vertex normals itself
+    * when a `…WithNormal` buffer type is requested. It is used as it is, for
+    * smooth normals too, and not checked against the order of the points, which
+    * alone decides the front. `section` tags faces for [[newFromSection]].
+    */
   def addFace(face: Face[T], normal: Opt[Vec3] = null, section: Int = 0): Unit =
     val faceIdx = faces.length
     faces.push(face)
     faceData.push(FaceData(normal, section))
-    val arr = face.asInstanceOf[Arr[T]]
+    val arr = face.vertices
     val n = arr.length
     var slot = 0
     while slot < n do
@@ -54,7 +63,7 @@ class Mesh[T: Position]:
 
   def removeFace(faceIdx: Int): Unit =
     // Unregister position refs for the face being removed
-    val arr = faces(faceIdx).asInstanceOf[Arr[T]]
+    val arr = faces(faceIdx).vertices
     val n = arr.length
     var slot = 0
     while slot < n do
@@ -72,7 +81,7 @@ class Mesh[T: Position]:
     val lastIdx = faces.length - 1
     if faceIdx != lastIdx then
       // Rewrite refs for the last face (it will be moved to faceIdx)
-      val lastArr = faces(lastIdx).asInstanceOf[Arr[T]]
+      val lastArr = faces(lastIdx).vertices
       val lN = lastArr.length
       var ls = 0
       while ls < lN do
@@ -115,30 +124,27 @@ class Mesh[T: Position]:
     var hasQuads = false
     var i = 0
     while i < faces.length do
-      val arr = faces(i).asInstanceOf[Arr[T]]
       if faceData(i).normal == null then
-        faceData(i).normal =
-          if arr.length == 3 then faces(i).asInstanceOf[Triangle[T]].normal
-          else
-            hasQuads = true
-            faces(i).asInstanceOf[Quad[T]].normal
-
+        if faces(i).vertices.length == 4 then hasQuads = true
+        faceData(i).normal = faceNormal(faces(i))
       i += 1
     hasQuads
 
-  /** A new mesh with each face mapped by `f` (e.g. to recompute vertex
-    * attributes); section + normal are carried over. */
-  def map[U: Position](f: Face[T] => Face[U]): Mesh[U] =
+  /** A new mesh with each face mapped by `f`, in the same sections. Normals given
+    * to [[addFace]] are not carried over, because `f` may turn or bend a face;
+    * they are calculated from the new points when needed.
+    */
+  def map[U: Pos3d](f: Face[T] => Face[U]): Mesh[U] =
     val m = new Mesh[U]()
     var i = 0
     while i < faces.length do
-      m.addFace(f(faces(i)), faceData(i).normal, faceData(i).section)
+      m.addFace(f(faces(i)), null, faceData(i).section)
       i += 1
     m
 
   /** A new mesh where each face expands to zero or more faces (e.g.
     * subdivision). */
-  def flatMap[U: Position](f: Face[T] => Arr[Face[U]]): Mesh[U] =
+  def flatMap[U: Pos3d](f: Face[T] => Arr[Face[U]]): Mesh[U] =
     val m = new Mesh[U]()
     var i = 0
     while i < faces.length do
@@ -159,7 +165,9 @@ class Mesh[T: Position]:
       i += 1
     m
 
-extension [T: Position](m: Mesh[T])
+extension [T: Pos3d](m: Mesh[T])
+  /** [[Mesh.addFace]] for a list. A given `normal` is used for every face in it.
+    */
   def addFaces[F <: Face[T]](
       faces: Arr[F],
       normal: Opt[Vec3] = null,
@@ -173,8 +181,8 @@ extension [T: Position](m: Mesh[T])
 object Mesh:
   /** Build a mesh from an array of faces (the usual constructor):
     * `Mesh(box.faces(...))` or `Mesh(grid.quads)`. Optionally tag them with a
-    * face `normal` and a `section` id. */
-  def apply[T: Position, F <: Face[T]](
+    * face `normal`, see [[addFaces]], and a `section` id. */
+  def apply[T: Pos3d, F <: Face[T]](
       faces: Arr[F],
       normal: Opt[Vec3] = null,
       section: Int = 0,

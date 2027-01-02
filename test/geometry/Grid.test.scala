@@ -231,12 +231,12 @@ class GridTest extends FunSuite:
     assertEquals(g2.height, 2)
 
   // ---------------------------------------------------------------------------
-  // ccwQuads
+  // quads
   // ---------------------------------------------------------------------------
 
-  test("ccwQuads on 2×2 gives 1 quad with correct corners"):
+  test("quads on 2×2 gives 1 quad with correct corners"):
     val g = make2x2()
-    val qs = g.ccwQuads
+    val qs = g.quads
     assertEquals(qs.length, 1)
     val q = qs(0)
     // Quad(tl=get(0,0), bl=get(0,1), br=get(1,1), tr=get(1,0))
@@ -245,11 +245,11 @@ class GridTest extends FunSuite:
     assertEquals(q(2), 4) // br
     assertEquals(q(3), 3) // tr
 
-  test("ccwQuads count on 3×3 grid is 4"):
+  test("quads count on 3×3 grid is 4"):
     val g = Grid.fromCols[Int](
       Arr(Arr(1, 2, 3), Arr(4, 5, 6), Arr(7, 8, 9)),
     )
-    assertEquals(g.ccwQuads.length, 4)
+    assertEquals(g.quads.length, 4)
 
   test("CircleAll seam-closing quads — count matches quadCount"):
     val g = Grid.fromCols[Int](
@@ -259,7 +259,7 @@ class GridTest extends FunSuite:
     val (qw, qh) = g.quadCount
     assertEquals(qw, 3) // circular: same as width
     assertEquals(qh, 2) // circular: same as height
-    assertEquals(g.ccwQuads.length, 6)
+    assertEquals(g.quads.length, 6)
 
   // ---------------------------------------------------------------------------
   // fromRows

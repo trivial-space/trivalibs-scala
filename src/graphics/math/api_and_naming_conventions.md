@@ -47,12 +47,21 @@ In practice the `*G` traits are the traits of the GPU side, where numbers are
 both sides share are the names, so an expression reads the same on either side.
 
 **`Vec*ImmutableOps` (CPU) and `Vec*ImmutableOpsG` (GPU) are kept in sync by
-hand**, and so are the `Mat*` pairs. Neither extends the other, so the compiler
-does not report a missing operation. An operation that exists on both sides is
-added, renamed or removed in both traits in the same step, with the same name
-and parameters; only the vector operand of a CPU `+ - * /` may also be of
-another representation. CPU-only operations (`from`, the Béziers, matrix
-constructors and the like) have no counterpart.
+hand.** Neither extends the other, so the compiler does not report a missing
+operation. Vectors have the same operations on both sides: whatever one side
+gets, the other gets in the same step, with the same name and parameters, also
+if nothing needs it there yet. That includes the constructors (`Vec4(xy, zw)`,
+`vec4(xy, zw)`). Only the vector operand of a CPU `+ - * /` may also be of
+another representation.
+
+An operation that makes sense on one side only is a deliberate exception, stated
+here:
+
+- CPU only: `from`, `quadraticBezier`, `cubicBezier`, and everything that writes
+  into an existing target (`Vec*MutableOps`).
+
+Matrices are not kept in sync: the CPU has many more operations, the GPU the
+ones shaders need. An operation that exists on both sides has the same name.
 
 ## Type hierarchy
 
@@ -140,8 +149,8 @@ m.rotateX(angle)  // -> Mat  (new allocation)
 - Rotations multiply on the right: `m.rotateX(a)` is `m * Mat4.fromRotationX(a)`
   (likewise `Y`, `Z`, on `Mat3`, and `Mat2`'s `m.rotate(a)` with
   `Mat2.fromRotation(a)`); the `Self` / `To` forms compute the same
-- Beyond WGSL: `lerp` (alias of `mix`), `fit…`, `quadraticBezier` /
-  `cubicBezier`
+- Beyond WGSL: `lerp` (alias of `mix`), `fit…`, `flipY` (`Vec2`),
+  `quadraticBezier` / `cubicBezier`
 
 ### MutableOps — `Self` (in-place) and `To` (write to target)
 

@@ -1,5 +1,9 @@
 # TODOs that don't require full feature documents.
 
+Open tasks only. A finished one is removed here, and a short note on what was
+done goes to
+[done/completed-independent-todos.md](done/completed-independent-todos.md).
+
 ## Panel / Textures
 
 ### 🔄 MRT: a generative layer as an alternative to shapes
@@ -64,10 +68,10 @@ Add a public `destroy(): Unit` to the painter classes that own GPU resources:
   every entry in `buffers`. The teardown already exists internally (it runs on
   `set` when an upload outgrows its allocation); expose it as a public sweep
   over all buffers.
-- **`BufferBinding`** (`buffers/…`) — destroy the underlying `GPUBuffer` (the
-  WebGPU facade already has `GPUBuffer.destroy()`, `webgpu.scala:139`). This is
-  the one the baker would actually use (free the transient `model` binding after
-  `p.paint`).
+- **`BufferBinding`** (`painter/binding.scala`) — destroy the underlying
+  `GPUBuffer` (the WebGPU facade already has `GPUBuffer.destroy()`,
+  `webgpu.scala:139`). This is the one the baker would actually use (free the
+  transient `model` binding after `p.paint`).
 - **`Panel`** (`panel.scala`) — destroy color / pong / msaa / depth textures;
   reuse the existing texture-teardown logic (`panel.scala:133-134, 450-458`). It
   must call `viewsChanged()`, like every other texture or view change: bind
@@ -107,7 +111,7 @@ Add a public `destroy(): Unit` to the painter classes that own GPU resources:
 Each class carries a `private var destroyed = false` flag:
 
 - `destroy()` is **idempotent** (no-op if already destroyed) and sets the flag.
-- Use-after-destroy **throws** `throw jsError("<Resource>: use after destroy")`
+- Use-after-destroy **throws** `throwError("<Resource>: use after destroy")`
   (plain JS `Error`, per the trivalibs no-Scala-exceptions rule) from the public
   use/mutation entry points — `Form` render/buffer access, `BufferBinding`
   `set`/`update`/bind, `Panel` paint/bind/show/`binding`. The guard is a single
@@ -137,7 +141,7 @@ Feasibility / cost notes:
   cheap and avoids per-inner-loop checks. If a guard would land on a genuine hot
   path, limit it to the outermost call.
 - Bundle-size discipline applies (library code): boolean field +
-  `throw jsError(...)`, no Scala exception types, no stdlib.
+  `throwError(...)`, no Scala exception types, no stdlib.
 - A small test can assert `destroy()` is idempotent and that a guarded call
   after destroy throws.
 
@@ -162,42 +166,11 @@ investigated: whether the depth pass writes into the upgraded texture, whether
 setup is wrong. Check against a browser sketch that samples depth
 (`experiments/grid-ceiling`, `src/utils/mirror`).
 
-### 🔄 Type `Form` by its vertex attribute schema
-
-**Gap:** nothing checks that a shape's form and shade agree on the vertex
-layout. `p.form[A](…)` checks `A` against its geometry and `p.shade[A, V, U]`
-derives the vertex buffer layout (stride, offsets) from its own `A`, but both
-drop `A` from their result types (`Form`, `Shade[U, P]`), so
-`p.shape(form, shade)` takes any pair. On a mismatch the pipeline reads the
-buffer with the shade's stride: a smaller one gives silently garbled vertices, a
-larger one garbage or a WebGPU validation error once the reads run past the
-buffer. No runtime check compares them.
-
-**Shape:** `Form[A]` and `Shade[A, U, P]`, and `shape` requires matching schemas
-— a compile error at the `p.shape(...)` call.
-
-- Compare layouts, not named tuples: a geometry helper's
-  `(position: Vec3, uv: Vec2)` against a shade's `(pos: Vec3, uv: Vec2)` is the
-  same layout. Compare element types without names (`DropNames`), or offer an
-  explicit conversion.
-- Layer shades have no vertex input: `EmptyTuple` in that slot.
-- User code rarely names these types (`Shade[U, P]` in a few `src/` helpers and
-  sketches, `Form` nowhere); most of it is inferred.
-- Compile time: one type comparison per `shape` call, small next to `shade` /
-  `bind`.
-
-No runtime or bundle-size effect; a type-safety feature only. Came up in
-[runtime-performance-plan.md](done/runtime-performance-plan.md) phase 5.
-
-**Priority:** Low — a form and its shade usually sit side by side in a sketch.
-Revisit when forms and shades get mixed across files, e.g. once shared `src/`
-utils take forms from outside.
-
 ### 🔄 Precompute the invariant parts of the pipeline cache key
 
 **Gap:** `Painter.getPipeline` builds its `Dict` lookup key from scratch on
 **every draw call** — a nested `blendKeyStr(...)` string, a `formats.join(",")`,
-then a nine-part interpolation into a ~60-char string that then gets hashed. Two
+then a ten-part interpolation into a ~60-char string that then gets hashed. Two
 of those three allocations are recomputable-once values:
 
 - `blendKeyStr(bs)` is a pure function of an immutable `BlendState` (a
@@ -210,11 +183,12 @@ That leaves a single interpolation of ready-made pieces per draw call, with no
 change to the cache's structure or semantics.
 
 **Deliberately not doing (yet):** memoizing the resolved pipeline on the `Shape`
-(all nine key inputs are stable per shape/target pair, so nine cheap identity
+(all ten key inputs are stable per shape/target pair, so ten cheap identity
 comparisons could skip the string entirely, with the `Dict` still the
 authoritative fallback), and the endgame of a bit-packed integer key over a
 `js.Map[Int, _]` — that one needs interned numeric ids for `BlendState` and for
-format sets. Both are real wins only at thousands of draw calls per frame.
+format sets, as `VertexLayout` already has one. Both are real wins only at
+thousands of draw calls per frame.
 
 **Priority:** Low — at current draw-call counts (tens of shapes per frame) the
 key building is far below measurable. Revisit if `getPipeline` ever shows up in
@@ -234,17 +208,13 @@ loop.
 `…FaceVerticesWithFaceNormal` need nothing a `Mesh` adds: both write one vertex
 per face corner, and a face normal comes from the face's own corners. The `Mesh`
 still does its bookkeeping per vertex (a position-key string, a `Dict` lookup, a
-`PositionFaceRef`), all setup time and garbage. `facesToBufferedGeometry(faces)`
-already covers `FaceVertices` without it; there is no face-normal variant.
+`PositionFaceRef`), all setup time and garbage.
 
-**Required changes:**
+**Done:** `facesToBufferedGeometryWithNormal(faces)` next to
+`facesToBufferedGeometry(faces)`, and the docs name both as the default.
 
-- `facesToBufferedGeometry` with face normals: a `withFaceNormal` flag or a
-  sibling, writing the schema plus `normal` like
-  `buildFaceVerticesWithFaceNormal` does, the normal computed per face from its
-  corners. Needs `Position` (the plain variant does not).
-- Docs: point to it as the default for face lists; `Mesh` for what needs shared
-  positions (vertex normals, compact vertices, `map` / `flatMap`, sections).
+**Left:**
+
 - Consumer sweep: 5 `FaceVertices` and 10 `FaceVerticesWithFaceNormal` sites in
   the sketch repo wrap a face list in `Mesh(…)` (rooms, templates, experiments,
   `src/utils/room/Hanging.scala`).
@@ -294,12 +264,136 @@ p.form(geometry = g.result)   // BufferedGeometry[RoomVertex]
   replacement boilerplate the optimizer emits today; and a second way to build
   geometry, which the docs must place.
 
-Rejected: an `@inline` class per vertex schema (needs a macro, diverges from
-named-tuple schemas); vertices as JS objects (still allocates, removes only the
-tuple level).
+Rejected: vertices as JS objects (still allocates, removes only the tuple
+level). An `@inline` class per vertex schema was rejected too, because it needs
+a macro and diverges from named-tuple schemas. Both reasons are gone: plain
+classes can be vertices now ([vertex-lerp-plan.md](done/vertex-lerp-plan.md)).
+Whether an `@inline` class avoids the rollbacks is not measured; try it before
+building a writer.
 
 **Priority:** Low — no sketch crosses the budget today. Revisit when one does,
 or when geometry is regenerated per frame.
+
+### 🔄 `BufferedGeometry` knows its fields at runtime
+
+**Gap:** `BufferedGeometry` is the exchange format for packed geometry, but the
+names and formats of its vertex fields exist only in its type `A`. So code that
+writes a model file has to be `inline` or take `VertexFields[A]`, as
+`painter.form` does, and a reader has to know `A` before it opens the file.
+
+**Open:**
+
+- Writing works with `VertexFields[A]`. It lives in `graphics.shader`, which a
+  file writer should not need.
+- Reading a file with unknown fields needs a layout at runtime, and a checked
+  step from there to a known `A`.
+
+**Priority:** Low — nothing reads or writes model files yet. Decide with the
+first importer or exporter.
+
+### 🔄 Additions to the geometry library
+
+Roughly noted, not designed. Each is built when something needs it, by the
+guidelines in [geometry.md](../docs/guide/geometry.md), _Extending it_. The
+background is in [geometry-core-plan.md](done/geometry-core-plan.md).
+
+- **`toRects`: a list of regions divided into rectangles**, for drawings whose
+  edges all run along x or y. It cuts openings into flat walls and makes exact
+  floors. Designed in the sketch repo's `gallery-api-plan.md`, step 3a. _Next in
+  line_, before the gallery library.
+- **A polygon divided into triangles**, for everything slanted, always facing
+  the front of its frame. Until then a polygon with more than 4 points cannot go
+  into a `Form`. See the sketch repo's `room-passages-plan.md`, _Floors_. _Waits
+  for:_ a slanted room with a passage.
+- **Paths:** connected segments, open or closed, in `segment.scala` next to
+  `Segment`. Like it, they are made of vertices. _Waits for:_ a use.
+- **`Ray`, `Sphere` and the infinite line**, in `primitives.scala` next to
+  `Plane`: numbers only, no vertices. The name `Line` is free for it once the
+  brush stroke has its own, see the `Line` review below. _Waits for:_ ray
+  tracing or physics.
+- **`normal` for any polygon in 3D, `edges` for any polygon.** `normal` follows
+  the front rule. `edges` of a polygon only follow the path and face nothing.
+  _Waits for:_ faces that are not built in place.
+- **Operations for 2D and 3D:** center, perimeter, 3D `bounds`. One body per
+  dimension; a `transparent inline` extension picks one, as in `graphics/lib`.
+  "Center" has to say of what: the points or the area. _Waits for:_ a model that
+  needs them.
+- **Nearest point on a surface in 3D.** Not the same as `closest` on an outline,
+  so it needs its own name. _Waits for:_ physics.
+- **`signedDist(p)` for regions, on the CPU and in shaders.** Positive inside,
+  like `Plane.signedDist` on the front side; for a list the smallest value.
+  _Waits for:_ a second use besides the sketch repo's gallery.
+- **`clip(segment)` for regions and lists:** the parts of a line with a start
+  and an end. Always complete, also in open space, where `clipLine` leaves out
+  the parts without an end. Start and end are two more limits on the walk along
+  the line. _Waits for:_ a line in open space.
+- **An exact `keepInside` for sharp corners**, only calculated where the two
+  passes were not enough, so the usual case costs the same. _Waits for:_ such a
+  corner, or physics.
+- **2D builders with a vertex function (`uv`)**, like the 3D ones, then also one
+  naming scheme for both. _Waits for:_ flat drawings.
+- **`rectFromDiagonal(min, max)`.** _Waits for:_ a use.
+- **`clean`:** an outline without repeated points and points on a straight side.
+  Never called automatically. _Waits for:_ generated or imported outlines.
+- **`mesh.map(f, keepNormals = true)`**, for own normals that stay valid. _Waits
+  for:_ a mesh with own normals that is mapped.
+- **`frame.at` for any 2D vertex, keeping its other fields**, so
+  `quad.map(frame.at)` turns a `Quad[(position: Vec2, uv: Vec2)]` into a
+  `Quad[(position: Vec3, uv: Vec2)]`. A prototype works, see _Later_ in the
+  plan. _Waits for:_ outlines whose vertices have more fields.
+
+**Priority:** Low — nothing depends on them today.
+
+### 🔄 Review and clean up the `Line` API
+
+The API of `Line` is work in progress. It gets one review as a whole, for
+consistency and readability, and breaking changes are fine. Points collected so
+far, none decided:
+
+- **The name `Line`.** In a library of geometry it means the infinite line. What
+  the type describes is a stroke: a path with a width. Candidate: `Stroke`, with
+  `StrokeVertex` and `StrokeAttribs`.
+- **Built on general paths.** Some of it has nothing to do with strokes and
+  could work on a path of any vertices with a position and a `Lerp`, where the
+  width is one more field:
+  - general: length and direction of the segments, `flatMapWithNeighbours`,
+    `smoothEdges`, `splitAtAngle`, and the missing `subdivide` / `resample`;
+  - partly: `cleanup`, whose distances and limits depend on the width;
+  - only for strokes: `narrowAtTightTurns`, `FoldTreatment`, `lenOffset`,
+    `plannedLength` and the packing with its ribs, caps and `uv`.
+
+  To be checked: today every vertex stores its `len` and `dir`, a general path
+  would calculate them. And `splitAtAngle` has to hand `lenOffset` on to the
+  parts.
+
+- **One unit for angles.** `splitAtAngle` takes radians, `smoothEdges`,
+  `cleanup` and `smoothAngleThreshold` take `1 - cos(turn)`, and three of the
+  four call it `angleThreshold`. Radians everywhere would be the simple rule.
+- **The name of `splitAtAngle`.** It measures the turn, not the angle inside the
+  corner. Candidates are in
+  [line2d-uv-and-overlap-plan.md](line2d-uv-and-overlap-plan.md), section 1.
+- **Defaults made for pixels:** `minLenFloor` and `smoothMinLength`. Lines in
+  smaller units are thinned out or not smoothed, without a warning.
+- **The order of the steps** (shape, `splitAtAngle`, `narrowAtTightTurns`) is
+  only documented. The API could make it hard to get wrong.
+- **Two ways to treat tight turns in two places:** `narrowAtTightTurns` is a
+  transformation, `FoldTreatment` a parameter when packing.
+- **`subdivide` / `resample`** as the counterpart to `cleanup`. Sketches build
+  it by hand with `flatMapWithNeighbours`.
+- **Own data needs `lenOffset`:** `Line(width, 0.0, data)` is the only way to
+  pass it, although `lenOffset` is meant for the parts of a split line.
+- **Conventions:** operations are methods instead of extensions, `pointTo`
+  changes the vertex without showing it in the name, `flatMapWithNeighbours` is
+  not US spelling.
+
+The open work on the geometry itself (ribs at sharp turns, caps, choosing a
+treatment for tight turns) is in the same plan. Do the review together with it
+or after it, because it may change the parameters. Update
+[lines.md](../docs/guide/lines.md) in the same change, and remove its note about
+work in progress when the API is settled.
+
+**Priority:** Medium. Few sketches use `Line` so far, so changes are still
+cheap.
 
 ---
 
@@ -309,11 +403,11 @@ or when geometry is regenerated per frame.
 
 **Note only, no plan.** All eight integer types have a `WGSLType`
 ([shader/types.scala:260-323](../src/graphics/shader/types.scala#L260-L323)), so
-they can be written in a uniform schema — but none has a `UniformValue`
-([buffers/binding.scala:46-104](../src/graphics/buffers/binding.scala#L46-L104)
-covers `Float`, `Double`, `Vec2-4`, `Mat2-4` only), so nothing can actually bind
-one. Counts and indices therefore travel as `Double`/f32 and get `.toI32`'d in
-the shader, which is what every consumer does today.
+they can be written in a uniform schema — but none has an `F32Type`
+([shader/types.scala:88-280](../src/graphics/shader/types.scala#L88-L280) covers
+`Float`, `Double`, `Vec2-4`, `Mat2-4` only), so nothing can actually bind one.
+Counts and indices therefore travel as `Double`/f32 and get `.toI32`'d in the
+shader, which is what every consumer does today.
 
 If a sketch ever needs a genuine integer uniform, **add all forms at once** —
 scalar and vector, signed and unsigned — rather than the one shape that happened
@@ -406,101 +500,3 @@ single element as a `+=` alias, so the natural builder spelling
 generators in `shader/lib/noise/worley.scala`, which use `push` for now.
 
 **Priority:** Low — convenience; `push` / `+=` work today.
-
----
-
-## ✅ Completed
-
-### ✅ CPU noise and CPU / GPU mirrored lib helpers
-
-Done in [`done/cpu-gpu-lib-plan.md`](done/cpu-gpu-lib-plan.md): simplex (2D–4D,
-fbm, torus), extended (psrdnoise, 2D / 3D, tiling / rotation / gradient, fbm)
-and worley (2D / 3D) on CPU and GPU, one hashed optional `seed`, normalized
-fbms, `graphics/lib` (CPU + shared `transparent inline` extensions) mirroring
-`graphics/shader/lib`, and the C1–C14 lib conventions.
-
----
-
-### ✅ Random — missing `Random` helpers from `trivalibs_core`
-
-[trivalibs/src/utils/random.scala](../src/utils/random.scala) now carries
-`randInt` / `randIntInRange`, `randBool`, `randSign`, `randNormal01` /
-`randNormal11`, `randVec2/3/4()` plus scalar- and per-component-bounded
-`randVec*InRange`, and the `Arr` extensions `.pick()`, `.shuffle()` (in place,
-Fisher–Yates) and `.shuffled()` (copying). Rust's `rand_in_unit_sphere` /
-`rand_vec3_unit` are not ported — no consumer yet.
-
-### ✅ CPU color / coordinate conversions mirroring the shader lib
-
-[math/cpu/color.scala](../src/graphics/math/cpu/color.scala) and
-[math/cpu/coords.scala](../src/graphics/math/cpu/coords.scala) — CPU `hsv2rgb`
-(+ `Smooth` / `Smoother`), `hsl2rgb`, `rgb2hsv`, `rgb2hsl`, `polarToCart`,
-`cartToPolar`, same IQ formulation as the WGSL versions. Both sides are receiver
-extensions with identical names (see the CPU/GPU mirroring note above); the
-shader lib gained matching `Vec3Expr` / `Vec2Expr` extensions.
-
-### ✅ Math — `quadraticBezier` / `cubicBezier` on Vec2 / Vec3
-
-Ported from Rust `math/interpolation` as statics on the CPU immutable-ops
-traits: `Vec2.cubicBezier(t, a, c1, c2, b)`, matching Rust's
-`Vec2::cubic_bezier` argument order. Available on `Vec2`/`Vec3` and their
-`*Tuple` siblings.
-
----
-
-### ✅ Form — multiple geometry buffers + grow-only buffer reuse
-
-`Form` now holds an `Arr[FormBuffers]`, each record tracking
-`vertexBuffer/indexBuffer` with separate `maxSize` (allocated) and `currentSize`
-(in use). Uploads reuse the existing `GPUBuffer` while the new data fits and
-only reallocate when it grows; the draw binds the live slice, so a smaller
-upload can't leak stale geometry. `form(geometries = …)` /
-`form.set(verticesAll = …)` take an `Arr` of buffers, drawn in sequence by one
-shape sharing pipeline, bind groups, topology and front face (Rust
-`Form::update_all` / `currently_active_buffers`). Verified by
-`examples/random_lines`.
-
-### ✅ Documentation — `painter.shape` arg order in docs
-
-Doc note about the arg-order flip has been removed now that the API and all
-examples are updated to `painter.shape(form, shade)`.
-
----
-
-### ✅ API Design — `painter.shape(shade, form)` arg order should match Rust
-
-Swapped to `painter.shape(form, shade)` in `painter.scala` and `shape.scala`.
-All example call sites updated.
-
----
-
-### ✅ Examples — `painter.form().set()` / `.panel().set()` / `.layer().set()`
-
-Collapsed chained `.set()` calls into the factory constructor across all example
-files. Pattern: `painter.form().set(vertices = v)` →
-`painter.form(vertices = v)`.
-
----
-
-### ✅ API Design — singular param shortcuts for plural `Arr` params
-
-Added `shape`, `layer`, `format` singular params to `Panel.set()` and
-`painter.panel()`. Plural wins when both are supplied. All single-item `Arr(x)`
-call sites in examples simplified to use the singular form.
-
----
-
-### ✅ Math — `IntExt` dedicated Int extension trait
-
-Added `trait IntExt[P]` with `min`, `max`, `clamp`, and step predicates to
-`trivalibs/src/utils/numbers.scala`. `given IntExt[Int]` provides the CPU
-instance. Standalone `Int` extensions for `abs` and `sign` co-located.
-
----
-
-### ✅ Math — vector overloads for `fit0111` / `fit1101`
-
-Added `fit0111` / `fit1101` to `Vec2/3/4ImmutableOpsG` (shared trait), CPU
-`Vec2/3/4ImmutableOps` (componentwise scalar delegation), and all three GPU
-`Vec_Expr` given instances (direct WGSL `v * 2.0 - 1.0` / `v * 0.5 + 0.5`).
-Port-comparison doc updated.

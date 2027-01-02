@@ -162,13 +162,30 @@ A painted panel stays blank until painted — no error — and after each
 doubt, put the panel in the `paint` list: on a source-only panel `paint` does
 nothing, so it costs nothing.
 
-### HDR needs a float format
+### Panels are float, the canvas is not
 
-For values > 1.0 (bloom, tone-mapping) use
-`p.panel(format = TextureFormat.Rgba16Float)`; the default canvas format clamps.
-MRT: `formats = Arr(TextureFormat.Rgba8Unorm, TextureFormat.Rgba16Float, …)`
-matching the shader's `FO` output schema. Formats are the typed `TextureFormat`
-constants — not raw strings.
+A panel without a `format` is `Rgba16Float`: values above 1 and below 0 survive
+from panel to panel (bloom, tone-mapping), and only `p.show` cuts them off. What
+follows from it:
+
+- A shader that relied on the cut has to `.clamp01` itself, mainly before
+  `BlendState.Additive` or in a panel that keeps drawing over itself.
+- NaN survives too, e.g. from `pow` of a negative number, and spreads through
+  blending and mips.
+- Float does not mean linear: shaders write finished display values, `p.show`
+  copies them unchanged.
+- It takes twice the memory of an 8-bit panel. **Give every texture that is
+  painted once and kept `format = TextureFormat.Rgba8Unorm`**, unless it holds
+  values above 1: many or large ones run a mobile GPU out of memory, which
+  crashes the page, not always at the same point. The few panels painted per
+  frame at canvas size can stay float.
+- `Painter.init(canvas, panelFormat = TextureFormat.Surface)` makes all panels
+  of a sketch 8-bit, the format of the canvas.
+
+A panel with a `source` keeps the format of the source. MRT:
+`formats = Arr(TextureFormat.Rgba8Unorm, TextureFormat.Rgba16Float, …)` matching
+the shader's `FO` output schema. Formats are the typed `TextureFormat` constants
+— not raw strings.
 
 ## CPU math & buffers
 
@@ -182,6 +199,14 @@ accumulates frame over frame in `Double` classes when the rounding matters.
 **WGSL has no f64 type** (render _or_ compute), so anything bound to a shader is
 F32 — the `…dBuffer` (F64) struct layouts in `trivalibs.bufferdata.math` are
 CPU-side only, never uploaded to the GPU.
+
+### Vertices without names match a shade by order
+
+A form gives a shade its attributes by name. Only vertices that are plain
+tuples, such as `allocateAttribs[(Vec3, Vec3)]`, have no names, so the shade has
+to list all fields in the order of the data. Two fields of the same type in the
+wrong order compile and draw wrong. Name the fields to avoid it, see
+[sketch-authoring-guide.md](sketch-authoring-guide.md#vertices-without-names-match-by-order).
 
 ### A `panel.bind` array is sized by the values you pass
 
@@ -223,6 +248,17 @@ data; the `*` operators and factories handle it for you.
 
 `animate(tpf => …)` passes **milliseconds** since the last frame (the Rust
 painter's `frame` gets seconds). Scale accordingly (`time += tpf * 0.001`).
+
+### `tpf` has a maximum
+
+After a pause, such as a background tab, `tpf` is at most 125 ms, so nothing
+jumps. Below 8 frames per second the animation therefore runs slower than the
+clock. `animate(maxFrameTime = 250.0): tpf => …` sets another limit, and
+`Double.PositiveInfinity` none, for a time that must follow the clock.
+
+A walking camera moves at most `speed * maxFrameTime` per frame and direction,
+diagonally 1.4 times as far. Keep that below the distance it holds to walls, or
+it can skip through a thin one.
 
 ### Resize callback runs immediately
 

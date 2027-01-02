@@ -30,7 +30,9 @@ its texture comes from changes.
   panel binding: paint the source panel first.
 - **Size.** Without `width` / `height`, the panel follows the other panel's
   current size, resolved in `ensureSize` on each paint — like `followSurface`,
-  tracking a panel instead of the surface.
+  tracking a panel instead of the surface. The public `panel.width` and
+  `panel.height` promise the size at the next paint, so they have to return the
+  other panel's size then.
 - **Bind group cache.** `sourceGroup` is built once today. Another panel's slot
   0 view changes on reallocation and on every pong swap (`swapPair` bumps
   `bindEpoch`), so the cache is keyed on `(panelId, bindEpoch)`, the pattern the

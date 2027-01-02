@@ -2,6 +2,7 @@ package trivalibs.graphics.geometry
 
 import trivalibs.graphics.buffers.F32Array
 import trivalibs.graphics.buffers.VertexArray
+import trivalibs.graphics.interpolation.Lerp
 import trivalibs.graphics.math.*
 import trivalibs.graphics.math.cpu.Vec2
 import trivalibs.graphics.math.cpu.given
@@ -101,6 +102,8 @@ private def lerpVert[T: Lerp](
   *
   * Construct via the companion: `Line(20.0)` for a data-less `Line[Unit]`,
   * `Line(20.0, 0.0, myDefaultData)` for a `Line[T]`.
+  *
+  * Work in progress: the API is not final, changes are expected.
   */
 class Line[T](
     val defaultWidth: Double,
@@ -372,7 +375,7 @@ type LineAttribs = (
     localUv: Vec2,
 )
 
-private def normalOf(dir: Vec2): Vec2 = Vec2(dir.y, -dir.x)
+private def rightOf(dir: Vec2): Vec2 = -dir.perp
 
 /** What `toBufferedGeometry` does where the line turns tighter than its width
   * can carry, i.e. where the inner outline would fold back through the corner.
@@ -689,10 +692,8 @@ object Line:
     line
 
   extension [T](line: Line[T])
-    /** Expand the line into a triangle-strip quad mesh with mitre joins, ready
-      * for `painter.form(geometry = …, topology =
-      * PrimitiveTopology.TriangleStrip)`. The shader `Attribs` is
-      * [[LineAttribs]].
+    /** Expand the line into a quad mesh with mitre joins, packed as a triangle
+      * strip with vertices of type [[LineAttribs]].
       *
       * The last four parameters describe this line's place in a longer stroke;
       * `toBufferedGeometries` fills them in for you.
@@ -751,20 +752,20 @@ object Line:
         // --- mitre positions: offset along the bisector of the two segment
         // normals, capped at 5x the half-width so needle-sharp turns stay finite
         val halfWidth = v.width * 0.5
-        val nextNormal = normalOf(v.dir)
+        val nextNormal = rightOf(v.dir)
         var normal = nextNormal
         var offset = halfWidth
         if hasPrev then
           val prevDir = src(i - 1).dir
           if prevDir.x != v.dir.x || prevDir.y != v.dir.y then
-            val prevNormal = normalOf(prevDir)
+            val prevNormal = rightOf(prevDir)
             normal = (nextNormal + prevNormal).normalize
             offset = (halfWidth / normal.dot(prevNormal)).min(halfWidth * 5.0)
 
         // `ClampInner`: pull the inner vertex in to the furthest the corner can
         // carry — the same limit `narrowAtTightTurns` brings the width down to.
-        // `normalOf` points right of travel, so a turn with a positive cross
-        // product curves away from it and `bottom` is the inner side.
+        // The normals point right of travel, so a turn with a positive cross
+        // product curves away from them and `bottom` is the inner side.
         //
         // The outer vertex keeps `uv.y = 0` / `1` — it is the stroke's edge,
         // whatever the mitre does with it — while the clamped one records where
@@ -919,14 +920,15 @@ object Line:
       BufferedGeometry(
         new VertexArray[LineAttribs](out, vertCount),
         makeIndexArray(indices, vertCount),
+        PrimitiveTopology.TriangleStrip,
       )
 
   extension [T](lines: Arr[Line[T]])
     /** Expand stroke fragments (typically from [[Line.splitAtAngle]]) into one
       * geometry each, threading the shared stroke length and the neighbouring
       * fragments' directions through so the result reads as a single continuous
-      * brush mark. Feed straight into
-      * `painter.form(geometries = …, topology = PrimitiveTopology.TriangleStrip)`.
+      * brush mark. To draw them as one, pass all to
+      * `painter.form(geometries = …)`.
       *
       * `totalLength` overrides the length `uv.x` is normalised against, which is
       * otherwise the sum of `lines`. Pass the finished stroke's length when

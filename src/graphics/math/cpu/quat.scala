@@ -1,5 +1,6 @@
 package trivalibs.graphics.math.cpu
 
+import trivalibs.graphics.interpolation.LerpBy
 import trivalibs.graphics.math.*
 import trivalibs.utils.numbers.NumExt.given
 
@@ -293,6 +294,12 @@ object Quat:
       Quat(x, y, z, w)
 
   given QuatMutableOps[Quat]()
+
+  /** Rotations interpolate along the sphere, not number by number as the
+    * automatic instance for classes would.
+    */
+  given lerpInstance: LerpBy[Quat, Double]:
+    extension (a: Quat) def lerp(b: Quat, t: Double): Quat = a.slerp(b, t)
 
   // Operator aliases — pure delegation, no reimplementation
   extension (q: Quat)

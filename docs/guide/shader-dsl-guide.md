@@ -24,6 +24,13 @@ type Uniforms = (                                  // U — uniforms
 type Panels = (tex: FragmentPanel)                 // P — panel textures (optional)
 ```
 
+- `Attribs` lists only what the shader reads. The attributes are taken from the
+  form by name, which may have more of them, in another order; a missing one is
+  a compile error at `p.shape`. See
+  [One form for many shades](sketch-authoring-guide.md#2a-one-form-for-many-shades).
+  Only for vertices without names the order of `Attribs` counts, and it has to
+  be complete:
+  [Vertices without names](sketch-authoring-guide.md#vertices-without-names-match-by-order).
 - `VertexUniform[T]` / `FragmentUniform[T]` set stage visibility; bare `T` =
   both.
 - In `layerShade`, every uniform is fragment-stage, so drop the wrappers.
@@ -190,10 +197,13 @@ GPU expressions mirror the CPU math surface, so shader code reads like CPU code:
   `.smoothstep01` is `.smoothstep(0, 1)` with the edges folded into the equation
   — the common case, since a `t` already in `[0,1]` only wants the ease.
 - **vectors** (`Vec2/3/4Expr`): component-wise `+ - * /` (vector or scalar),
-  `.dot .cross(Vec3) .length .distance .normalize .mix .clamp .min .max .abs .fract`,
-  swizzles `.xy .xyz .rgb .wzyx …`.
+  `.dot .cross .length .distance .normalize .mix .clamp .min .max .abs .fract`,
+  swizzles `.xy .xyz .rgb .wzyx …`. On a `Vec2Expr`, `.cross` is a scalar, and
+  `.perp` turns 90° to the left and `.flipY` is `(x, 1 - y)`, for a `uv`. The
+  CPU vectors have the same operations.
 - **constructors**: `vec2(x,y)`, `vec3(xy, z)`, `vec4(rgb, 1.0)`,
-  `vec3(scalar)`.
+  `vec3(scalar)`. Scalars and shorter vectors combine in any split
+  (`vec4(xy, zw)`, `vec4(x, y, zw)`), like `Vec3(…)` and `Vec4(…)` on the CPU.
 - **free-standing `lerp(a, b, t)`** — WGSL's `mix` argument order, as a function
   rather than a method. Reach for it when the **bounds are constants and only
   `t` varies**, which is the case the method form cannot express:
@@ -213,7 +223,7 @@ GPU expressions mirror the CPU math surface, so shader code reads like CPU code:
   math from turning into shader expressions behind your back.
 - **comparisons** → `BoolExpr`: `<  <=  >  >=  ===  !==`, combine with
   `&& || !`.
-- **matrices**: `Mat*Expr` `*` (matrix or vector), `.determinant`.
+- **matrices**: `Mat*Expr` `*` (matrix or vector), `.determinant`, `.transpose`.
 - **textures**: `tex.sample(uv, samp)`, `tex.sampleLevel(uv, samp, lod)`,
   `tex.load(coord, level = 0)` (sampler-free point read), `tex.numLevels`,
   `tex.dimensions`. Depth textures (`DepthTexture2D`) support `.load` and
@@ -350,7 +360,7 @@ depth + an inverse view-projection in a resolve pass:
 
 ```scala
 val d   = ctx.textures.depth.load(ivec2(ctx.in.uv * ctx.bindings.res))
-val ndc = vec3(ctx.in.uv.x * 2.0 - 1.0, 1.0 - ctx.in.uv.y * 2.0, d)
+val ndc = vec3(ctx.in.uv.flipY.fit0111, d)
 val wh  = ctx.bindings.invVp * vec4(ndc, 1.0)
 val world = wh.xyz / wh.w
 ```
@@ -586,6 +596,36 @@ val c: Vec3Expr = vec3(hue, 0.8, 0.5).hsv2rgb // GPU: emits color_hsv2rgb(…)
 
 `Hash`, `Blur` and `LineCross` are GPU-only; CPU randomness is
 `trivalibs.utils.random`.
+
+**A noise that repeats without a seam** every `size` units needs a whole-number
+`tilingPeriod`: `period = (size * wantedScale).round.max(1.0)`, and the position
+is multiplied by `period / size`. In 2D the period along y has to be even.
+
+**Reading a panel at the place of the fragment on the screen**, such as a
+reflection painted with the same view, needs a screen `uv`. There are two ways,
+take whichever is more convenient in the sketch.
+
+With the size of the panel that is painted, as a uniform:
+
+```scala
+// frag:
+val screenUv = ctx.fragCoord.xy / ctx.bindings.size
+```
+
+Or from the clip-space position, as a varying and without the size:
+
+```scala
+// vert, with a varying `clip: Vec4` and `val clip = LetVec4("clip")`:
+clip := ctx.bindings.vp * vec4(ctx.in.position, 1.0),
+ctx.out.position := clip,
+ctx.out.clip := clip,
+// frag, y is flipped because clip space has y up:
+val clip = ctx.in.clip
+val screenUv = (clip.xy / clip.w).fit1101.flipY
+```
+
+The division by `w` belongs into the fragment shader. A `uv` calculated per
+vertex is bent by the perspective.
 
 ## Raw WGSL bodies
 

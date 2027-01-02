@@ -1,5 +1,6 @@
 package trivalibs.graphics.math.cpu
 
+import trivalibs.graphics.interpolation.LerpBy
 import trivalibs.graphics.math.*
 
 // === implementations for common vector types ===
@@ -44,8 +45,7 @@ object Vec3 extends Vec3ImmutableOps[Vec3]:
     * anonymous class at each call site and allocate on every call. The tuple
     * representation has its own concrete instance in `LerpBy`'s companion,
     * since `Vec3Tuple`'s companion is not in the implicit scope of `Lerp[…]`.
-    * The buffer representation has none. See
-    * `documents/lerp-typeclass-refactor.md`.
+    * The buffer representation has none.
     */
   given lerpInstance: LerpBy[Vec3, Double]:
     extension (a: Vec3) inline def lerp(b: Vec3, t: Double): Vec3 = a.mix(b, t)
@@ -53,6 +53,7 @@ object Vec3 extends Vec3ImmutableOps[Vec3]:
   @inline def apply(x: Double, y: Double, z: Double): Vec3 = new Vec3(x, y, z)
   @inline def apply(scalar: Double): Vec3 = new Vec3(scalar, scalar, scalar)
   @inline def apply(xy: Vec2, z: Double): Vec3 = new Vec3(xy.x, xy.y, z)
+  @inline def apply(x: Double, yz: Vec2): Vec3 = new Vec3(x, yz.x, yz.y)
 
   def zero: Vec3 = new Vec3(0.0, 0.0, 0.0)
   def one: Vec3 = new Vec3(1.0, 1.0, 1.0)

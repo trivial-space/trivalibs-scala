@@ -27,6 +27,12 @@ class VecNumExtTest extends FunSuite:
     assertEquals((e.x, e.y), (4.0, 8.0))
     assertEqualsDouble(Vec2(4.0, 4.0).inverseSqrt.x, 0.5, 1e-9)
 
+  test("CPU flipY turns the y of a uv around"):
+    val uv = Vec2(0.25, 0.75).flipY
+    assertEquals((uv.x, uv.y), (0.25, 0.25))
+    val clip = Vec2(-1.0, 1.0).fit1101.flipY
+    assertEquals((clip.x, clip.y), (0.0, 0.0))
+
   test("CPU scalar-edge smoothstep"):
     val v = Vec3(0.0, 0.5, 1.0).smoothstep(0.0, 1.0)
     assertEqualsDouble(v.y, 0.5, 1e-9)
